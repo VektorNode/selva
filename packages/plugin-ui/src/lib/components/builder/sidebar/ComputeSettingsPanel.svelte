@@ -19,9 +19,9 @@
 		<p
 			class="border-border text-muted-foreground rounded-md border border-dashed px-3 py-3 text-xs"
 		>
-			No input has a source. Open an input's card and set <span class="text-foreground"
-				>Value source</span
-			>.
+			No input has a source. Open an input's card and set <span class="text-foreground">
+				Value source
+			</span>.
 		</p>
 	{:else}
 		<ul class="flex flex-col gap-1.5">

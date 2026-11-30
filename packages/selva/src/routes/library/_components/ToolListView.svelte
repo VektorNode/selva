@@ -60,8 +60,9 @@
 					{#each record.tags.slice(0, 3) as tag (tag)}
 						<span
 							class="bg-muted text-muted-foreground rounded-sm px-1.5 py-px font-mono text-[10.5px]"
-							>#{tag}</span
 						>
+							#{tag}
+						</span>
 					{/each}
 				{/if}
 			</div>

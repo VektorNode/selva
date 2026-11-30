@@ -174,9 +174,9 @@
 				<Tabs.Trigger value="general">General</Tabs.Trigger>
 				<Tabs.Trigger value="members" class="gap-1.5">
 					<Users class="h-3.5 w-3.5" /> Members
-					<span class="text-muted-foreground ml-1 font-mono text-[11px]"
-						>{project.members.length}</span
-					>
+					<span class="text-muted-foreground ml-1 font-mono text-[11px]">
+						{project.members.length}
+					</span>
 				</Tabs.Trigger>
 			</Tabs.List>
 

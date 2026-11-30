@@ -174,8 +174,8 @@
 				{#each canvasSelection as param (param.id)}
 					<li class="bg-raised shadow-raised text-foreground rounded-sm border px-2 py-0.5 text-xs">
 						{param.label}{#if param.placedIn}<span class="text-muted-foreground">
-								· in {param.placedIn}</span
-							>{/if}
+								· in {param.placedIn}
+							</span>{/if}
 					</li>
 				{/each}
 			</ul>

@@ -63,9 +63,9 @@
 
 					{#if data.mode === 'password'}
 						<div class="space-y-2">
-							<Label for="displayName"
-								>Display name <span class="text-muted-foreground">(optional)</span></Label
-							>
+							<Label for="displayName">
+								Display name <span class="text-muted-foreground">(optional)</span>
+							</Label>
 							<Input id="displayName" name="displayName" type="text" placeholder="Your name" />
 						</div>
 

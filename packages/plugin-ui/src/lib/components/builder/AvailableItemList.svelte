@@ -144,9 +144,9 @@
 					{...props}
 					class="group/list bg-muted sticky top-0 z-10 flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left"
 				>
-					<span class="text-muted-foreground text-xs font-semibold tracking-wide uppercase"
-						>{title}</span
-					>
+					<span class="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+						{title}
+					</span>
 					<span
 						class="bg-selected text-foreground rounded-full px-1.5 text-xs font-medium tabular-nums"
 					>

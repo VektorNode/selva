@@ -439,9 +439,9 @@
 			<div class="text-muted-foreground flex justify-between text-xs">
 				<span>{full}% full</span>
 				{#if full >= 90}
-					<span class="text-destructive"
-						>Nearly full: oldest entries get evicted, raise {envVar}</span
-					>
+					<span class="text-destructive">
+						Nearly full: oldest entries get evicted, raise {envVar}
+					</span>
 				{/if}
 			</div>
 			<div
@@ -889,8 +889,9 @@
 				{/if}
 			</p>
 			<div class="flex items-center gap-2">
-				<Button variant="ghost" size="sm" onclick={discardAll} disabled={saving}>Discard all</Button
-				>
+				<Button variant="ghost" size="sm" onclick={discardAll} disabled={saving}>
+					Discard all
+				</Button>
 				<Button size="sm" onclick={save} disabled={saving}>
 					{saving ? 'Saving…' : 'Save changes'}
 				</Button>

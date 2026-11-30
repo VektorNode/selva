@@ -87,9 +87,9 @@
 			<p class="mt-1">
 				Make a key that can only upload
 				{#if tokensUrl}
-					at <a href={tokensUrl} target="_blank" rel="external noopener noreferrer"
-						>Team → API tokens</a
-					>,
+					at <a href={tokensUrl} target="_blank" rel="external noopener noreferrer">
+						Team → API tokens
+					</a>,
 				{:else}
 					in Selva,
 				{/if}

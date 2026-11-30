@@ -151,9 +151,9 @@
 				</span>
 			{/if}
 		</div>
-		<Card.Description
-			>Update @selvajs/* to the latest <span class="font-medium">{channelLabel}</span> release and restart</Card.Description
-		>
+		<Card.Description>
+			Update @selvajs/* to the latest <span class="font-medium">{channelLabel}</span> release and restart
+		</Card.Description>
 	</Card.Header>
 	<Card.Content class="space-y-4">
 		{#if updateAvailable && latestVersion}
@@ -169,8 +169,9 @@
 			</div>
 		{:else if currentVersion && latestVersion}
 			<p class="text-muted-foreground text-sm">
-				You're on the latest {channelLabel} release (<span class="font-mono">v{currentVersion}</span
-				>).
+				You're on the latest {channelLabel} release (<span class="font-mono">
+					v{currentVersion}
+				</span>).
 			</p>
 		{/if}
 		{#if dataBlocked}

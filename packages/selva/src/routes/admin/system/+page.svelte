@@ -441,9 +441,9 @@
 						>
 							<ChevronRight class="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" />
 							Platform flags
-							<span class="text-muted-foreground ml-auto font-mono text-xs"
-								>{enabledFlagCount} on</span
-							>
+							<span class="text-muted-foreground ml-auto font-mono text-xs">
+								{enabledFlagCount} on
+							</span>
 						</summary>
 						<div class="divide-y border-t">
 							{#each Object.entries(data.flags) as [name, value] (name)}
@@ -476,8 +476,9 @@
 						>
 							<ChevronRight class="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" />
 							Platform limits
-							<span class="text-muted-foreground ml-auto font-mono text-xs">{limitRows.length}</span
-							>
+							<span class="text-muted-foreground ml-auto font-mono text-xs">
+								{limitRows.length}
+							</span>
 						</summary>
 						<div class="divide-y border-t">
 							{#each limitRows as row (row.key)}
@@ -485,9 +486,9 @@
 									<div class="min-w-0 flex-1">
 										<span class="text-foreground text-sm font-medium">{row.label}</span>
 										{#if row.env}
-											<code class="text-muted-foreground mt-0.5 block font-mono text-[10px]"
-												>{row.env}</code
-											>
+											<code class="text-muted-foreground mt-0.5 block font-mono text-[10px]">
+												{row.env}
+											</code>
 										{/if}
 										{#if row.note}
 											<p class="text-muted-foreground mt-1 text-xs">{row.note}</p>

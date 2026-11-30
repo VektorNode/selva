@@ -186,9 +186,9 @@
 {#snippet fieldHeader()}
 	<div class="gap-2 flex items-center">
 		<Label>
-			<span class={item.widgetType === 'number' ? 'text-xs font-normal text-muted-foreground' : ''}
-				>{label}</span
-			>
+			<span class={item.widgetType === 'number' ? 'text-xs font-normal text-muted-foreground' : ''}>
+				{label}
+			</span>
 		</Label>
 		{#if item.description}
 			<HelpButton {label} description={item.description} nameTemplate={locale.messages.helpFor} />
@@ -231,13 +231,13 @@
 			<div class="gap-1.5 py-0.5 flex items-center justify-between">
 				<div class="gap-1.5 min-w-0 flex items-center">
 					<FileIcon size={12} class="shrink-0 text-muted-foreground" />
-					<span class="text-xs truncate text-foreground"
-						>{node.file.fileName}{node.file.fileType}</span
-					>
+					<span class="text-xs truncate text-foreground">
+						{node.file.fileName}{node.file.fileType}
+					</span>
 				</div>
-				<span class="text-xs shrink-0 text-muted-foreground"
-					>{formatFileSize(getBase64FileSize(node.file.data))}</span
-				>
+				<span class="text-xs shrink-0 text-muted-foreground">
+					{formatFileSize(getBase64FileSize(node.file.data))}
+				</span>
 			</div>
 		{/if}
 	{/each}

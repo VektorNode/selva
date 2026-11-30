@@ -76,9 +76,9 @@
 				{/if}
 				<div class="gap-x-2 grid {columns}">
 					{#each repeat.members as member (member)}
-						<span class="text-xs truncate text-muted-foreground"
-							>{memberLabels[member] ?? member}</span
-						>
+						<span class="text-xs truncate text-muted-foreground">
+							{memberLabels[member] ?? member}
+						</span>
 					{/each}
 				</div>
 			</div>

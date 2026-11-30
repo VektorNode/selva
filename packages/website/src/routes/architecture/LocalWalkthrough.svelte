@@ -113,8 +113,9 @@ frame 2 of 2 — 12 KB`,
 		>
 			<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 				<p class="text-sm font-semibold">
-					<span class="text-muted-foreground mr-1.5 font-mono text-xs tabular-nums">{i + 1}</span
-					>{frame.title}
+					<span class="text-muted-foreground mr-1.5 font-mono text-xs tabular-nums">
+						{i + 1}
+					</span>{frame.title}
 				</p>
 				<span class="text-muted-foreground text-2xs font-mono">
 					{#if frame.from}

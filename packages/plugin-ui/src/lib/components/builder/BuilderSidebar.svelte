@@ -151,8 +151,9 @@
 									{#if badge}
 										<span
 											class="bg-foreground text-background text-2xs absolute -top-0.5 -right-0.5 rounded-full px-1 leading-4 font-semibold tabular-nums"
-											>{badge}</span
 										>
+											{badge}
+										</span>
 									{/if}
 								</button>
 							{/snippet}

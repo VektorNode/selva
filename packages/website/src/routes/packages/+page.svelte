@@ -33,9 +33,9 @@
 			framework dependency.
 		</p>
 		<div class="mt-6 flex flex-wrap gap-4 text-sm">
-			<a href="/architecture" class="text-primary font-medium hover:underline"
-				>How the pieces fit together →</a
-			>
+			<a href="/architecture" class="text-primary font-medium hover:underline">
+				How the pieces fit together →
+			</a>
 		</div>
 	</div>
 

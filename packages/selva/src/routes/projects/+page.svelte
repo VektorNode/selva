@@ -369,9 +369,9 @@
 						</Button>
 					{/if}
 					{#if canAddDefinition}
-						<Button size="sm" onclick={() => (showAddModal = true)}
-							><Plus class="mr-1.5 h-3.5 w-3.5" />Add definition</Button
-						>
+						<Button size="sm" onclick={() => (showAddModal = true)}>
+							<Plus class="mr-1.5 h-3.5 w-3.5" />Add definition
+						</Button>
 					{/if}
 				{/snippet}
 			</SectionHeader>

@@ -98,9 +98,9 @@
 					>
 						{#if errorCount > 0}
 							<CircleAlert class="h-3.5 w-3.5" />
-							<span class="font-medium"
-								>{formatCount(errorCount, t.errorCountOne, t.errorCountOther)}</span
-							>
+							<span class="font-medium">
+								{formatCount(errorCount, t.errorCountOne, t.errorCountOther)}
+							</span>
 						{/if}
 
 						{#if warningCount > 0}
@@ -108,16 +108,16 @@
 								<span class="text-border">•</span>
 							{/if}
 							<TriangleAlert class="h-3.5 w-3.5" />
-							<span class="font-medium"
-								>{formatCount(warningCount, t.warningCountOne, t.warningCountOther)}</span
-							>
+							<span class="font-medium">
+								{formatCount(warningCount, t.warningCountOne, t.warningCountOther)}
+							</span>
 						{/if}
 
 						{#if errorCount === 0 && warningCount === 0}
 							<Info class="h-3.5 w-3.5" />
-							<span class="font-medium"
-								>{formatCount(remarkCount, t.noteCountOne, t.noteCountOther)}</span
-							>
+							<span class="font-medium">
+								{formatCount(remarkCount, t.noteCountOne, t.noteCountOther)}
+							</span>
 						{/if}
 					</div>
 				{/snippet}

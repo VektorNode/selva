@@ -87,9 +87,9 @@
 				aria-describedby={description ? descriptionId : undefined}
 				onclick={onToggle}
 			>
-				<span class="min-w-0 text-sm font-semibold leading-snug flex-1 text-foreground"
-					>{label}</span
-				>
+				<span class="min-w-0 text-sm font-semibold leading-snug flex-1 text-foreground">
+					{label}
+				</span>
 				<ChevronDown
 					class="mt-0.5 h-4 w-4 shrink-0 text-faint-foreground transition-transform duration-200 {collapsed
 						? '-rotate-90'

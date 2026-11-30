@@ -27,9 +27,9 @@
 	<div
 		class="border-border bg-muted text-muted-foreground grid gap-4 border-b px-4 py-2.5 font-mono text-[10.5px] tracking-widest uppercase {gridTemplate}"
 	>
-		<span></span><span>Definition</span><span class="hidden @2xl/list:block">Project</span><span
-			>Status</span
-		><span class="hidden @2xl/list:block">Updated</span>
+		<span></span><span>Definition</span><span class="hidden @2xl/list:block">Project</span><span>
+			Status
+		</span><span class="hidden @2xl/list:block">Updated</span>
 		<span class="hidden text-right @2xl/list:block">Runs</span><span></span>
 	</div>
 	{#each records as record, i (record.guid)}
@@ -60,16 +60,16 @@
 					</span>
 				{/if}
 			</span>
-			<span class="text-muted-foreground hidden truncate @2xl/list:block"
-				>{projectName(record.projectId)}</span
-			>
+			<span class="text-muted-foreground hidden truncate @2xl/list:block">
+				{projectName(record.projectId)}
+			</span>
 			<span><StatusBadge status={record.status} /></span>
-			<span class="text-muted-foreground hidden font-mono text-[12px] @2xl/list:block"
-				>{formatUpdated(record.updatedAt)}</span
-			>
-			<span class="hidden text-right font-mono text-[12px] @2xl/list:block"
-				>{record.solveCount.toLocaleString()}</span
-			>
+			<span class="text-muted-foreground hidden font-mono text-[12px] @2xl/list:block">
+				{formatUpdated(record.updatedAt)}
+			</span>
+			<span class="hidden text-right font-mono text-[12px] @2xl/list:block">
+				{record.solveCount.toLocaleString()}
+			</span>
 			<span class="flex justify-end">
 				<button
 					type="button"

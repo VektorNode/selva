@@ -191,8 +191,9 @@
 		<span
 			id={unitId}
 			class="right-3 text-sm inset-y-0 pointer-events-none absolute flex items-center text-muted-foreground"
-			>{unit}</span
 		>
+			{unit}
+		</span>
 	</div>
 {:else}
 	{@render numberBox()}

@@ -149,8 +149,9 @@
 					<div class="flex flex-wrap items-center gap-2">
 						<h1 class="truncate text-lg font-semibold">{label}</h1>
 						{#if data.isSelf}
-							<span class="bg-muted text-muted-foreground text-2xs rounded-sm px-2 py-0.5">You</span
-							>
+							<span class="bg-muted text-muted-foreground text-2xs rounded-sm px-2 py-0.5">
+								You
+							</span>
 						{/if}
 						{#if user.disabled}
 							<span

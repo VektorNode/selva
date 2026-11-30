@@ -39,8 +39,10 @@
 			<span
 				class="font-semibold text-base tracking-tight {title !== undefined
 					? 'lg:inline hidden'
-					: ''}">{brandName}</span
+					: ''}"
 			>
+				{brandName}
+			</span>
 		</a>
 
 		{#if title !== undefined}

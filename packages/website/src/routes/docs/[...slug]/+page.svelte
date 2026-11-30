@@ -25,12 +25,12 @@
 			are published with the first release.
 		</p>
 		<div class="mt-8 flex flex-wrap gap-4 text-sm">
-			<a href="/docs/what-is-selva" class="text-primary font-medium hover:underline"
-				>What is Selva →</a
-			>
-			<a href="/docs/architecture" class="text-primary font-medium hover:underline"
-				>Architecture →</a
-			>
+			<a href="/docs/what-is-selva" class="text-primary font-medium hover:underline">
+				What is Selva →
+			</a>
+			<a href="/docs/architecture" class="text-primary font-medium hover:underline">
+				Architecture →
+			</a>
 		</div>
 	</div>
 {:else}
@@ -59,9 +59,9 @@
 				<span class="text-muted-foreground inline-flex items-center gap-1 text-xs">
 					<ArrowLeft class="size-3.5" /> Previous
 				</span>
-				<span class="text-foreground group-hover:text-primary mt-1 font-medium transition"
-					>{data.prev.title}</span
-				>
+				<span class="text-foreground group-hover:text-primary mt-1 font-medium transition">
+					{data.prev.title}
+				</span>
 			</a>
 		{:else}
 			<span></span>
@@ -74,9 +74,9 @@
 				<span class="text-muted-foreground inline-flex items-center justify-end gap-1 text-xs">
 					Next <ArrowRight class="size-3.5" />
 				</span>
-				<span class="text-foreground group-hover:text-primary mt-1 font-medium transition"
-					>{data.next.title}</span
-				>
+				<span class="text-foreground group-hover:text-primary mt-1 font-medium transition">
+					{data.next.title}
+				</span>
 			</a>
 		{/if}
 	</nav>

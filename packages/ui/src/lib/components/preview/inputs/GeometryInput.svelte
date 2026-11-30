@@ -121,8 +121,8 @@
 			</Button>
 		{/if}
 	{:else if !onPick}
-		<output id={inputId} class="text-sm min-w-0 text-muted-foreground"
-			>{t.geometryPickInPanel}</output
-		>
+		<output id={inputId} class="text-sm min-w-0 text-muted-foreground">
+			{t.geometryPickInPanel}
+		</output>
 	{/if}
 </div>

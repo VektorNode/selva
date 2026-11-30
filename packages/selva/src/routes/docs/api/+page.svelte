@@ -35,8 +35,10 @@
 				<a
 					class="underline underline-offset-4"
 					href={resolve('docs/api/openapi.yaml')}
-					data-sveltekit-reload>/docs/api/openapi.yaml</a
-				>.
+					data-sveltekit-reload
+				>
+					/docs/api/openapi.yaml
+				</a>.
 			</p>
 		</header>
 
@@ -96,9 +98,9 @@
 								{#if ep.multipart}
 									<span>
 										multipart/form-data:
-										{#each ep.multipart as f, i (f.field)}<code
-												>{f.field}{f.required ? '' : '?'}</code
-											>{i < ep.multipart.length - 1 ? ', ' : ''}{/each}
+										{#each ep.multipart as f, i (f.field)}<code>
+												{f.field}{f.required ? '' : '?'}
+											</code>{i < ep.multipart.length - 1 ? ', ' : ''}{/each}
 									</span>
 								{/if}
 								{#each ep.query as q (q.name)}

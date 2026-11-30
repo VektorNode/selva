@@ -82,9 +82,9 @@
 							<Icon class="size-4 shrink-0 opacity-70" />
 						{/if}
 						<span class="min-w-0 flex-1 truncate">
-							{#if eyebrow}<span class="text-muted-foreground"
-									>{eyebrow}{activeItem ? ' /' : ''}</span
-								>{/if}
+							{#if eyebrow}<span class="text-muted-foreground">
+									{eyebrow}{activeItem ? ' /' : ''}
+								</span>{/if}
 							{activeItem?.label ?? ''}
 						</span>
 						<ChevronsUpDown class="size-4 shrink-0 opacity-60" />

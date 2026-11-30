@@ -199,9 +199,9 @@
 			</Tabs.Trigger>
 			<Tabs.Trigger value="definitions" class="gap-1.5">
 				<FileText class="h-3.5 w-3.5" /> Definitions
-				<span class="text-muted-foreground ml-1 font-mono text-[11px]"
-					>{data.definitions.length}</span
-				>
+				<span class="text-muted-foreground ml-1 font-mono text-[11px]">
+					{data.definitions.length}
+				</span>
 			</Tabs.Trigger>
 			<Tabs.Trigger value="settings" class="gap-1.5">
 				<Settings class="h-3.5 w-3.5" /> Settings

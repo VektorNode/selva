@@ -50,9 +50,9 @@
 	<Dialog.Content class="max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>New project</Dialog.Title>
-			<Dialog.Description
-				>Projects group definitions and decide who can solve them.</Dialog.Description
-			>
+			<Dialog.Description>
+				Projects group definitions and decide who can solve them.
+			</Dialog.Description>
 		</Dialog.Header>
 
 		<form onsubmit={submit} class="mt-4 space-y-5">

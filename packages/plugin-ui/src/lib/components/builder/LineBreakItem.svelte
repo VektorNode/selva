@@ -40,6 +40,8 @@
 			e.stopPropagation();
 			onRemove();
 		}}
-		aria-label="Remove line break">×</button
+		aria-label="Remove line break"
 	>
+		×
+	</button>
 </div>

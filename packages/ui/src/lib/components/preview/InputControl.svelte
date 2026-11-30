@@ -261,8 +261,9 @@
 	>
 		<span
 			class={tone === 'quiet' ? 'font-normal text-muted-foreground' : 'font-normal text-foreground'}
-			>{label}</span
 		>
+			{label}
+		</span>
 	</Field.Label>
 {/snippet}
 
