@@ -1,15 +1,16 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import { Card, SectionHeader } from '@selvajs/ui';
 	import { Activity, ShieldCheck } from '@lucide/svelte';
 </script>
 
 <svelte:head>
-	<title>Team · Activity</title>
+	<title>{areaLabel('team')} · Activity</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Team"
+		eyebrow={areaLabel('team')}
 		title="Activity"
 		description="Solve runs, edits, and admin actions across this organization."
 	/>

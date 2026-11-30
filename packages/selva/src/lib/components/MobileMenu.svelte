@@ -26,7 +26,12 @@
 	const email = $derived(pageData.user?.email);
 	const mainLinks = $derived(mainNavLinks(pageData.ctx ?? undefined));
 	const adminLinks = $derived(
-		settingsLinks({ platformPermissions, orgPermissions, mayHoldApiTokens })
+		settingsLinks({
+			platformPermissions,
+			orgPermissions,
+			mayHoldApiTokens,
+			tenancy: page.data.tenancy
+		})
 	);
 	const showLogout = $derived(canLogOut(pageData));
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import { Card, SectionHeader, Tabs } from '@selvajs/ui';
@@ -367,12 +368,12 @@
 </script>
 
 <svelte:head>
-	<title>Admin · System</title>
+	<title>{areaLabel('admin')} · System</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Admin"
+		eyebrow={areaLabel('admin')}
 		title="System settings"
 		description="Updates, health checks, and the instance's env-driven configuration."
 	/>

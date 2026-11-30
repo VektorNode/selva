@@ -25,7 +25,7 @@
 			>
 				{initial}
 			</div>
-			<span class="text-foreground hidden max-w-32 truncate text-sm font-medium sm:block"
+			<span class="text-foreground hidden max-w-32 truncate text-sm font-medium lg:block"
 				>{label}</span
 			>
 		</div>

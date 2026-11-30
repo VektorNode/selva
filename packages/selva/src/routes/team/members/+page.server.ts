@@ -26,6 +26,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const ctx = locals.ctx;
 	if (!ctx) redirect(303, '/login');
 	if (!hasPermission(ctx, 'manage_org_members')) redirect(303, '/library');
+	// One place per person: whoever can reach Admin → People manages members there.
+	if (hasPermission(ctx, 'manage_instance_users')) redirect(303, '/admin/users');
 
 	const orgId = ctx.actingOrgId;
 	if (!orgId) {

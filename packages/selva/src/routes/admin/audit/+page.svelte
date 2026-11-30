@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import { Badge, Button, Card, Input, Label, SectionHeader, Select } from '@selvajs/ui';
 	import { ChevronDown, ChevronRight, ScrollText, ShieldCheck, X } from '@lucide/svelte';
 	import type { DomainEventType } from '@selvajs/platform';
@@ -118,12 +119,12 @@
 </script>
 
 <svelte:head>
-	<title>Admin · Audit log</title>
+	<title>{areaLabel('admin')} · Audit log</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Admin"
+		eyebrow={areaLabel('admin')}
 		title="Audit log"
 		description="Every domain event recorded on this instance — actor, type, target, timestamp."
 	/>

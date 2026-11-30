@@ -168,7 +168,9 @@
 	let sideSheet = $state(false);
 
 	$effect(() => {
-		const mqNarrow = window.matchMedia('(max-width: 639px)');
+		// Below this a side panel is under 220px and its sliders collapse to the thumb.
+		const columnsFrom = hasLeftPanel && hasRightPanel ? 900 : 768;
+		const mqNarrow = window.matchMedia(`(max-width: ${columnsFrom - 1}px)`);
 		const mqPhoneLandscape = window.matchMedia(
 			'(pointer: coarse) and (orientation: landscape) and (max-height: 500px)'
 		);

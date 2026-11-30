@@ -13,24 +13,24 @@
 
 	let { records, projects, onOpen }: Props = $props();
 
-	// Phones drop project, updated and runs: at 390px the full row pushed the open button out of
+	// A narrow list drops project, updated and runs: at 390px the full row pushed the open button out of
 	// the clipped card. `minmax(0, …)` lets long names truncate instead of widening the row.
 	const gridTemplate =
-		'grid-cols-[40px_minmax(0,1fr)_auto_36px] sm:grid-cols-[40px_minmax(0,1.6fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,0.7fr)_minmax(0,0.6fr)_36px]';
+		'grid-cols-[40px_minmax(0,1fr)_auto_36px] @2xl/list:grid-cols-[40px_minmax(0,1.6fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,0.7fr)_minmax(0,0.6fr)_36px]';
 
 	function projectName(id: string) {
 		return projects.find((p) => p.id === id)?.name ?? '';
 	}
 </script>
 
-<div class="border-border bg-card overflow-hidden rounded-xl border">
+<div class="border-border bg-card @container/list overflow-hidden rounded-xl border">
 	<div
 		class="border-border bg-muted text-muted-foreground grid gap-4 border-b px-4 py-2.5 font-mono text-[10.5px] tracking-widest uppercase {gridTemplate}"
 	>
-		<span></span><span>Definition</span><span class="hidden sm:block">Project</span><span
+		<span></span><span>Definition</span><span class="hidden @2xl/list:block">Project</span><span
 			>Status</span
-		><span class="hidden sm:block">Updated</span>
-		<span class="hidden text-right sm:block">Runs</span><span></span>
+		><span class="hidden @2xl/list:block">Updated</span>
+		<span class="hidden text-right @2xl/list:block">Runs</span><span></span>
 	</div>
 	{#each records as record, i (record.guid)}
 		<div
@@ -52,22 +52,22 @@
 					</span>
 				</div>
 			{/if}
-			<span class="min-w-0 truncate sm:whitespace-normal">
+			<span class="min-w-0 truncate @2xl/list:whitespace-normal">
 				<span class="font-semibold">{record.displayName}</span>
 				{#if record.description}
-					<span class="text-muted-foreground ml-2 hidden text-[12px] sm:inline">
+					<span class="text-muted-foreground ml-2 hidden text-[12px] @2xl/list:inline">
 						{record.description.slice(0, 60)}{record.description.length > 60 ? '…' : ''}
 					</span>
 				{/if}
 			</span>
-			<span class="text-muted-foreground hidden truncate sm:block"
+			<span class="text-muted-foreground hidden truncate @2xl/list:block"
 				>{projectName(record.projectId)}</span
 			>
 			<span><StatusBadge status={record.status} /></span>
-			<span class="text-muted-foreground hidden font-mono text-[12px] sm:block"
+			<span class="text-muted-foreground hidden font-mono text-[12px] @2xl/list:block"
 				>{formatUpdated(record.updatedAt)}</span
 			>
-			<span class="hidden text-right font-mono text-[12px] sm:block"
+			<span class="hidden text-right font-mono text-[12px] @2xl/list:block"
 				>{record.solveCount.toLocaleString()}</span
 			>
 			<span class="flex justify-end">

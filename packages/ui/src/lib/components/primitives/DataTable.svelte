@@ -3,7 +3,7 @@
 		label: string;
 		width?: string;
 		align?: 'left' | 'right';
-		/** Drop the column below 640px, where fixed widths would crush the flexible one. */
+		/** Drop the column when the table is under 576px, where fixed widths would crush the flexible one. */
 		hideOnMobile?: boolean;
 	}
 </script>
@@ -35,13 +35,14 @@
 	);
 </script>
 
+<!-- Sized by the table, not the screen: beside a side nav, a tablet leaves it under 500px. -->
 <div
-	class={`divide-y rounded-lg border ${className}`}
+	class={`@container/table divide-y rounded-lg border ${className}`}
 	style:--table-cols={gridTemplate}
 	style:--table-cols-sm={mobileTemplate}
 >
 	<div
-		class="data-table-row gap-4 px-4 py-2 text-xs font-medium tracking-wide sm:grid-cols-(--table-cols) grid grid-cols-(--table-cols-sm) bg-muted text-muted-foreground uppercase {hiddenCols}"
+		class="data-table-row gap-4 px-4 py-2 text-xs font-medium tracking-wide @xl/table:grid-cols-(--table-cols) grid grid-cols-(--table-cols-sm) rounded-t-lg bg-muted text-muted-foreground uppercase {hiddenCols}"
 	>
 		{#each columns as col (col.label)}
 			<span class={col.align === 'right' ? 'text-right' : ''}>{col.label}</span>
@@ -49,7 +50,7 @@
 	</div>
 	{#each rows as item (getKey(item))}
 		<div
-			class="data-table-row gap-4 px-4 py-3 sm:grid-cols-(--table-cols) grid grid-cols-(--table-cols-sm) items-center {hiddenCols}"
+			class="data-table-row gap-4 px-4 py-3 @xl/table:grid-cols-(--table-cols) grid grid-cols-(--table-cols-sm) items-center {hiddenCols}"
 		>
 			{@render row(item)}
 		</div>
@@ -57,7 +58,7 @@
 </div>
 
 <style>
-	@media (max-width: 639px) {
+	@container table (width < 36rem) {
 		:global(.data-table-row.hide-col-1 > :nth-child(1)),
 		:global(.data-table-row.hide-col-2 > :nth-child(2)),
 		:global(.data-table-row.hide-col-3 > :nth-child(3)),

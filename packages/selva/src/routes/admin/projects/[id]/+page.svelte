@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import {
 		Button,
 		Card,
@@ -171,7 +172,7 @@
 </script>
 
 <svelte:head>
-	<title>Admin · {data.project.name}</title>
+	<title>{areaLabel('admin')} · {data.project.name}</title>
 </svelte:head>
 
 <div class="space-y-6">

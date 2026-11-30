@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { removalBlockReason } from '../removal-gate';
+import { removalBlockReason } from '../removal-gate.js';
 
 const member = { userId: 'u-member', role: 'member' as const };
 const admin = { userId: 'u-admin', role: 'admin' as const };

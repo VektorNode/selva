@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import { Card, SectionHeader } from '@selvajs/ui';
 	import { Pencil, ArrowRightLeft, Trash2 } from '@lucide/svelte';
 	import type { Organization } from '@selvajs/platform';
@@ -11,12 +12,12 @@
 </script>
 
 <svelte:head>
-	<title>Team · Settings</title>
+	<title>{areaLabel('team')} · Settings</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Team"
+		eyebrow={areaLabel('team')}
 		title="Settings"
 		description="Organization name, slug, ownership, and the danger zone."
 	/>
@@ -27,8 +28,8 @@
 				<Card.Title class="text-sm font-medium">Identity</Card.Title>
 				<Card.Description>The org's display name and URL slug.</Card.Description>
 			</Card.Header>
-			<Card.Content>
-				<dl class="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[140px_1fr_120px]">
+			<Card.Content class="@container">
+				<dl class="grid gap-x-4 gap-y-2 text-sm @lg:grid-cols-[140px_1fr_120px]">
 					<dt class="text-muted-foreground">Name</dt>
 					<dd class="font-medium">{data.org.name}</dd>
 					<dd class="text-right">

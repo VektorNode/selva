@@ -82,7 +82,9 @@
 							<Icon class="size-4 shrink-0 opacity-70" />
 						{/if}
 						<span class="min-w-0 flex-1 truncate">
-							{#if eyebrow}<span class="text-muted-foreground">{eyebrow} /</span>{/if}
+							{#if eyebrow}<span class="text-muted-foreground"
+									>{eyebrow}{activeItem ? ' /' : ''}</span
+								>{/if}
 							{activeItem?.label ?? ''}
 						</span>
 						<ChevronsUpDown class="size-4 shrink-0 opacity-60" />
@@ -119,8 +121,8 @@
 				aria-current={active ? 'page' : undefined}
 				class={`group gap-2 py-1.5 pr-2.5 relative flex w-full items-center text-left transition-colors ${
 					active
-						? 'pl-4 rounded-r-md bg-selected text-foreground'
-						: 'mx-2 pl-2.5 rounded-md text-muted-foreground hover:bg-hover hover:text-foreground'
+						? 'pl-4.5 rounded-r-md bg-selected text-foreground'
+						: 'ml-2 pl-2.5 rounded-md text-muted-foreground hover:bg-hover hover:text-foreground'
 				}`}
 			>
 				{#if active}

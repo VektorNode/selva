@@ -163,7 +163,7 @@
 >
 	{#snippet navItems()}
 		{#if isAuthed}
-			<MainNav />
+			<MainNav compact />
 		{/if}
 	{/snippet}
 
@@ -172,13 +172,13 @@
 			<span
 				class="bg-warning/15 text-warning shrink-0 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium tracking-wide whitespace-nowrap uppercase"
 			>
-				v{data.versionNumber}<span class="hidden sm:inline"> preview</span>
+				v{data.versionNumber}<span class="hidden lg:inline"> preview</span>
 			</span>
 		{:else if data.channel === 'draft'}
 			<span
 				class="bg-warning/15 text-warning shrink-0 rounded-full px-2.5 py-1 font-mono text-[11px] font-medium tracking-wide whitespace-nowrap uppercase"
 			>
-				Draft<span class="hidden sm:inline"> preview</span>
+				Draft<span class="hidden lg:inline"> preview</span>
 			</span>
 		{/if}
 		{#if isAuthed}

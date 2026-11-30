@@ -29,6 +29,7 @@ const REQUIRED: Record<string, PlatformPermission> = {
 	users: 'manage_instance_users',
 	'users/[id]': 'manage_instance_users',
 	'users/[id]/disable': 'manage_instance_users',
+	'users/[id]/access': 'manage_instance_users',
 	compute: 'manage_compute',
 	'compute/status': 'manage_compute',
 	'compute/actions': 'manage_compute',

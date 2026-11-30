@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import { page } from '$app/state';
 	import { Card, SectionHeader } from '@selvajs/ui';
 	import { Users, Server, LayoutDashboard, Package, Building2 } from '@lucide/svelte';
@@ -60,12 +61,12 @@
 </script>
 
 <svelte:head>
-	<title>Admin · General</title>
+	<title>{areaLabel('admin')} · General</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Admin"
+		eyebrow={areaLabel('admin')}
 		title="General"
 		description="At-a-glance health of this {brandName} instance — users, compute, and content."
 	/>

@@ -7,6 +7,7 @@
 		Button,
 		EmptyState,
 		PageContent,
+		Pagination,
 		Search,
 		SectionHeader,
 		ViewToggle,
@@ -92,6 +93,18 @@
 		}
 		return records;
 	});
+
+	const PER_PAGE = 25;
+	let currentPage = $state(1);
+	// Keyed on the filters, not on `filtered`: a refresh after saving must keep the page.
+	const filterKey = $derived(`${activeProjectId} ${searchQuery}`);
+	$effect(() => {
+		void filterKey;
+		currentPage = 1;
+	});
+	const pagedRecords = $derived(
+		filtered.slice((currentPage - 1) * PER_PAGE, currentPage * PER_PAGE)
+	);
 
 	const editingRecord = $derived(
 		editingDefinitionId ? (data.records.find((r) => r.guid === editingDefinitionId) ?? null) : null
@@ -367,7 +380,7 @@
 				<div class="max-w-sm min-w-0 flex-1">
 					<Search bind:value={searchQuery} placeholder="Search definitions…" clearable />
 				</div>
-				<span class="text-muted-foreground hidden font-mono text-xs tabular-nums sm:inline">
+				<span class="text-muted-foreground hidden font-mono text-xs tabular-nums lg:inline">
 					{filtered.length} definition{filtered.length === 1 ? '' : 's'}
 				</span>
 				<div class="ml-auto">
@@ -385,7 +398,7 @@
 				/>
 			{:else if viewMode === 'grid'}
 				<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-					{#each filtered as record (record.guid)}
+					{#each pagedRecords as record (record.guid)}
 						<DefinitionCard
 							{record}
 							showStatus
@@ -400,11 +413,18 @@
 				</div>
 			{:else}
 				<DefinitionListView
-					records={filtered}
+					records={pagedRecords}
 					projects={data.projects}
 					onOpen={(r) => (drawerRecord = r)}
 				/>
 			{/if}
+
+			<Pagination
+				bind:page={currentPage}
+				total={filtered.length}
+				perPage={PER_PAGE}
+				label="definitions"
+			/>
 		</PageContent>
 	</div>
 </div>

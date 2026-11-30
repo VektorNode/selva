@@ -226,3 +226,9 @@ select:not([multiple]):not([size]) {
 		@apply bg-background text-foreground;
 	}
 }
+
+/* Keeps the scrollbar's space on short pages too, or content jumps sideways between pages.
+   Scroll shells only: a fixed shell would show an empty strip. */
+html:has([data-scroll-shell]) {
+	scrollbar-gutter: stable;
+}

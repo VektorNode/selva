@@ -108,24 +108,34 @@
 
 	const homeUrl = $derived(`/?${buildSessionParams()}`);
 
-	// Side by side under 1024px, the sidebar's quarter is too narrow to read a parameter name, and
+	// Side by side under 1280px, the sidebar's quarter is too narrow to read a parameter name, and
 	// a docked Rhino panel is narrower still. Stacked, a parameter can still be dragged from the
-	// sidebar onto a group. The two arrangements save their sizes separately.
-	const stacked = new MediaQuery('width < 64rem');
+	// sidebar onto a group. A phone on its side is too short to stack, so it gets a wider sidebar
+	// instead. Each arrangement saves its sizes separately.
+	const narrow = new MediaQuery('width < 80rem');
+	const short = new MediaQuery('(orientation: landscape) and (max-height: 500px)');
+	const stacked = $derived(narrow.current && !short.current);
 	const split = $derived(
-		stacked.current
+		stacked
 			? {
 					direction: 'vertical' as const,
 					autoSaveId: 'builder-sidebar-layout-stacked',
 					sidebar: { defaultSize: 40, minSize: 20, maxSize: 75 },
 					canvas: { defaultSize: 60, minSize: 25 }
 				}
-			: {
-					direction: 'horizontal' as const,
-					autoSaveId: 'builder-sidebar-layout',
-					sidebar: { defaultSize: 25, minSize: 18, maxSize: 42 },
-					canvas: { defaultSize: 75, minSize: 40 }
-				}
+			: short.current
+				? {
+						direction: 'horizontal' as const,
+						autoSaveId: 'builder-sidebar-layout-short',
+						sidebar: { defaultSize: 38, minSize: 30, maxSize: 50 },
+						canvas: { defaultSize: 62, minSize: 40 }
+					}
+				: {
+						direction: 'horizontal' as const,
+						autoSaveId: 'builder-sidebar-layout',
+						sidebar: { defaultSize: 25, minSize: 18, maxSize: 42 },
+						canvas: { defaultSize: 75, minSize: 40 }
+					}
 	);
 
 	// An upload already running can still be watched; a new one waits for the save.
@@ -431,7 +441,7 @@
 				</div>
 			{/if}
 
-			{#key stacked.current}
+			{#key split.autoSaveId}
 				<Resizable.PaneGroup
 					direction={split.direction}
 					autoSaveId={split.autoSaveId}

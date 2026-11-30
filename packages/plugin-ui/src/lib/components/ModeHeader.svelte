@@ -54,14 +54,14 @@
 <!-- Builder and preview share this header so the mode switch sits in the same place on both:
      everything that varies (the name, the page's actions) comes after it. The modes are icons
      only; each label stays as the tooltip and accessible name. -->
-<div class="flex w-full min-w-0 items-center gap-2 sm:gap-3">
-	<a href={homeUrl} class="flex shrink-0 items-center gap-2" aria-label="Selva">
+<div class="flex w-full min-w-0 items-center gap-1 sm:gap-3">
+	<a href={homeUrl} class="flex shrink-0 items-center gap-2 max-sm:hidden" aria-label="Selva">
 		<img src="/favicon/favicon.svg" alt="" aria-hidden="true" class="h-5 w-5" />
 		<span class="text-sm font-semibold tracking-tight max-md:hidden">Selva</span>
 	</a>
 
 	{#if !player}
-		<div class="bg-border h-5 w-px shrink-0" aria-hidden="true"></div>
+		<div class="bg-border h-5 w-px shrink-0 max-sm:hidden" aria-hidden="true"></div>
 
 		<!-- Styled like the Tabs list, and as tall as the header's small buttons. -->
 		<nav
@@ -89,7 +89,7 @@
 
 	<span class="text-muted-foreground min-w-0 truncate text-sm font-medium">{title ?? ''}</span>
 
-	<div class="ml-auto flex shrink-0 items-center gap-2">
+	<div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
 		{#if syncNeeded && !player}
 			<Button
 				variant="default"

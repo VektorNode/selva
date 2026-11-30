@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import {
 		Button,
 		Card,
@@ -68,12 +69,12 @@
 </script>
 
 <svelte:head>
-	<title>Admin · Platform projects</title>
+	<title>{areaLabel('admin')} · Platform projects</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Admin"
+		eyebrow={areaLabel('admin')}
 		title="Platform projects"
 		description="Projects owned by platform admins. Grant orgs or individual users view/solve access without project membership."
 	>
