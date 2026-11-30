@@ -1,5 +1,11 @@
 # @selvajs/cli
 
+## 4.21.0-beta.31
+
+### Patch Changes
+
+- 345c59c: chore(deps): bump the npm group across 1 directory with 41 updates
+
 ## 4.21.0-beta.30
 
 No changes in this release.
