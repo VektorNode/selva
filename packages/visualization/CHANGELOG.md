@@ -1,5 +1,37 @@
 # @selvajs/visualization
 
+## 1.8.0
+
+### Minor Changes
+
+- 41a4c29: A solve can now come back as a binary frame that carries each display mesh as raw bytes, not base64 inside JSON. The server no longer gzips megabytes of base64, and the browser no longer holds the whole body as text and decodes it on the main thread. Only a client that sends `Accept: application/vnd.selva.solve+binary` gets it; everything else keeps getting JSON. `createComputeFetchSolveFn` asks for it whenever `meshes` is set. `SolveEngine.solve` takes `accept`, and `@selvajs/solve/server` exports `responseVariant`. Mesh normals are now normalized `Int16Array`s, half the memory on the CPU and the GPU. The solve debug log now reports bytes on the wire, parse and mesh time, and triangle, vertex and geometry-memory totals. A signed-in caller now also gets the VektorNode fork's `X-Compute-Profile` (the slowest Grasshopper components), and the debug log prints it; a share-link caller does not, since component names describe the definition. `ServerTiming` gains `wait`, the fork proxy's wait for a free child, and the log shows it inside `queue+link`. `@selvajs/solve/server` exports `computeProfileHeader` and `COMPUTE_PROFILE_HEADER`.
+- 6d8dc82: Get Line, Get Point and Get Geometry inputs work on Selva. The form offers Point, Line, Polyline and Curve, drawn in the viewer with vertex and grid snaps, typed lengths (`1250` or `1250<45`), Shift angle lock, undo and editable dimension labels, plus import from DXF and 3DM. Values reach Rhino.Compute as stock Get Point and Get Line JSON or Rhino archive JSON, so the Compute fork needs no change.
+
+  - New package `@selvajs/sketch`: `/model` (curve and point types, math, Grasshopper paths), `/io` (DXF reader, rhino3dm codec, 3DM reader), `/tool` (the draw tool for a `@selvajs/visualization` viewer, with `createCurveLayer` and `createPointPicker` it is built from, and `DrawModeSpec` for a host's own shapes). An item can carry a `path`, sent as a data tree branch, and `attributes`, sent to a Get Geometry as Rhino user strings.
+  - `@selvajs/schemas`: UI schema 2.22.0. `SchemaInput` gains `geometryTypes` (a Get Geometry's type filter) and `atMost`, written by the plugin from the param. Selva offers the curve and point tools only where the filter lets them through and stops at `atMost`; a schema saved earlier has neither and is offered both without a limit. `GeometryKind` moved from the wire schema to the UI schema; the export is unchanged. Roll out in the usual order: Selva app, then the Compute server's plugin, then authors' plugins.
+  - `@selvajs/ui`: `ComputeApp` takes `loadRhino`. Pass a rhino3dm loader to enable Get Geometry inputs and 3DM import; without it only Get Line and Get Point inputs and DXF work. `onReady` gives `getSketch()`, a `SketchController` that reads and replaces an input's items, starts a draw mode and undoes; `getSketchContext` reaches it from a client slot. `layoutItemKind` returns the new `'sketch'` kind for an input that takes lines, points or curves, supported on both hosts; `'geometry'` now means the rest, and `drawableKinds` says what an input takes.
+  - `@selvajs/compute`: `Line`, `Point` and `Plane` are known input types, parsed like `Geometry` (`GeometryInputType.paramType` widens to all four). They were reported as an unknown paramType and lost their default, so a Get Line that takes several lines showed none of the definition's own.
+  - `@selvajs/visualization/render` exports `raycastVisible`, the BVH pick the measure tool uses.
+
+- 6ef880e: A definition can save the view it opens in. Schema format 2.23.0 adds `viewerOptions.camera`: a direction the viewer looks along and zooms to fit, so the angle holds when the model changes size, plus an optional exact position and target.
+
+  - The builder's viewer settings gain "Default view": "Use view from Preview" saves the view Preview last showed, "Keep exact position" stores its position too, and "Clear" drops it.
+  - Selva's viewer, the plugin's preview and the MCP 3D view open the first solve in that view.
+  - `selva_capture_preview` gains a `default` view, now its default: the saved view, or iso without one. `captureSolve` takes the saved view as `camera`.
+  - `CameraController` gains `getCameraView` and `setCameraView`, and `CameraView` is exported from `@selvajs/visualization/render`. `ViewerConfig` takes `camera`.
+
+- e3c4338: `environment.hdrPath: false` loads no HDR: the generated reflection environment lights the scene
+  alone, for a page that may not fetch, such as an MCP App view.
+
+### Patch Changes
+
+- 4ed062b: Concrete finish no longer shows jagged dark dashes and stipple: bug holes are now sparse and round, over broad pour clouds and a faint sand grain.
+- 43a9046: The client's solve memo is capped by geometry bytes as well as by entries: 256 MB by default, `maxBytes` to change it. Every entry is a full copy of the scene's geometry, so a 13-million-triangle scene held about 390 MB per remembered solve, and a few solves could exhaust the tab. A result larger than the whole budget is not memoized and is fetched again instead. `MeshPolicy` gains an optional `byteSize`, which `meshPolicy` from `@selvajs/visualization/parse` implements.
+- 01eb0f4: Meshes that share a writer-minted id on one layer are one object: one outliner row (`SceneEntry.parts`), hidden, hovered, selected, clicked and framed together. A writer uses this for one object drawn in two materials. `setHover` also takes a list of targets.
+- 81a6dd2: A transparent or partly opaque mesh no longer writes depth, so geometry inside or behind it shows through instead of being hidden.
+- a54f70a: The viewer frames a model to fill the view: opening, fit-to-view, presets and `frameBounds` fit every corner across both the width and the height of the canvas with a 10% margin, instead of the largest side against the height with 50% to 300% slack. A fit is redone when the canvas changes shape until the user moves the camera, so a viewer in an opening dialog no longer keeps the framing of its first size.
+- d424587: `parseMeshBatchBlob` and the other mesh-batch entry points throw `VisualizationError` for every corrupt blob, as documented. An out-of-range index in a batch large enough to assemble off the synchronous path threw a plain `Error`, and blob metadata that was not an object, or whose `groups`, `materials` or meshes had the wrong shape, threw a `TypeError` (or parsed to an empty scene).
+
 ## 1.8.0-beta.8
 
 ### Patch Changes
