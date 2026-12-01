@@ -75,6 +75,7 @@ overrides:
   # declared ranges, so this picks a version mermaid already accepts.
   mermaid@<11.16.1: ^11.16.1
   dompurify@<3.4.13: ^3.4.13
+  cross-spawn@>=7.0.0 <7.1.0: ^7.1.2
   # minimatch: patch within each major, never across. 3–6 export the matcher
   # as the module itself, 10+ export { minimatch }: firebase-tools and
   # superstatic call require('minimatch')() and throw on 10+. 10 → 11 is the
