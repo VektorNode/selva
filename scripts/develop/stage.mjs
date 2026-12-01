@@ -283,7 +283,7 @@ async function startRegistry() {
 }
 
 async function isPublished(name, version) {
-	const url = `${REGISTRY_URL}${name.replace('/', '%2F')}/${version}`;
+	const url = `${REGISTRY_URL}${name.replaceAll('/', '%2F')}/${version}`;
 	// The synchronous publishes block the event loop, so fetch has not seen the
 	// registry close its idle socket and fails once on reusing it.
 	const response = await fetch(url).catch(() => fetch(url));

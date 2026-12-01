@@ -18,5 +18,7 @@ export function isSetupToken(candidate: string | null | undefined, hmacKey: stri
 
 /** Where the operator claims the instance. `origin` has no trailing slash. */
 export function setupUrl(origin: string, hmacKey: string): string {
-	return `${origin.replace(/\/+$/, '')}/setup?token=${setupToken(hmacKey)}`;
+	let end = origin.length;
+	while (end > 0 && origin[end - 1] === '/') end--;
+	return `${origin.slice(0, end)}/setup?token=${setupToken(hmacKey)}`;
 }
