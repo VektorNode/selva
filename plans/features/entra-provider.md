@@ -2,9 +2,10 @@
 
 Selva instances inside a Microsoft tenant want two things the current providers don't give them:
 
-- **Sign in with the company account,** without running oauth2-proxy in front of Selva
-  ([header-auth-entra](../../docs/self-hosting/providers/header-auth-entra.md)).
-- **Assign Entra users to Selva projects without typing them in.** Today every org member, project
+- **Sign in with the company account** without trusting identity headers from a proxy:
+  oauth2-proxy ([header-auth-entra](../../docs/self-hosting/providers/header-auth-entra.md)) or
+  Entra Application Proxy in header-based SSO mode.
+- **Put Entra users on Selva projects without typing them in.** Today every org member, project
   member and platform permission targets a user someone created by hand, by email.
 
 A new auth provider, `entra`, in `packages/providers/entra` (`@selvajs/entra-provider`, `"private": true`
@@ -16,60 +17,100 @@ like its siblings). It pairs with `local` data and storage, the same way `header
 
 - **Email and password come from `local`, unchanged.** `EntraAuthProvider` wraps a
   `LocalAuthProvider` and passes through `passwordAuth`, `verifyToken`, `getUser`, `listUsers`,
-  `disableUser`, `deleteUser`. A break-glass admin and externals without an Entra account keep
-  working, and the login page shows both: the password form and "Sign in with Microsoft".
+  `disableUser`, `deleteUser`. The login page shows both: the password form and "Sign in with
+  Microsoft".
+- **Every instance keeps a local password admin who also owns the org.** It is the way in when an
+  Entra setting is wrong, and it means a directory-driven disable can never remove the last
+  `instance_admin` or the last org owner. Setup and the directory page warn while it's missing.
 - **Entra users live in the same `auth-users.json`,** created through `userStore.createUser(email, null)`:
   no password, so the password form can't reach them. The provider keeps the Entra side next to it.
-- **Identity is `tid` + `oid`, never email.** Email and UPN change in Entra, and Microsoft advises
-  against authorizing on them. A link table `(tid, oid) → userId` decides who a callback is.
-- **Sign-in goes against the tenant authority,** not `/common` or `/organizations`. Guests (B2B)
-  then sign in through the home tenant's guest object, get a stable `oid` there, and the
-  enterprise app's assignment rules apply to them like to members.
+- **Identity is `tid` + `oid`, never email.** Email, UPN and `preferred_username` change in Entra,
+  and Microsoft says not to authorize on them. A link table `(tid, oid) → userId` decides who a
+  callback is.
+- **Sign-in goes against the tenant authority,** not `/common` or `/organizations`. A guest (B2B)
+  then signs in as the guest object in this tenant, with an `oid` of its own, and the enterprise
+  app's assignment rules apply to them as to members.
 
 ### Who gets in is decided in Entra
 
-- **The enterprise app's "Assignment required = Yes" is the access gate.** IT assigns users and
-  groups to the app; Entra refuses everyone else before Selva sees a callback. Selva keeps no
-  access-group setting of its own. One place answers "who may sign in", and it is the place IT
-  already manages.
+- **The enterprise app's "Assignment required = Yes" is the access gate.** IT assigns groups to
+  the app; Entra refuses everyone else before Selva sees a callback. One place answers "who may
+  sign in", and it is the place IT already manages. Global Administrators are exempt from the
+  assignment rule in Entra, so one of them can always sign in and land with the new-user defaults.
+- **Assign groups, not individual users.** Selva learns who has access by reading the members of
+  the Entra groups linked on `/admin/directory` (below), not the app's assignment list. Reading
+  that list needs an Entra directory role on the admin's account; reading group members doesn't. A user assigned
+  directly signs in fine but is invisible to the directory refresh, so Selva never disables them
+  on its own.
 - **First sign-in creates the Selva user** with the new-user defaults (below). An assigned user
   never needs an admin to pre-create them.
-- **Losing access disables, never deletes.** When the Entra refresh at Selva's session refresh
-  fails because the user is no longer assigned, disabled or deleted in Entra, the provider
-  disables the Selva user and the session ends. Memberships stay, so re-assigning the user in
-  Entra restores exactly what they had. Deleting stays a manual action on `/admin/users`.
-- **A disable Selva did is marked as such** in the provider store. Re-enabling on a later sign-in
-  or directory refresh only undoes a directory disable. An admin's manual disable sticks.
-- Errors that just need the user present again (MFA re-prompt, Conditional Access, expired refresh
-  token) end the session without disabling anyone.
+
+### Losing access disables, never deletes
+
+- **Entra keeps a removed user out within 8 hours.** Every Selva session ends after 8 hours and
+  the next one starts with an Entra sign-in, which Entra refuses for an unassigned, disabled or
+  deleted account. That refusal is documented behaviour; a refresh-token redemption after
+  unassignment is not.
+- **The directory refresh disables in Selva.** A user Selva created or linked through a linked
+  group, who is in none of the linked groups any more, is disabled. One who is back is re-enabled.
+  A refused sign-in disables nobody: Microsoft tells apps not to branch on `AADSTS` numbers, and a
+  misread one would disable people during an Entra incident.
+- **A disable by an admin in Selva wins.** The provider records which disables it did. A refresh
+  re-enables only those; an admin's disable stays until an admin lifts it.
+- **One disable path.** A directory disable does everything the admin disable route does today:
+  it revokes the user's API tokens, removes `instance_admin` (a disabled admin still counts as one
+  in the local permission store), and emits `user.disabled`. That logic moves out of
+  `/api/admin/users/[id]/disable` into `@selvajs/server`, and both callers use it. Neither copy can
+  then forget the token revoke.
+- **Re-enabling needs an `enableUser` on the auth provider,** which no provider has today: the
+  disable route calls itself one-way. It becomes optional on `IAuthProvider`, implemented by
+  `local` and `header-auth`. Re-enabling restores the user; memberships were never removed.
+  Revoked API tokens and a hand-set `instance_admin` stay gone, and role-sourced grants come back
+  through the reconcile.
 
 ### Sessions are Selva's own
 
 - **After the code exchange, Selva issues its own HMAC session** (`SELVA_HMAC_KEY`, 8 h) through
   the same signer `local` uses, so `verifyToken` stays one HMAC check and a cached read per request.
-- **The provider implements `sessionRefresh`** (`local` has none): opaque refresh tokens, stored
-  hashed, 30 days, matching the existing `admin_refresh` cookie. Password users get refresh too.
-- **The Entra refresh token stays on the server,** encrypted (AES-GCM, key from `ENTRA_TOKEN_KEY`,
-  separate from `SELVA_HMAC_KEY` so rotating one doesn't break the other). Entra tokens never go
-  into a browser cookie.
-- **Every Selva refresh redeems the Entra refresh token.** That is where access loss is noticed
-  (previous section) and where fresh `roles` claims arrive. A removed user is out within 8 hours
-  without any background job.
+- **No refresh, no stored Entra tokens.** The provider has no `sessionRefresh`, like `local`. When
+  the session expires, a page load goes through `/auth/oauth/start` again with the page as
+  `redirectTo`. The user still has an Entra session (from Application Proxy pre-authentication or
+  the last sign-in), so Entra answers without a prompt. Selva never requests `offline_access` and
+  keeps no Entra refresh token on disk.
+- **Fresh `roles` arrive with every sign-in,** so at least every 8 hours. A missing `roles` claim
+  means "no roles": Entra omits it for the default-access role and for Global Administrators.
+- **Sign-out doesn't sign straight back in.** The silent restart happens only for an expired
+  session; after sign-out the login page waits for a click.
+- **Every sign-in moves `lastLoginAt`,** so `SIGN_IN_MAX_AGE_DAYS` counts from the last time Entra
+  let the user in.
+- **Admin Graph calls get their token on demand.** The picker and the directory refresh send the
+  admin through the authorize endpoint once with the extra scope (silent, since consent is
+  granted). The access token lives in server memory for that session until it expires, about an
+  hour, and is never written to disk.
 
 ### Delegated permissions only
 
-Graph calls run on behalf of the signed-in user. Selva holds no application permission and has
-no tenant-wide read of its own. One app registration, client secret for the code exchange.
+Graph calls run on behalf of the signed-in user. Selva holds no application permission. One app
+registration, client secret for the code exchange.
 
-| Purpose | Delegated scopes | Requested from |
-| --- | --- | --- |
-| Sign in, refresh | `openid profile email offline_access User.Read` | everyone, at sign-in |
-| Picker: search users | `User.ReadBasic.All` | Selva admins, on first picker use |
-| Directory refresh: read the app's assignments and expand assigned groups | `Application.Read.All`, `GroupMember.Read.All` | Selva admins, on first use; IT grants admin consent once |
+| Purpose                                                | Delegated scopes            | Requested from          |
+| ------------------------------------------------------ | --------------------------- | ----------------------- |
+| Sign in                                                | `openid profile`            | everyone, at sign-in    |
+| Linked groups the user is in (`/me/checkMemberGroups`) | `User.Read`                 | everyone, at sign-in    |
+| Directory refresh: members of linked groups            | `GroupMember.ReadBasic.All` | Selva admins, when used |
+| Picker: search users, names for new users              | `User.ReadBasic.All`        | Selva admins, when used |
 
-The admin scopes are requested incrementally with the admin's Entra refresh token, so ordinary
-users' tokens never carry them. Least privilege for reading `appRoleAssignedTo` is to be confirmed
-against the tenant before release.
+- **Nothing more.** `profile` is what carries `oid`, the identity, and the UPN. No `email` scope: a
+  member's email claim isn't guaranteed and the UPN does the same job. No `offline_access`: no
+  refresh tokens (above).
+- **Admin consent is needed for all of it, once.** An app with "Assignment required" can't rely on
+  user consent, so IT grants tenant-wide consent for every scope in the table. The admin scopes are
+  still requested only when used, so ordinary users' tokens never carry them.
+- **No Entra directory role is needed.** Searching users and reading group members works for any
+  member account. Guests can do neither, so the picker and the directory refresh need a member
+  account in the tenant.
+- **`GroupMember.ReadBasic.All` returns members as ids only;** `User.ReadBasic.All` fills in name,
+  mail and UPN. Groups with hidden membership can't be read this way and are refused when linked.
 
 ### Getting users into Selva before they sign in
 
@@ -78,136 +119,156 @@ Without a background sync, three ways in, all delegated:
 - **First sign-in.** Covers everyone assigned in Entra, with no admin action.
 - **Picker.** "Add from Entra" on `/admin/users` searches the directory and creates the user with
   the link already in place, so they can be put on a project before their first sign-in.
-- **"Refresh from Entra" on `/admin/directory`.** Reads the enterprise app's assignments with the
-  admin's token, expands assigned groups (direct members: Entra app assignment doesn't nest),
-  creates missing users, disables users no longer assigned, re-enables directory-disabled users
-  who are back. This is the sync, run by a person instead of a timer.
+- **"Refresh from Entra" on `/admin/directory`.** Reads the members of every linked group, or of
+  one, with the admin's token (direct members only: Entra app assignment doesn't nest either),
+  creates missing users, and disables or re-enables as above. This is the sync, run by a person
+  instead of a timer. The page shows when it last ran.
 
 ### New users start in the default project
 
 - **New-user defaults:** org role `member` plus one project with one role. Out of the box that is
-  the `Default` project seeded at setup, as `viewer`. Admins change project and role on
-  `/admin/directory`.
+  the project seeded at setup, as `viewer`. The setting stores the project id; if that project is
+  gone, the default is skipped with a warning on the directory page.
 - **Applied once, at creation** (first sign-in, picker, refresh). Never reconciled afterwards, or an
-  admin who removes someone from the default project would see it come back.
+  admin who removes someone from the default project would see it come back. The header-auth
+  import (below) brings existing users and applies no defaults.
 
 ### Instance admin by app role or by hand
 
-- **IT defines an app role `Selva.Admin`** in the app registration and assigns it to users or
-  groups in the enterprise app. It arrives in the ID token's `roles` claim: no Graph call, no
-  group-overage problem, works for guests.
-- **Mapping:** app role value → platform permissions and optionally an org role. Default mapping:
-  `Selva.Admin` → `instance_admin`. Editable on `/admin/directory`.
+- **IT defines an app role `Selva.Admin`** in the app registration and assigns it to groups in the
+  enterprise app. It arrives in the ID token's `roles` claim: no Graph call, no group-overage
+  problem.
+- **Mapping:** app role value → platform permissions and optionally an org role (`admin` or
+  `member`, never `owner`). Default mapping: `Selva.Admin` → `instance_admin`. Editable on
+  `/admin/directory`.
 - **Both paths coexist.** A grant from an app role is recorded with its source. Losing the role
   removes only what the role granted. A permission an admin set by hand is never touched by the
   reconcile, even if the same user also holds the role. The person page labels role-sourced
   grants ("via Entra role Selva.Admin") so nobody tries to edit them by hand and wonders why they
   return.
-- **The reconcile never removes the last `instance_admin`.** It logs a warning instead. The
-  break-glass password admin is the other half of that guarantee.
+- **The reconcile never grants `instance_admin` to a disabled user and never removes the last
+  one.** A removal it holds back stays marked as role-sourced and goes once another admin exists.
 - **Why app roles reach `instance_admin` at all:** whoever maintains the tenant's assignments
   already controls the company's identity. Withholding Selva admin from that person protects
   nothing.
 
 ### Reconcile is generic, the rules are the provider's
 
-Two new optional capabilities on `IAuthProvider` in `@selvajs/platform`, named for what they do,
+Two optional capabilities on `IAuthProvider` in `@selvajs/platform`, named for what they do,
 not for Entra, so a later Okta or Google provider can offer the same:
 
-- **`directory`:** `searchUsers(actorId, query)`, `listAssignedUsers(actorId)`,
-  `provisionUser(actorId, externalId)`. `actorId` because the call runs on that admin's delegated
-  token. The UI asks "does the auth provider have a directory?" and never names Entra.
-- **`provisioning`:** `desiredGrants(userId)` (from the latest `roles` claim and the role mapping),
-  plus read/write of the grants previously applied by the provider (the provenance record).
+- **`directory`:** `searchUsers(actorId, query)`, `listGroupMembers(actorId, groupId)`,
+  `memberOf(userId, groupIds)` for the signed-in user, and `provisionUser(actorId, externalId)`.
+  `actorId` because the call runs on that admin's delegated token. The UI asks "does the auth
+  provider have a directory?" and never names Entra.
+- **`provisioning`:** `desiredGrants(userId)`, from the latest `roles` claim and the role mapping.
+  Nothing else: the provider doesn't store what was applied.
 
 The diff-and-apply step lives once in `@selvajs/server`: `reconcileProvisionedAccess(deps, userId)`.
-It compares desired against previously applied grants, adds what's missing unless the user already
-holds it by hand (then it isn't recorded as provider-owned), removes provider-owned grants no
-longer desired, and enforces the last-admin rule. Selva groups ([groups](groups.md)) feed the
-same engine as a second source of desired grants. It writes through the existing permission store
-and `addOrgMember` / membership calls, so `rules.ts`, both data providers and Supabase RLS stay
-unchanged. The OAuth callback and the session refresher call it. Route handlers only delegate.
+It collects desired grants from the provider and from Selva groups ([groups](groups.md)), compares
+them against the provenance record, and writes the difference through the existing permission
+store and membership calls. The provenance record is one optional store on `IDataProvider`, which
+`local` implements; the rules for overlapping sources are in the groups plan. `rules.ts`, both data
+providers' membership tables and Supabase RLS stay unchanged. The OAuth callback and the
+directory refresh call it. Route handlers only delegate.
 
 ### Linking users that already exist
 
-Current users were created by email (and, behind oauth2-proxy, keyed by UPN). On first Entra
+Current users were created by email, or imported from header-auth with their UPN. On first Entra
 sign-in with no link yet:
 
 - **Auto-link** to an existing Selva user only if that user has **no password and no link yet**,
-  the email matches case-insensitively, and the token says the account is a tenant member (`acct`
-  claim), not a guest. That is the "created by an admin by email" case, the one that needs linking.
+  the UPN or email matches case-insensitively, and the `acct` claim says tenant member, not guest.
+  That is the "created by an admin by email" and the "imported from header-auth" case.
 - **Everything else is linked by an admin** on the person page ("Link to Entra user", picker).
   A password account is never taken over by an email match.
 
 ### Login and callback routes
 
 `IOAuthAuth` as it stands cannot drive Entra: `exchangeOAuthCode(code)` has no PKCE verifier,
-`state` or `redirect_uri`, and Entra demands an exact redirect URI match, while the current
+`state`, `nonce` or `redirect_uri`, and Entra demands an exact redirect URI match, while the current
 callback adds a dynamic `redirectTo` and `selva_state`.
 
 - **`IOAuthAuth` gains optional parameters,** backward compatible: `getOAuthAuthorizationUrl` takes
-  `{ state, codeChallenge, redirectUri }`, `exchangeOAuthCode` takes `{ codeVerifier, redirectUri }`.
-  Supabase ignores them.
+  `{ state, nonce, codeChallenge, redirectUri }`, `exchangeOAuthCode` takes
+  `{ codeVerifier, nonce, redirectUri }`. Supabase ignores them.
 - **New provider-neutral routes `/auth/oauth/start` and `/auth/oauth/callback`.** The PKCE verifier,
-  `state` and the post-login `redirectTo` travel in the existing httpOnly `oauth_state` cookie, so
-  the registered redirect URI is fixed: `https://<host>/auth/oauth/callback`. The callback runs the
-  same tail as today: `bootstrapUserSession`, then `reconcileProvisionedAccess`, then cookies.
+  `state`, `nonce` and the post-login `redirectTo` travel in the httpOnly `oauth_state` cookie,
+  which today holds only the nonce, so the registered redirect URI is fixed:
+  `<ORIGIN>/auth/oauth/callback`. The callback runs the same tail as today:
+  `bootstrapUserSession`, then `reconcileProvisionedAccess`, then cookies.
 - **The Supabase routes stay** for Supabase deployments. Login and setup pages point the
   "Sign in with Microsoft" button at the new start route when the provider says so.
-- **First admin** works through the existing bootstrap: `BOOTSTRAP_INSTANCE_ADMIN_EMAIL` or the
-  setup link, plus `Selva.Admin` once the role mapping exists.
-- **The enterprise app's single sign-on mode stays Disabled** (or Linked, for a My Apps tile
-  pointing at `/auth/oauth/start`). OIDC is configured on the app registration, not there.
-  Header-based SSO through Entra Application Proxy would bring back the header trust this
-  provider replaces.
+- **First admin** works through the existing bootstrap: the setup link, or
+  `BOOTSTRAP_INSTANCE_ADMIN_EMAIL` matched only for a member account (`acct`), since a guest's
+  `email` claim is not an identity.
+
+### Behind Entra Application Proxy
+
+An internal-only instance is often published through Application Proxy with Entra
+pre-authentication. That stays: it keeps unauthenticated traffic away from Selva.
+
+- **Single sign-on mode is "none" (Disabled) or Linked,** never header-based. Header-based SSO
+  would bring back the header trust this provider replaces. Selva signs the user in itself; the
+  user already has an Entra session from pre-authentication, so there is normally no second prompt.
+- **The Application Proxy app registration doubles as the OIDC client.** Add the redirect URI
+  `<external URL>/auth/oauth/callback` and a client secret.
+- **`ORIGIN` is the external URL.** Application Proxy rewrites the `Host` header to the internal
+  URL by default, and the redirect URI must match the registered one exactly.
+- **Each instance is its own Application Proxy app,** with its own external URL, registration,
+  assignments and roles. A test instance never shares the live one's registration.
 
 ### Migrating from header-auth
 
-header-auth keeps its users in its own `header-allowlist.json` (UUID, UPN, email, display name,
-disabled), and every Selva row (memberships, permissions, projects) points at that UUID. It
-doesn't matter which proxy set the headers.
+header-auth keeps its users in its own `header-allowlist.json` (UUID, UPN, optional email, display
+name, disabled), and every Selva row (memberships, permissions, projects) points at that UUID.
 
 - **An admin-triggered import** on `/admin/directory` copies each allowlist entry into
-  `auth-users.json` with the **same UUID** and no password. All memberships and permissions carry
+  `auth-users.json` with the **same UUID**, no password, its `createdAt` and `lastLoginAt`.
+  `createUser` always mints a fresh id, so the local user store gains an `importUser` for exactly
+  this. The UPN goes into the link table as a pending match. All memberships and permissions carry
   over untouched, including the existing `instance_admin`.
-- **First Entra sign-in links the imported user** by the auto-link rule above (no password, no
-  link, member account, UPN or email matches).
-- **Conflicts are reported, never overwritten.** An email already present under a different UUID
-  lands on a "link by hand" list.
+- **A disabled allowlist entry is imported as an admin disable,** so no refresh re-enables it.
+- **First Entra sign-in links the imported user** by the auto-link rule above.
+- **Conflicts are reported, never overwritten.** An email already present under a different UUID,
+  or an entry without email or UPN, lands on a "link by hand" list.
 - **`header-allowlist.json` is left as it is,** so switching `SELVA_AUTH_PROVIDER` back to `header`
-  is a working rollback. Only users who first arrived through Entra are missing from it.
-- **Reuse the app registration header-auth's proxy already uses.** Add the redirect URI
-  `/auth/oauth/callback` next to the proxy's, and the enterprise app's existing user and group
-  assignments carry over as the access gate.
+  (and Application Proxy back to header-based SSO) is a working rollback. Only users who first
+  arrived through Entra are missing from it.
 - **A password admin must exist before the switch.** Without a second way in, a wrong Entra
   setting locks everyone out.
 - **Try it on a parallel instance first:** its own build, port, `DATA_PATH` (a copy of the live
-  data), keys and redirect URI, then run the import there before touching the live instance.
+  data), keys and Application Proxy app, then run the import there before touching the live
+  instance.
 
 ### What the provider stores
 
 JSON under `DATA_PATH`, written through a queue like the header-auth allowlist:
 
-- `entra-links.json`: `(tid, oid) → userId`, display name, kind (member/guest).
-- `entra-tokens.json`: encrypted Entra refresh token per user, hashed Selva refresh tokens.
-- `entra-config.json`: role mapping, new-user defaults.
-- `entra-grants.json`: provider-owned grants per user, directory-disable flags.
+- `entra-links.json`: `(tid, oid) → userId`, kind (member/guest), pending UPN matches from the
+  import, and whether a disable was the directory's.
+- `entra-config.json`: linked groups, role mapping, new-user defaults.
 
-All of it is personal data. `deleteUser` cascades into every file. The inventory in
-[data-privacy](../../docs/self-hosting/concepts/data-privacy.md) gets these files. Logs carry
-`userId`, `tid`/`oid` and event names, never tokens, claims or Graph payloads.
+No tokens. All of it is personal data. `deleteUser` cascades into every
+file. The inventory in [data-privacy](../../docs/self-hosting/concepts/data-privacy.md) gets these
+files. Logs carry `userId`, `tid`/`oid`, event names and Entra's `error` and `error_codes`, never
+tokens, claims, Graph payloads or `error_description`, which can contain the UPN.
 
 ### Existing code this touches
 
-| Where | Change |
-| --- | --- |
-| `@selvajs/platform` auth interface | Optional `IOAuthAuth` parameters, new `directory` and `provisioning` capabilities, conformance suites for both |
-| `@selvajs/server` | `reconcileProvisionedAccess`; session refresher calls it after a successful refresh |
-| `packages/selva` routes | `/auth/oauth/start`, `/auth/oauth/callback`; OAuth button href on login and setup |
-| `packages/selva` admin UI | `/admin/directory` (connection status, role mapping, new-user defaults, Refresh from Entra); "Add from Entra" on People; link action and role-source labels on the person page |
-| `providers.server.ts`, `settings.ts`, Vite `noExternal`, CLI provider lists | Register `entra` |
-| `packages/selva/.env.example` | `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TOKEN_KEY` |
-| `docs/self-hosting/providers/` | New `entra.md`: app registration, redirect URI, scopes, admin consent, `Selva.Admin` role, assignment required |
+| Where                              | Change                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@selvajs/platform` auth interface | Optional `IOAuthAuth` parameters, optional `enableUser`, new `directory` and `provisioning` capabilities, conformance suites for each                                                                                                                                                                  |
+| `@selvajs/platform` data interface | Optional provenance store, shared with [groups](groups.md); event types for directory disable, enable and grant changes                                                                                                                                                                                |
+| `@selvajs/local-provider`          | `importUser` on the user store, `enableUser`, the provenance store                                                                                                                                                                                                                                     |
+| `@selvajs/header-auth-provider`    | `enableUser`                                                                                                                                                                                                                                                                                           |
+| `@selvajs/server`                  | Shared disable/enable core, `reconcileProvisionedAccess`                                                                                                                                                                                                                                               |
+| `packages/selva` routes            | `/auth/oauth/start`, `/auth/oauth/callback`; the disable route delegates to the shared core; OAuth button href on login and setup; `oauth_state` cookie carries verifier, `nonce` and `redirectTo`; `hooks.server.ts` sends an expired Entra session through the start route instead of the login page |
+| `packages/selva` admin UI          | `/admin/directory` (connection status, linked groups, role mapping, new-user defaults, Refresh from Entra, header-auth import); "Add from Entra" on People; link action and role-source labels on the person page                                                                                      |
+| Registration                       | `providers.server.ts`; `settings.ts` with the provider's own `/config` export; Vite `noExternal`; CLI `prompts`, `create`, `doctor` and config checks, then regenerate `packages/cli/src/generated/config.js`; `scripts/develop` provider lists; `openapi.ts` for the new admin routes                 |
+| Config checks                      | `ORIGIN` required with `entra`; Entra settings present                                                                                                                                                                                                                                                 |
+| `packages/selva/.env.example`      | `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`                                                                                                                                                                                                                                            |
+| `docs/self-hosting/providers/`     | New `entra.md`: app registration, redirect URI, scopes and admin consent, `Selva.Admin` role, `acct` optional claim, assignment by group, Application Proxy settings                                                                                                                                   |
 
 People ([people-admin](people-admin.md)) stays the single person page. The Entra additions are
 controls on it, shown only when the auth provider has a `directory`.
@@ -222,9 +283,18 @@ controls on it, shown only when the auth provider has a `directory`.
   `rules.ts`, both data providers and RLS would learn a second grantee type. Upstream would not
   take it, and the permissions doc warns against exactly this kind of widening. Grants are
   materialized as ordinary user memberships instead.
+- **Reading the enterprise app's assignments** (`appRoleAssignedTo`). Needs `Application.Read.All`
+  and an Entra directory role on the admin's account. Linked groups give the same answer with
+  member-level rights, as long as access is assigned by group.
+- **Refresh tokens (`offline_access`) and a Selva refresh session.** Would keep users signed in
+  without asking Entra, which means storing encrypted Entra refresh tokens, and Microsoft doesn't
+  document that a redemption fails after unassignment. A silent sign-in every 8 hours asks Entra
+  the question it does answer reliably, and stores nothing.
+- **Disabling on a refused sign-in.** Error codes aren't a stable contract, and a misread one would
+  disable people during an Entra incident.
 - **Background sync with application permissions** (`GroupMember.Read.All`, `User.Read.All` as app
   permissions). Works on an internal-only instance, but gives Selva tenant-wide read with no user
-  present. Session-refresh checks plus the admin-triggered refresh cover the need.
+  present. Sign-in plus the admin-triggered refresh cover the need.
 - **SCIM provisioning from Entra.** No Graph permissions at all and Entra disables on unassign,
   but the Entra provisioning service must reach Selva over the internet, and the target instance
   is internal only.
@@ -239,11 +309,7 @@ controls on it, shown only when the auth provider has a `directory`.
 
 ## Open questions
 
-- **Entra groups as the source of Selva groups** ([groups](groups.md)). At sign-in the provider
-  reports which linked Entra groups the user is in, via `/me/checkMemberGroups` (`User.Read`
-  suffices for the signed-in user). Unknown whether guests may call it.
-- **Does unassignment actually fail the refresh-token redemption** with a distinguishable error,
-  and which `AADSTS` codes mean "gone" versus "come back interactively"? To verify against the
-  tenant; the disable rule depends on it.
-- **oauth2-proxy replacement.** Parked: whether an instance behind the proxy can skip a second
-  Entra prompt.
+- **API tokens and MCP under Entra. Decided before implementation starts.** Personal API tokens
+  must not be usable on an Entra instance. Today they can't be switched off, and Selva's own OAuth
+  for MCP clients mints the same kind of token. How an MCP client acts as the Entra user instead
+  is a design of its own.

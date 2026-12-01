@@ -22,32 +22,48 @@ Entra's ([entra-provider](entra-provider.md)).
   are.** A request is checked against user rows exactly as today.
 - **Owner is never granted by a group.** `owner` carries the last-owner invariants for orgs and
   projects, and losing it because someone left a group would break them.
+- **A disabled user gets no new grants** from a group. Their existing rows stay, as for any
+  disabled user.
 
-### Who wins when grants overlap
+### One provenance record, one overlap rule
 
-- **Several groups, one project: the highest role wins** (`editor` over `viewer`). Leaving one
-  group drops to what the remaining groups grant, or removes the row if none do.
-- **A role set by hand before a group touched the row is kept as the baseline.** A user who was a
+Every managed row has a record: the **baseline** (what the row was by hand, or nothing) and the
+**sources** that grant it (groups, identity-provider roles). The row holds the highest of the
+baseline and all sources.
+
+- **Several sources, one project: the highest role wins** (`editor` over `viewer`). Losing one
+  source drops to what the rest grant, or to the baseline, or removes the row if there is neither.
+- **A role set by hand before a source touched the row is the baseline.** A user who was a
   `viewer` by hand and gets `editor` from a group drops back to `viewer`, not out, when the group
   goes.
-- **Rows a group controls are read-only in the member lists,** labelled "via group F&E". To change
-  them, change the group. The alternative, letting a manual edit and the group fight over one
-  row, gives results nobody can predict.
+- **A hand edit of a managed row changes the baseline.** The rule lives in the membership core in
+  `@selvajs/server`, not in the routes, so the API (`/api/v1/orgs/[orgId]/members`,
+  `/api/v1/projects/[id]/members`), invite acceptance and the UI agree. The row shows the new
+  effective role straight away.
+- **Removing a managed row by hand is refused** (409, naming the source). Otherwise the next
+  reconcile would silently add it back. To remove it, change the group.
+- **Member lists show the source** ("via group F&E") next to the role, so an admin can see why a
+  row looks the way it does.
 - **A project grant needs org membership,** so a group with any project grant also makes its
-  members org `member`, recorded as group-owned. That org row is only removed when no group and no
-  manual project membership needs it any more.
+  members org `member`, with the group as a source. Removing that org row never runs the
+  org-removal cascade: the reconcile removes it only when no source, no baseline and no project
+  membership of the user in that org is left.
+
+Identity-provider roles that grant platform permissions follow the simpler rule in the Entra plan:
+permissions are a set, and one held by hand is never recorded as provider-owned.
 
 ### One reconcile engine
 
 The diff-and-apply step is the one the Entra plan introduces, `reconcileProvisionedAccess` in
 `@selvajs/server`, with groups as a second source of desired grants next to identity-provider
-roles. One engine means one provenance record and one set of overlap rules.
+roles.
 
 It runs:
 
 - when a group's members or grants change, for the affected users;
 - when a group is deleted, for its former members;
-- at sign-in and session refresh, for groups whose membership comes from a directory;
+- when a project is deleted, to drop the group grants that pointed at it;
+- at sign-in, for groups whose membership comes from a directory;
 - on an admin's "Refresh from directory".
 
 ### Members by hand or from a directory
@@ -56,25 +72,39 @@ It runs:
   password users and externals.
 - **Directory-linked groups:** the group points at an external group (`{ provider, externalId }`,
   for example an Entra group object id). Members come from the auth provider's `directory`
-  capability and can't be edited in Selva. A sign-in updates that one user's memberships; a
-  directory refresh updates everyone.
+  capability and can't be edited in Selva. A directory refresh reads every linked group's
+  members. A sign-in asks only which linked groups the signed-in user is in
+  (for Entra `/me/checkMemberGroups`, which `User.Read` covers, 20 groups per call) and updates that
+  one user.
+- **A group that only grants org `member` is an access group.** In the Entra plan, the linked
+  groups decide who the directory refresh disables, so every Entra group assigned to the app
+  should be linked here, if only as an access group.
+- **Groups with hidden membership can't be linked:** a delegated call can't read their members.
 
 ### Storage is an optional store
 
 - **`groups?: IGroupStore` on `IDataProvider`,** the same way `apiTokens?`, `auditQuery?` and
   `events?` are optional today. When it's absent, the group UI is hidden and nothing else changes.
-- **`local` implements it** as `groups.json` (groups, members, grants, provenance), with a
-  conformance suite in `@selvajs/platform/testing` for any later implementation.
-- **Supabase doesn't implement it yet** and is not changed by this plan. A later Supabase version
+- **The provenance record is a second optional store,** shared with the Entra plan's role grants,
+  so both sources write one record.
+- **`local` implements both** as JSON files under `DATA_PATH`, with conformance suites in
+  `@selvajs/platform/testing` for any later implementation.
+- **Supabase doesn't implement them yet** and is not changed by this plan. A later Supabase version
   needs tables with service-only writes and RLS that matches the access rules, like the existing
   `selva` tables.
 
 ### Who may manage groups
 
-- **Creating, renaming, deleting a group and editing its members needs `manage_org_members`.**
-  Groups are org-scoped, and a group is a way of managing org members.
-- **Granting a group a project role needs the same right as adding a member to that project**
-  (`requireCanManage`). A group must not become a way around project ownership.
+A group must never let someone hand out access they couldn't hand out directly. Otherwise an org
+admin could put themselves in a group with `editor` on a private project they aren't on and skip
+Reclaim, the audited way in.
+
+- **Creating, renaming and deleting a group needs `manage_org_members`.** Groups are org-scoped,
+  and a group is a way of managing org members.
+- **Every change to members or grants needs the rights for everything the group grants:**
+  `requireCanManage` for each project in it, and `canChangeOrgRole` when the group grants org
+  `admin`. Removing someone from an admin group is a demotion, so it is owner-only like any other.
+- **Linking a group to a directory group** counts as a change to its members.
 - No new permission. If org admins need to delegate group management separately later, that is
   an added org permission, which the permission model allows.
 
@@ -82,15 +112,16 @@ It runs:
 
 - Group membership is personal data. `onUserDeleted` removes the user from every group and from
   the provenance record. The [data-privacy](../../docs/self-hosting/concepts/data-privacy.md)
-  inventory gets the group store.
-- Group changes emit audit events carrying `groupId`, `actorId` and affected `userId`s, never the
-  member list or grant payload.
+  inventory gets both stores.
+- Group changes and reconcile writes emit audit events carrying `groupId`, `actorId` and affected
+  `userId`s, never the member list or grant payload. Reconcile writes name the system as actor and
+  the source that caused them.
 
 ### UI
 
 - **Team → Groups** (single-org: under Settings): list, create, members, grants.
-- **Member lists** on Team, People and project settings show group-owned rows with their source
-  and without edit controls.
+- **Member lists** on Team, People and project settings show the source of managed rows and
+  refuse removal of them.
 - **Person page** ([people-admin](people-admin.md)) lists the user's groups.
 
 ## Rejected
@@ -98,6 +129,8 @@ It runs:
 - **Groups as first-class grantees** in membership tables and `rules.ts`. Every access check, both
   data providers and the Supabase RLS policies (which mirror the access rules in SQL) would learn
   a second principal type. Large, and a merge-conflict magnet for every future access change.
+- **Group-controlled rows that are read-only only in the UI.** The API would still accept edits,
+  and the reconcile would fight them.
 - **Nested groups.** Reconcile turns into a graph walk with cycles to guard, and Entra app
   assignment doesn't nest either. Flat groups cover the need.
 - **Groups granting platform permissions.** Groups are org-scoped and platform permissions are
