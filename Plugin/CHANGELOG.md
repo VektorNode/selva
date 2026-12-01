@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - On Rhino.Compute, Get File and Get Image refuse a file path that arrives in the solve request. A caller could name any file on the server's disk, or a UNC share that then received the server's credentials; share-link visitors could too. A request now names only data it sends or a URL. Paths wired into the component on the canvas, and files picked in Rhino, work as before.
 
+## [0.25.2] - 2026-11-17
+
+### Fixed
+
+- A definition saved with a newer plugin (for example a beta) no longer fails on a Selva server as "authored with a newer Selva plugin": the plugin restamps a newer minor schema format to its own.
+
 ## [0.25.1-beta.1] - 2026-11-13
 
 ### Added
@@ -46,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Get Server File refuses a path that leaves the data folder through a symlink or junction.
 - Bake Files keeps every file inside its base folder: a Sub Folder segment containing `: < > " | ? *` or a control character, ending in a dot, or naming a Windows device (`CON`, `NUL`, `COM1`) is dropped, and a file name like `../../x` can no longer escape.
 
-## [0.25.0] - 2026-11-05
+## [0.25.1] - 2026-11-06
 
 ### Added
 
@@ -63,6 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rough glass and clear plastic (roughness 0.2 and up) render frosted, blurring what is behind them. Frosting redraws the scene a second time each frame, as glass with a Thickness does.
 - Part mapping measures V around curved faces instead of projecting it, so wood grain and brushed or rolled metal no longer jump at every facet of a tube, a turned leg or a bent panel. On a face cut across the grain, U now follows the part's widest direction instead of an arbitrary one. A bent board's grain follows the board around the bend, where it used to turn 90° at the seam between the bend and a long flat; a folded profile strip keeps its grain along the strip.
 - Metal sheet keeps its colour at every angle. A standing panel no longer turns brass olive or copper brown, and a sheet lying face-up no longer clips to white in the sun.
+- Three Material's Anisotropy stretches highlights across the grain, as grooves do, not along it. Panels with vertical grain no longer wash out to a pale card, a ball keeps its spun swirl at the pole, and brushed grain stays linear at a few metres instead of breaking into speckle.
+- Wood finishes no longer repeat on long or wide surfaces: planks vary in width, shade, taper and where the pith sits. Pores are thin, sparse dashes instead of dark blotches that hid the grain on edges.
+- The night look is lit by the model's lamps instead of fill. A surface away from any lamp goes dark, and polished metal no longer mirrors a lit studio.
+- The Rhino panel's launcher page follows the web UI's design tokens: surface, raised and well fills, the shared borders and radii, and a neutral accent. The green accent and the text-colour tints are gone, and the icon tile is neutral.
 
 ### Fixed
 
