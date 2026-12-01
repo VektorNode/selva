@@ -1,5 +1,36 @@
 # @selvajs/cli
 
+## 4.21.0
+
+### Minor Changes
+
+- 28e2b9a: The updater refuses a release that cannot read the deployment's data, before it stops the app. Each release declares a data format (`selva.dataFormat` in `package.json`; 4.21.0 is format 2, releases without the field are format 1), and a target on a lower format than the installed one is refused with exit code 10. The System page shows the block instead of the Update button. Before, switching from a 4.21.0 beta back to 4.20.0 left stored Compute API keys unreadable. [Going back to an older release](https://github.com/VektorNode/selva/blob/main/docs/self-hosting/deployment/admin.md#going-back-to-an-older-release) has the manual steps.
+
+  A boot whose database schema handshake fails no longer re-seals Compute API keys. The updater rolls that boot back to the previous version, which could not read keys already re-sealed.
+
+- 62435f1: The `/setup` password form now needs the setup link. `npx selva setup-url` prints it on the server, and the scaffold prints it at the end; the link carries a token derived from `SELVA_HMAC_KEY` and stops working once an admin exists. Before, the form accepted any visitor on an unpinned instance, and on a pinned one it accepted whoever typed `BOOTSTRAP_INSTANCE_ADMIN_EMAIL`, which the page itself served. **Scripted first-run setups must post the token** (`token` form field). The page no longer serves the pinned email outside proxy-only auth, and two setups posted together now mint one admin. `@selvajs/platform/config` gains `setupToken`, `isSetupToken` and `setupUrl`.
+
+  **OAuth, email-link and proxy sign-ins need the setup link too when `BOOTSTRAP_INSTANCE_ADMIN_EMAIL` is unset.** Before, the first of them to arrive became instance admin on a single-tenant instance. Now an unpinned instance goes only to a sign-in from a browser that opened the setup link, which `/setup` remembers in a cookie for an hour, so an email link has to be opened in that browser. The same holds multi-tenant, where an unpinned instance could not be claimed at all before. A pinned email works as before. **Unpinned OAuth or proxy installs must open `npx selva setup-url` before the first sign-in.**
+
+### Patch Changes
+
+- d424587: The CLI writes `.env` to a new owner-only file and renames it into place, so its keys are never readable through an existing world-readable `.env`; `selva config set|unset`, `selva migrate` and `selva doctor` write their `.env` backups the same way. A symlinked `.env` keeps its link, and a run as root keeps the file's owner.
+- 345c59c: chore(deps): bump the npm group across 1 directory with 41 updates
+- b38182e: Env settings parse by one set of rules, so the config report and the running server agree. A whitespace-only value counts as unset; ints must be plain digits (`0x10`, `1e3` and `0.5` are refused); `url` settings must be `http:` or `https:`, and `ORIGIN` and `SELVA_EVENT_CALLBACK_ORIGIN` refuse a path, query or credentials. The compute and API rate limits and `SIGN_IN_MAX_AGE_DAYS` now read the manifest through the new `readSetting`, so an invalid tunable falls back to its default instead of being floored. `<KEY>_PREVIOUS_EXPIRES` accepts only an ISO date that exists, at most 90 days out. A malformed config snapshot no longer stops the server booting, and the snapshot stores a marker instead of a guessable hash for secrets Selva did not generate: each such secret reports "changed" once after upgrading. `readPositiveInt` and `readNonNegativeInt` in `@selvajs/server` are deprecated.
+- 43a9046: `COMPUTE_CACHE_ERRORED_SOLVES` is listed as retired: boot and `selva config show` name it instead of calling it an unknown key, and `selva migrate` removes it.
+- 28e2b9a: A Compute API key sealed by a newer Selva than the one running is no longer reported as plaintext. Both compute-server stores return the server without a key and log what happened, `verifySecrets` reports the new reason `unknown_envelope`, and system health and `selva update` name the downgrade. `@selvajs/platform/computeServer` gains `isUnknownEnvelope`.
+
+  `/admin/compute` can replace a key the local store cannot read. Reading keys for a save used to throw on a plaintext key, so the save that the error message asked for failed with a 500. Reads that use the key still throw on plaintext.
+
+  The CLI help and docs say that `npx selva` outside a deployment directory resolves to an unrelated npm package.
+
+- 62435f1: The admin update check asks the registry in `NPM_CONFIG_REGISTRY` when it is set. It always asked registry.npmjs.org, while the install went through npm and so through a configured mirror: behind a private registry the page could offer a version the install would not fetch.
+- 4a5ac32: An update no longer reports success for an app it never restarted, and no longer acts on another deployment's pm2 app.
+
+  The in-app update and `selva update` now cancel, with nothing installed, when something still answers the app's port after `pm2 stop`: a process this deployment's pm2 does not run would have kept serving on replaced files, with every page missing its scripts and styles, while the health check took its answer for the new version.
+
+  The pm2 app name is read from the deployment's `ecosystem.config.cjs` instead of being fixed to `selva-compute`, so a second deployment under the same OS user can have its own. `selva start`, `stop`, `restart`, `update`, `migrate` and the in-app update refuse to run when pm2's app of that name belongs to another directory, and `selva doctor` reports it. See "Running two Selva deployments on one server" in the CLI guide.
+
 ## 4.21.0-beta.31
 
 ### Patch Changes
