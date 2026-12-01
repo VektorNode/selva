@@ -3,22 +3,15 @@
  * client cache, the definition-byte cache, and solve coalescing for the whole app.
  */
 
-import { SolveEngine, type CachedClient } from '@selvajs/solve/server';
+import { DEFAULT_SOLVE_DEADLINE_MS, SolveEngine, type CachedClient } from '@selvajs/solve/server';
 import { env } from '#lib/server/env.js';
 import { getLogger } from '#lib/server/providers.server.js';
-import { computeLimits } from '#lib/server/computeLimits.js';
+import { computeLimits, COMPUTE_REQUEST_MAX_BYTES } from '#lib/server/computeLimits.js';
+import { computeDebugMode } from '#lib/server/config/settings.js';
 import type { ComputeServerConfig } from '@selvajs/platform';
 
-/**
- * `SELVA_FLAG_COMPUTE_DEBUG` is a three-way knob, not a boolean: `off` (default),
- * `on` (concise cache/timing logs), or `verbose` (adds lib-level request logs and
- * Compute's raw error bodies). `verbose` implies `on`.
- */
-const COMPUTE_DEBUG_MODE = (() => {
-	const raw = (env.SELVA_FLAG_COMPUTE_DEBUG ?? '').toLowerCase();
-	if (raw === 'verbose') return 'verbose';
-	return ['true', '1', 'yes', 'on'].includes(raw) ? 'on' : 'off';
-})();
+// `verbose` adds lib-level request logs and Compute's raw error bodies, and implies `on`.
+const COMPUTE_DEBUG_MODE = computeDebugMode(env);
 
 export const COMPUTE_DEBUG = COMPUTE_DEBUG_MODE !== 'off';
 export const COMPUTE_DEBUG_VERBOSE = COMPUTE_DEBUG_MODE === 'verbose';
@@ -39,14 +32,40 @@ export const engine = new SolveEngine({
 });
 
 /** Get (or create) the warm client + scheduler for a resolved compute server. */
-export function getClient(
+export function getClient(serverConfig: ComputeServerConfig): Promise<CachedClient> {
+	return engine.getClient({
+		id: serverConfig.id,
+		serverUrl: serverConfig.serverUrl,
+		apiKey: serverConfig.apiKey
+	});
+}
+
+/**
+ * The solve deadline `server` reports, for the browser's AbortController. A cold client connects
+ * first, and a page must not wait on a slow Compute for it: past `waitMs` it gets the default.
+ * The connect carries on and warms the client for the first solve.
+ */
+export async function solveDeadlineFor(
 	serverConfig: ComputeServerConfig,
-	opts?: { definitionGuid?: string }
-): Promise<CachedClient> {
-	return engine.getClient(
-		{ id: serverConfig.id, serverUrl: serverConfig.serverUrl, apiKey: serverConfig.apiKey },
-		opts
+	waitMs = 2_000
+): Promise<number> {
+	const fallback = new Promise<number>((resolve) => {
+		setTimeout(() => resolve(DEFAULT_SOLVE_DEADLINE_MS), waitMs).unref?.();
+	});
+	const reported = getClient(serverConfig).then(
+		({ limits }) => limits.solveDeadlineMs,
+		() => DEFAULT_SOLVE_DEADLINE_MS
 	);
+	return Promise.race([reported, fallback]);
+}
+
+/**
+ * The largest solve request Selva takes: the largest a warm compute server reports
+ * (`RHINO_COMPUTE_MAX_REQUEST_SIZE`), so that one setting drives both. Until a server has been
+ * reached, `COMPUTE_REQUEST_MAX_BYTES`. Each server still refuses what exceeds its own cap.
+ */
+export function computeRequestCap(): number {
+	return engine.largestReportedRequestBytes() ?? COMPUTE_REQUEST_MAX_BYTES;
 }
 
 /** Drop the warm client for a server whose config just changed (URL/key rotation or deletion). */

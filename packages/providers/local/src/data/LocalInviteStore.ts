@@ -89,6 +89,7 @@ export class LocalInviteStore implements IInviteStore {
 			const file = await this.load();
 			const target = file.invites.find((i) => i.id === id);
 			if (!target || target.acceptedAt) return null;
+			if (Date.parse(target.expiresAt) <= Date.now()) return null;
 			target.acceptedAt = new Date().toISOString();
 			target.acceptedByUserId = userId;
 			await this.save(file);
@@ -103,6 +104,18 @@ export class LocalInviteStore implements IInviteStore {
 			...actorOf(ctx)
 		});
 		return true;
+	}
+
+	async reopen(_ctx: RequestContext, id: string, userId: string): Promise<boolean> {
+		return this.locked(async () => {
+			const file = await this.load();
+			const target = file.invites.find((i) => i.id === id);
+			if (!target?.acceptedAt || target.acceptedByUserId !== userId) return false;
+			delete target.acceptedAt;
+			delete target.acceptedByUserId;
+			await this.save(file);
+			return true;
+		});
 	}
 
 	async revoke(ctx: RequestContext, id: string): Promise<void> {

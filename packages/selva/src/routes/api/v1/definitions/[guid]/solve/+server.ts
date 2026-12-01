@@ -1,7 +1,9 @@
 import type { RequestHandler } from './$types';
-import { apiError, ApiErrorCode, handleApiError } from '#lib/server/api-errors.js';
+import { apiError, ApiErrorCode, errorResponse, handleApiError } from '#lib/server/api-errors.js';
+import { wantsAsync } from '@selvajs/solve/server';
+import { startAsyncSolve } from '#lib/server/compute/asyncSolves.server.js';
 import { parseBody, requireCaller, requireParams } from '#lib/server/api/http.js';
-import { acceptsGzip } from '@selvajs/solve/server';
+import { responseVariant } from '@selvajs/solve/server';
 import { COMPUTE_REQUEST_MAX_BYTES } from '#lib/server/computeLimits.js';
 import { requireMaxBodySize } from '#lib/server/admin-auth.server.js';
 import { runSolve, mapSolveError } from '#lib/server/compute/solve.server.js';
@@ -60,7 +62,7 @@ export const POST: RequestHandler = withApiRateLimit(async ({ request, params, l
 		);
 	}
 
-	const solve = () =>
+	const solve = (signal?: AbortSignal) =>
 		runSolve({
 			// The `user` variant is the only one constructible here — this route has
 			// no share-token branch and must never grow one.
@@ -69,7 +71,9 @@ export const POST: RequestHandler = withApiRateLimit(async ({ request, params, l
 			values: body.values,
 			channel: body.channel,
 			versionId: body.versionId ?? null,
+			solveMode: body.mode,
 			request,
+			signal,
 			locals,
 			loadStart,
 			prepMarks,
@@ -79,15 +83,30 @@ export const POST: RequestHandler = withApiRateLimit(async ({ request, params, l
 			tokenCharged: true
 		});
 
+	// Detached, the 202 is the response and the solve's own lands later, so there is nothing for an
+	// idempotency key to replay: a retried POST starts a second solve.
+	if (wantsAsync(request)) {
+		return startAsyncSolve(locals, (signal) =>
+			solve(signal).catch((err) => {
+				try {
+					mapSolveError(err, locals);
+				} catch (mapped) {
+					return errorResponse(mapped, locals.log);
+				}
+			})
+		);
+	}
+
 	try {
 		const clientKey = readIdempotencyKey(request);
 		if (!clientKey) return await solve();
 
-		// The stored body is already encoded, so a gzip reply must never replay to
-		// a client that can't read it.
-		const encoding = acceptsGzip(request.headers.get('accept-encoding') ?? '')
-			? 'gzip'
-			: 'identity';
+		// The stored body is already encoded, so a gzip or binary reply must never
+		// replay to a client that can't read it.
+		const encoding = responseVariant({
+			accept: request.headers.get('accept') ?? '',
+			acceptEncoding: request.headers.get('accept-encoding') ?? ''
+		});
 		// The body is already consumed, so the fingerprint hashes the parsed value.
 		return await runIdempotent(
 			{

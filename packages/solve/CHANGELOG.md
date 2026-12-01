@@ -1,5 +1,143 @@
 # @selvajs/solve
 
+## 2.1.0-beta.15
+
+### Patch Changes
+
+- e341b01: `createComputeFetchSolveFn` sends a detached solve once more when a poll finds the server no longer knows it, as after a restart or an update. Before, the page showed "Compute error (HTTP 404)".
+
+## 2.1.0-beta.14
+
+### Minor Changes
+
+- a8fa171: `createComputeFetchSolveFn` takes `inputs` as optional and leaves it out of the request body when it is not given. A stored (`local:`) definition's server reads its own inputs, so only a remote `definitionUrl` needs them. The library page and the MCP `selva_solve` tool no longer send their whole input schema with every solve.
+
+## 2.1.0-beta.13
+
+### Patch Changes
+
+- 2b64bc6: `createComputeFetchSolveFn` drops the mesh bytes from a binary result's `source` once `meshes.extract` has built them. The last result and every memoized one kept a reference to the whole response frame, and the memo's byte cap never counted it.
+
+## 2.1.0-beta.12
+
+### Minor Changes
+
+- 41a4c29: A solve can now come back as a binary frame that carries each display mesh as raw bytes, not base64 inside JSON. The server no longer gzips megabytes of base64, and the browser no longer holds the whole body as text and decodes it on the main thread. Only a client that sends `Accept: application/vnd.selva.solve+binary` gets it; everything else keeps getting JSON. `createComputeFetchSolveFn` asks for it whenever `meshes` is set. `SolveEngine.solve` takes `accept`, and `@selvajs/solve/server` exports `responseVariant`. Mesh normals are now normalized `Int16Array`s, half the memory on the CPU and the GPU. The solve debug log now reports bytes on the wire, parse and mesh time, and triangle, vertex and geometry-memory totals. A signed-in caller now also gets the VektorNode fork's `X-Compute-Profile` (the slowest Grasshopper components), and the debug log prints it; a share-link caller does not, since component names describe the definition. `ServerTiming` gains `wait`, the fork proxy's wait for a free child, and the log shows it inside `queue+link`. `@selvajs/solve/server` exports `computeProfileHeader` and `COMPUTE_PROFILE_HEADER`.
+
+### Patch Changes
+
+- Updated dependencies [41a4c29]
+  - @selvajs/compute@5.1.0-beta.5
+
+## 2.1.0-beta.11
+
+### Minor Changes
+
+- dc2ea57: The values saved in a definition's file are stored on its version (`DefinitionVersion.savedValues`) when it is uploaded, so a page renders them without asking Rhino.Compute, restarts included. A version uploaded before this, or whose read was still running, gets them from Compute once and stores them. `IDefinitionStore` gains `setVersionSavedValues`; Supabase needs the migration `20261120150000_selva_definition_version_saved_values`.
+
+  While a page still reads the saved values, it no longer solves on the stored defaults: the calculate button shows "Reading saved values…" and every solve, edits and exports included, waits. `ComputeApp` takes `solveHold` for this; `SolveSession` gains `hold(on)`.
+
+## 2.1.0-beta.10
+
+### Patch Changes
+
+- 92f66af: A solve the Compute server stops at its own time limit (its `504`) now reads as a timeout that names `RHINO_COMPUTE_TIMEOUT`, not as "Compute server is unreachable".
+
+## 2.1.0-beta.9
+
+### Minor Changes
+
+- ac7c225: Long solves no longer depend on proxy timeouts. The solve routes take `Prefer: respond-async`: they answer `202` with a solve id at once, and `GET /api/v1/solves/{id}?wait=25` long-polls for the result (`DELETE` cancels it). A solve nobody polls for 60 s is cancelled. The web app solves this way. `createComputeFetchSolveFn` takes `respondAsync`, and `@selvajs/solve/server` exports `AsyncSolveStore` and `wantsAsync`. Selva now waits 60 s past the Compute server's timeout instead of 5 s, so Compute ends a solve, not Selva.
+
+## 2.1.0-beta.8
+
+### Patch Changes
+
+- f91c33f: With `debug` on, each solve's console line is followed by where the server's time went: the Rhino.Compute call (split into solve, Grasshopper, decode, encode and queue plus network when the server reports it), the steps before the solve, and serializing and compressing the result.
+
+## 2.1.0-beta.7
+
+### Minor Changes
+
+- 692d4dc: `SolveEngine.solve` takes `boundValues`: values for `server`-sourced inputs, by input id, that the host resolved. They fill the input tree in place of the schema default; posted `values` still never reach such an input. `resolveBoundValues(schema, resolver, ctx, scope)` in `@selvajs/server/compute` builds them from an `IBindingResolver` in one batched call. A host no longer needs to clear `serverSourced` to fill these inputs.
+- 692d4dc: `createComputeFetchSolveFn` throws `SolveRequestError` (exported from `@selvajs/solve/client`) when the server refuses a solve, carrying `status`, the parsed `body`, its `code` (or `reason`) and `retryAfterSeconds`. `message` is unchanged.
+- 692d4dc: `createRequestResponseDriver` takes `timeoutMessage(seconds)`, so a host can localise the error a solve past its deadline reports. `ViewerMessages` gains `solveTimedOut` (`{seconds}` placeholder).
+
+### Patch Changes
+
+- 692d4dc: In manual-solve mode, `setValue` with the value the session already holds no longer marks the result stale. `NumberInput` no longer commits a typed value twice.
+
+## 2.1.0-beta.6
+
+### Minor Changes
+
+- 5c0adaf: A solve from the web app no longer depends on the reverse proxy's read timeout. With `keepalive: true`, `createComputeFetchSolveFn` sends `Prefer: selva-keepalive`, and `/api/v1/compute` answers 200 at once, holds the connection with a space every 15 s, then sends the real status, headers and body inside it. `@selvajs/solve/server` gains `wantsKeepalive` and `respondWithKeepalive` for other hosts. A server without support ignores the header.
+
+  Selva's solve request cap now follows the compute servers: the largest `RHINO_COMPUTE_MAX_REQUEST_SIZE` a reached server reports, 256 MB before one is reached. `SolveEngine.largestReportedRequestBytes()` exposes it. `BODY_SIZE_LIMIT` must be at least that; `/admin/system` warns when it is lower.
+
+## 2.1.0-beta.5
+
+### Patch Changes
+
+- e2e0bcb: A blocked or aborted solve no longer blanks `dynamicValueList` outputs (`blankOutputs` skips them). They hold the options and rows the form is drawn from, so lists and repeated rows stay as they were instead of emptying until the next good solve.
+
+## 2.1.0-beta.4
+
+### Minor Changes
+
+- 32a5f6f: Preview solves: a definition can make its files when someone downloads them instead of on every edit. The UI schema gains `previewSolves` (schema 2.20.0, off when absent), set by the builder's "Make files on download" switch. With it on, the page solves each edit as a preview, and the plugin skips the file components whose only consumers are Download outputs. The outcome lists those outputs as `deferred`, and a click on Download runs one full solve of the inputs on screen.
+
+  `SolveOptions`, `SchedulerSolveOptions` and `GrasshopperComputeConfig` gain `solveMode` (`SolveMode`: `'preview' | 'full'`), sent to compute as `selvamode` for a preview only; the scheduler's cache key includes it. `SolveEngineSolveArgs.solveMode` is part of the single-flight key. `SolveBodySchema` gains `mode`, default `full`. `SolveOutcome` and `SolveResult` gain `deferred`. A `SolveFn` takes an optional third argument, `SolveCallOptions`. `SolveDriver.solve` takes `{ solveMode }`, and the new optional `solveFiles` runs the download solve outside the session. `SolveSession` gains `files`, `makeFiles()` and `cancelFiles()`. `OutputDisplay` reads them from a context `ComputeApp` sets. Needs the VektorNode compute fork 9.11.0 and a matching Selva plugin. Anything older ignores the mode and solves in full.
+
+### Patch Changes
+
+- Updated dependencies [32a5f6f]
+  - @selvajs/schemas@5.4.0-beta.2
+  - @selvajs/compute@5.1.0-beta.1
+
+## 2.1.0-beta.3
+
+### Minor Changes
+
+- 853051a: A signed-in user's solves of a stored definition carry `X-Session-Id`, so a compute server running the VektorNode fork's session affinity sends them back to the child holding that user's warm document. The id is an HMAC of the user and definition under `SELVA_HMAC_KEY`; share-link and remote-URL solves send none, and other servers ignore it. From a browser, the server must allow `X-Session-Id` in CORS. `ComputeConfig`, `SolveOptions` and `SchedulerSolveOptions` gain `sessionId`, which throws `INVALID_CONFIG` unless it is 1 to 128 characters from `!` to `~`, before the solve queues or loads its definition; `SolveEngineSolveArgs` gains `sessionId`. None of the caches key on it. `ServerTiming` gains `affinity`, the fork's routing outcome (`hit`, `claimed`, `spilled`, `none`), which Selva forwards as `rhino_affinity` and prints in its compute debug log.
+
+  `SolveOptions` and `SchedulerSolveOptions` gain per-solve `headers`, which replace a client config header of any casing. Selva sends `X-Selva-Definition` with each solve, so a warm client no longer stamps every solve with the first definition it served. `SolveEngine.getClient` and `ClientCache.getClient` drop their `definitionGuid` option, and `getIO` requests no longer carry the header.
+
+### Patch Changes
+
+- Updated dependencies [853051a]
+  - @selvajs/compute@5.1.0-beta.0
+
+## 2.1.0-beta.2
+
+### Minor Changes
+
+- d424587: Share links work without an account. The app's session gate let no anonymous request reach the two routes that accept a share token, so a link opened by someone signed out went to the login page, and its solves were refused. The gate now lets a request carrying a share token through to those two routes, which accept or refuse the token themselves. The login redirect no longer copies a share token into `redirectTo`.
+
+  `createComputeFetchSolveFn` takes a `bearerToken` option, sent as `Authorization: Bearer …`. The library page passes its share token there, in a header rather than the URL, so it stays out of access logs.
+
+### Patch Changes
+
+- Updated dependencies [d424587]
+  - @selvajs/schemas@5.3.1-beta.1
+
+## 2.1.0-beta.1
+
+### Minor Changes
+
+- b38182e: An input whose `source.kind` is `server` solves with its schema default, and a solve that posts a value for it is refused with 400. No binding resolver is wired, so before this such an input took whatever a caller posted. The client no longer sends a value for these inputs. New on `@selvajs/solve/server`: `postedServerSourcedIds`; `SolveInput` gains `serverSourced`.
+
+### Patch Changes
+
+- Updated dependencies [b38182e]
+  - @selvajs/schemas@5.3.1-beta.0
+
+## 2.1.0-beta.0
+
+### Minor Changes
+
+- 43a9046: The client's solve memo is capped by geometry bytes as well as by entries: 256 MB by default, `maxBytes` to change it. Every entry is a full copy of the scene's geometry, so a 13-million-triangle scene held about 390 MB per remembered solve, and a few solves could exhaust the tab. A result larger than the whole budget is not memoized and is fetched again instead. `MeshPolicy` gains an optional `byteSize`, which `meshPolicy` from `@selvajs/visualization/parse` implements.
+
 ## 2.0.1
 
 ### Patch Changes

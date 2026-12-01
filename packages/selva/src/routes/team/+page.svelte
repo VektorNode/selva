@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import { Card, SectionHeader } from '@selvajs/ui';
 	import { Users, FolderKanban, Building2 } from '@lucide/svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
@@ -28,12 +29,12 @@
 </script>
 
 <svelte:head>
-	<title>Team · Overview</title>
+	<title>{areaLabel('team')} · Overview</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Team"
+		eyebrow={areaLabel('team')}
 		title={data.org ? data.org.name : 'No active organization'}
 		description={data.org
 			? `Workspace for ${data.org.name}. Manage members, projects, and team-wide settings.`

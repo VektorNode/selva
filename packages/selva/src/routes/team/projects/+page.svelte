@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import {
 		AlertDialog,
 		Button,
@@ -88,12 +89,12 @@
 </script>
 
 <svelte:head>
-	<title>Team · Projects</title>
+	<title>{areaLabel('team')} · Projects</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Team"
+		eyebrow={areaLabel('team')}
 		title="Projects"
 		description={`${data.projects.length} project${data.projects.length === 1 ? '' : 's'} in this organization.`}
 	>

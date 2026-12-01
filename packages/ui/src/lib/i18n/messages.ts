@@ -83,6 +83,10 @@ export interface ViewerMessages {
 	solveDone: string;
 	/** A visible solve was aborted; the previous result stays. */
 	solveStopped: string;
+	/** A solve passed its deadline. `{seconds}` is replaced with the deadline. */
+	solveTimedOut: string;
+	/** A field's help button. `{label}` is the field's label. */
+	helpFor: string;
 	parametersTab: string;
 	moreTab: string;
 	scrollTabsBack: string;
@@ -183,6 +187,57 @@ export interface ViewerMessages {
 	geometryPickBlockOne: string;
 	geometryPickBlockOther: string;
 
+	// Drawn input (Selva): a Get Line, Get Point or Get Geometry, drawn in the viewer or imported
+	curveDrawPoint: string;
+	curveDrawLine: string;
+	curveDrawPolyline: string;
+	/** A free-form curve pulled toward its control points. */
+	curveDrawCurve: string;
+	curveImport: string;
+	/** Starts moving the points of what is drawn. */
+	curveEdit: string;
+	/** Back to the definition's own curves. */
+	curveReset: string;
+	curveUndo: string;
+	curveDone: string;
+	/** Shown while each drawing mode is on. */
+	/** For a drawing mode the host supplies. */
+	curveHintDraw: string;
+	curveHintPoint: string;
+	curveHintLine: string;
+	curveHintPolyline: string;
+	curveHintCurve: string;
+	curveHintMove: string;
+	/** Label of the grid-snap spacing field, and its placeholder when the grid is off. */
+	curveGrid: string;
+	curveGridOff: string;
+	/** Label of the checkbox that shows segment lengths in the viewer. */
+	curveDimensions: string;
+	/** Label of the checkbox that shows this input's curves in the viewer while nothing is being drawn. */
+	curveShowInViewer: string;
+	/** Before the first solve the model's units are unknown, so nothing can be drawn to scale. */
+	curveNeedsSolve: string;
+	/** In place of the count, while the input holds no curve. */
+	curveEmpty: string;
+	curveCountOne: string;
+	curveCountOther: string;
+	curveCountLineOne: string;
+	curveCountLineOther: string;
+	curveCountPointOne: string;
+	curveCountPointOther: string;
+	curveImportEmpty: string;
+	curveImportSkippedOne: string;
+	curveImportSkippedOther: string;
+	/** The input takes `{max}` curves and the file had `{count}`. */
+	curveImportOverLimitOne: string;
+	curveImportOverLimitOther: string;
+	/** `{max}` is the most curves any import may hold. */
+	curveImportTooMany: string;
+	curveImportUnsupported: string;
+	curveImportFailed: string;
+	/** rhino3dm, which writes curves in Rhino's format, could not be downloaded. */
+	curveEncodeFailed: string;
+
 	// File input
 	fileModeUpload: string;
 	fileModeUrl: string;
@@ -231,6 +286,15 @@ export interface ViewerMessages {
 	downloadFiles: string;
 	downloading: string;
 	downloadFailed: string;
+	/** A preview skipped this output's files; a click makes them. */
+	filesMadeOnDownload: string;
+	download: string;
+	makingFiles: string;
+	/** `{seconds}` is replaced with how long the full solve took. */
+	filesMadeIn: string;
+	noFilesForInputs: string;
+	tryAgain: string;
+	cancel: string;
 	copy: string;
 	copied: string;
 	chartReceiving: string;
@@ -321,6 +385,8 @@ const en: ViewerMessages = {
 	solveSolving: 'Solving…',
 	solveDone: 'Done',
 	solveStopped: 'Stopped',
+	solveTimedOut: 'The solve took longer than {seconds} s and was stopped.',
+	helpFor: 'Help for {label}',
 	parametersTab: 'Parameters',
 	moreTab: 'More',
 	scrollTabsBack: 'Previous tabs',
@@ -400,6 +466,47 @@ const en: ViewerMessages = {
 	geometryPickBlockOne: 'Pick a block',
 	geometryPickBlockOther: 'Pick blocks',
 
+	curveDrawPoint: 'Point',
+	curveDrawLine: 'Line',
+	curveDrawPolyline: 'Polyline',
+	curveDrawCurve: 'Curve',
+	curveImport: 'Import',
+	curveEdit: 'Edit points',
+	curveReset: 'Reset',
+	curveUndo: 'Undo',
+	curveDone: 'Done',
+	curveHintDraw: 'Click in the viewer. Enter finishes, Esc steps back.',
+	curveHintPoint: 'Click in the viewer to place points. Done or Esc ends it.',
+	curveHintLine:
+		'Click two points in the viewer. Type a length, or length<angle, and press Enter. Shift locks the angle.',
+	curveHintPolyline:
+		'Click points in the viewer. Click the first point to close, the last one again or Enter to finish. Type a length for an exact segment.',
+	curveHintCurve:
+		'Click control points in the viewer. Click the last one again or press Enter to finish.',
+	curveHintMove: 'Click a point, then where it goes. Delete removes it, Esc puts it back.',
+	curveGrid: 'Grid',
+	curveGridOff: 'Off',
+	curveDimensions: 'Dimensions',
+	curveShowInViewer: 'Show in viewer',
+	curveNeedsSolve: 'Available after the first solve.',
+	curveEmpty: 'Nothing drawn yet',
+	curveCountOne: '{count} curve',
+	curveCountOther: '{count} curves',
+	curveCountLineOne: '{count} line',
+	curveCountLineOther: '{count} lines',
+	curveCountPointOne: '{count} point',
+	curveCountPointOther: '{count} points',
+	curveImportEmpty: 'The file has nothing this input can take.',
+	curveImportSkippedOne: '{count} object was left out: this input does not take it.',
+	curveImportSkippedOther: '{count} objects were left out: this input does not take them.',
+	curveImportOverLimitOne: 'This input takes one object: the first of {count} was imported.',
+	curveImportOverLimitOther:
+		'This input takes {max} objects: the first {max} of {count} were imported.',
+	curveImportTooMany: 'The file has more than {max} objects. Import a smaller selection.',
+	curveImportUnsupported: 'Choose a DXF or 3DM file.',
+	curveImportFailed: 'The file could not be read.',
+	curveEncodeFailed: 'The curve could not be sent: the Rhino file library failed to load.',
+
 	fileModeUpload: 'Upload',
 	fileModeUrl: 'URL',
 	fileUrlLabel: 'File URL',
@@ -442,6 +549,13 @@ const en: ViewerMessages = {
 	downloadFiles: 'Download {count} Files',
 	downloading: 'Downloading...',
 	downloadFailed: 'Download failed',
+	filesMadeOnDownload: 'Made when you download',
+	download: 'Download',
+	makingFiles: 'Making files',
+	filesMadeIn: 'Made in {seconds} s',
+	noFilesForInputs: 'Nothing to download for these inputs.',
+	tryAgain: 'Try again',
+	cancel: 'Cancel',
 	copy: 'Copy',
 	copied: 'Copied!',
 	chartReceiving: 'Receiving chart data...',
@@ -528,6 +642,8 @@ const de: ViewerMessages = {
 	solveSolving: 'Berechnung läuft…',
 	solveDone: 'Fertig',
 	solveStopped: 'Abgebrochen',
+	solveTimedOut: 'Die Berechnung dauerte länger als {seconds} s und wurde abgebrochen.',
+	helpFor: 'Hilfe zu {label}',
 	parametersTab: 'Parameter',
 	moreTab: 'Mehr',
 	scrollTabsBack: 'Vorherige Tabs',
@@ -607,6 +723,50 @@ const de: ViewerMessages = {
 	geometryPickBlockOne: 'Block wählen',
 	geometryPickBlockOther: 'Blöcke wählen',
 
+	curveDrawPoint: 'Punkt',
+	curveDrawLine: 'Linie',
+	curveDrawPolyline: 'Polylinie',
+	curveDrawCurve: 'Kurve',
+	curveImport: 'Importieren',
+	curveEdit: 'Punkte bearbeiten',
+	curveReset: 'Zurücksetzen',
+	curveUndo: 'Rückgängig',
+	curveDone: 'Fertig',
+	curveHintDraw: 'Im Viewer klicken. Enter beendet, Esc geht einen Schritt zurück.',
+	curveHintPoint: 'Im Viewer klicken, um Punkte zu setzen. Fertig oder Esc beendet.',
+	curveHintLine:
+		'Zwei Punkte im Viewer klicken. Länge oder Länge<Winkel tippen und Enter drücken. Shift rastet den Winkel.',
+	curveHintPolyline:
+		'Punkte im Viewer klicken. Ersten Punkt klicken zum Schliessen, letzten erneut oder Enter zum Beenden. Länge tippen für ein exaktes Segment.',
+	curveHintCurve:
+		'Kontrollpunkte im Viewer klicken. Letzten erneut klicken oder Enter zum Beenden.',
+	curveHintMove: 'Punkt klicken, dann das Ziel. Entf löscht ihn, Esc setzt ihn zurück.',
+	curveGrid: 'Raster',
+	curveGridOff: 'Aus',
+	curveDimensions: 'Bemassung',
+	curveShowInViewer: 'Im Viewer anzeigen',
+	curveNeedsSolve: 'Nach der ersten Berechnung verfügbar.',
+	curveEmpty: 'Noch nichts gezeichnet',
+	curveCountOne: '{count} Kurve',
+	curveCountOther: '{count} Kurven',
+	curveCountLineOne: '{count} Linie',
+	curveCountLineOther: '{count} Linien',
+	curveCountPointOne: '{count} Punkt',
+	curveCountPointOther: '{count} Punkte',
+	curveImportEmpty: 'Die Datei enthält nichts, was diese Eingabe annimmt.',
+	curveImportSkippedOne: '{count} Objekt ausgelassen: Diese Eingabe nimmt es nicht an.',
+	curveImportSkippedOther: '{count} Objekte ausgelassen: Diese Eingabe nimmt sie nicht an.',
+	curveImportOverLimitOne:
+		'Diese Eingabe nimmt ein Objekt an: das erste von {count} wurde importiert.',
+	curveImportOverLimitOther:
+		'Diese Eingabe nimmt {max} Objekte an: die ersten {max} von {count} wurden importiert.',
+	curveImportTooMany:
+		'Die Datei enthält mehr als {max} Objekte. Eine kleinere Auswahl importieren.',
+	curveImportUnsupported: 'Eine DXF- oder 3DM-Datei wählen.',
+	curveImportFailed: 'Die Datei konnte nicht gelesen werden.',
+	curveEncodeFailed:
+		'Die Kurve konnte nicht gesendet werden: Die Rhino-Dateibibliothek liess sich nicht laden.',
+
 	fileModeUpload: 'Hochladen',
 	fileModeUrl: 'URL',
 	fileUrlLabel: 'Datei-URL',
@@ -650,6 +810,13 @@ const de: ViewerMessages = {
 	downloadFiles: '{count} Dateien herunterladen',
 	downloading: 'Wird heruntergeladen…',
 	downloadFailed: 'Download fehlgeschlagen',
+	filesMadeOnDownload: 'Wird beim Herunterladen erstellt',
+	download: 'Herunterladen',
+	makingFiles: 'Dateien werden erstellt',
+	filesMadeIn: 'Erstellt in {seconds} s',
+	noFilesForInputs: 'Für diese Eingaben gibt es nichts herunterzuladen.',
+	tryAgain: 'Erneut versuchen',
+	cancel: 'Abbrechen',
 	copy: 'Kopieren',
 	copied: 'Kopiert!',
 	chartReceiving: 'Diagrammdaten werden empfangen…',

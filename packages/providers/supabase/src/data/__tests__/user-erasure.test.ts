@@ -26,8 +26,13 @@ interface Op {
 function recordingBundle(errorOn?: string): { bundle: ClientBundle; ops: Op[] } {
 	const ops: Op[] = [];
 
+	// Chainable: a second `.eq` narrows the same op, recorded by its first filter.
 	function result(marker: string) {
-		return { error: errorOn === marker ? { message: `boom:${marker}` } : null };
+		const res = {
+			error: errorOn === marker ? { message: `boom:${marker}` } : null,
+			eq: () => res
+		};
+		return res;
 	}
 
 	const serviceClient = {
@@ -116,6 +121,18 @@ describe('SupabaseDataProvider.onUserDeleted — erasure (audit P1)', () => {
 			rpc: 'redact_audit_event_email',
 			rpcArgs: { p_email: EMAIL }
 		});
+	});
+
+	it('matches the stored lowercase address whatever case the identity provider reports', async () => {
+		const { bundle, ops } = recordingBundle();
+		await SupabaseDataProvider.fromBundle(bundle).onUserDeleted(CTX, USER, {
+			email: ' Gone@Example.COM '
+		});
+
+		const inviteDelete = ops.find((o) => o.table === 'invites' && o.kind === 'delete');
+		expect(inviteDelete).toMatchObject({ filterCol: 'email', filterVal: EMAIL });
+		const redact = ops.find((o) => o.kind === 'rpc');
+		expect(redact).toMatchObject({ rpcArgs: { p_email: EMAIL } });
 	});
 
 	it('surfaces a failed audit scrub instead of silently swallowing it', async () => {

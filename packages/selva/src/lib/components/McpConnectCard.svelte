@@ -77,7 +77,7 @@
 	</Card.Header>
 	<Card.Content>
 		<Tabs.Root value="oauth">
-			<Tabs.List class="flex-wrap">
+			<Tabs.List class="h-auto flex-wrap justify-start">
 				{#each clients as client (client.id)}
 					<Tabs.Trigger value={client.id}>{client.label}</Tabs.Trigger>
 				{/each}

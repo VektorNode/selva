@@ -18,10 +18,8 @@
 	}: SectionHeaderProps = $props();
 </script>
 
-<div
-	class={`mb-6 gap-3 sm:gap-5 sm:flex-row sm:items-start sm:justify-between flex flex-col ${className}`}
->
-	<div class="min-w-0">
+<div class={`mb-6 gap-3 sm:gap-x-5 flex flex-wrap items-start justify-between ${className}`}>
+	<div class="min-w-0 basis-72 grow">
 		{#if eyebrow}
 			<div class="mb-1.5 text-xs font-medium tracking-wider text-muted-foreground uppercase">
 				{eyebrow}

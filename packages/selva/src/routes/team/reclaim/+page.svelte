@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import {
 		AlertDialog,
 		Button,
@@ -47,12 +48,12 @@
 </script>
 
 <svelte:head>
-	<title>Team · Reclaim</title>
+	<title>{areaLabel('team')} · Reclaim</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Organization"
+		eyebrow={areaLabel('team')}
 		title="Reclaim project"
 		description="Take co-ownership of any project in this organization. Reclaiming does not demote the existing owner — it adds you alongside them. Recorded in the audit log."
 	/>

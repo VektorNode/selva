@@ -26,6 +26,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const ctx = locals.ctx;
 	if (!ctx) redirect(303, '/login');
 	if (!hasPermission(ctx, 'manage_org_members')) redirect(303, '/library');
+	// One place per person: whoever can reach Admin → People manages members there.
+	if (hasPermission(ctx, 'manage_instance_users')) redirect(303, '/admin/users');
 
 	const orgId = ctx.actingOrgId;
 	if (!orgId) {
@@ -35,7 +37,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			orgId: null,
 			mailConfigured: getNotificationProvider().isConfigured(),
 			actorRole: null as OrgRole | null,
-			actorUserId: ctx.userId
+			actorUserId: ctx.userId,
+			inviteeSetsCredentials: !!getAuthProvider().passwordAuth
 		};
 	}
 
@@ -92,6 +95,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		orgId,
 		actorRole,
 		actorUserId: ctx.userId,
-		mailConfigured: getNotificationProvider().isConfigured()
+		mailConfigured: getNotificationProvider().isConfigured(),
+		// Under header-auth the proxy proves who opens the link; there is nothing to set.
+		inviteeSetsCredentials: !!auth.passwordAuth
 	};
 };

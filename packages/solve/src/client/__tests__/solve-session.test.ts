@@ -397,6 +397,26 @@ describe('createSolveSession — holding a result behind its messages', () => {
 		expect(session.computeErrors).toEqual(['refused']);
 	});
 
+	it.each([
+		['blocked', { blocked: true }],
+		['aborted', { aborted: true }]
+	])('a %s solve keeps the options the form is drawn from', (_, outcome) => {
+		const withOptions = {
+			...schema(true),
+			outputs: [{ id: 'out' }, { id: 'options', type: 'dynamicValueList' }]
+		} as unknown as UISchema;
+		const session = createSolveSession({
+			schema: withOptions,
+			scopeKey: 's',
+			driver: recordingDriver()
+		});
+		const options = { targetInputId: 'a', options: { x: 'x' } };
+		session.report({ outputs: { out: 'clean', options } });
+		session.report({ outputs: {}, ...outcome });
+		expect(session.values.out).toBe(null);
+		expect(session.values.options).toEqual(options);
+	});
+
 	it('both are no-ops when nothing is held', () => {
 		const session = createSolveSession({
 			schema: schema(true),
@@ -642,6 +662,33 @@ describe('createSolveSession.ensureSolved', () => {
 	});
 });
 
+describe('createSolveSession.hold', () => {
+	it('sends nothing while held, then one solve of the latest values on release', async () => {
+		const driver = queueingDriver();
+		const session = createSolveSession({ schema: schema(true), scopeKey: 's', driver });
+		session.hold(true);
+		const solved = session.solve();
+		session.setValue('a', 'edited');
+		const ensured = session.ensureSolved();
+		session.loadValues({ a: 'saved' });
+		expect(driver.solves).toHaveLength(0);
+
+		session.hold(false);
+		expect(driver.solves).toEqual([expect.objectContaining({ a: 'saved' })]);
+		session.report({ outputs: { out: 1 } });
+		await expect(solved).resolves.toMatchObject({ status: 'applied' });
+		await expect(ensured).resolves.toMatchObject({ status: 'applied' });
+	});
+
+	it('sends nothing on release when nothing asked to solve', () => {
+		const driver = queueingDriver();
+		const session = createSolveSession({ schema: schema(true), scopeKey: 's', driver });
+		session.hold(true);
+		session.hold(false);
+		expect(driver.solves).toHaveLength(0);
+	});
+});
+
 describe('createRequestResponseDriver — ending a solve', () => {
 	function collectingReporter() {
 		const log: string[] = [];
@@ -684,6 +731,27 @@ describe('createRequestResponseDriver — ending a solve', () => {
 			driver.solve({ a: 1 });
 			await vi.advanceTimersByTimeAsync(2_001);
 			expect(log).toEqual(['error: The solve took longer than 2 s and was stopped.']);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("reports the deadline in the host's own words", async () => {
+		vi.useFakeTimers();
+		try {
+			const { log, reporter } = collectingReporter();
+			const onSolve = (_v: Record<string, unknown>, signal: AbortSignal) =>
+				new Promise<SolveResult>((_, reject) =>
+					signal.addEventListener('abort', () => reject(signal.reason))
+				);
+			const driver = createRequestResponseDriver(onSolve, () => reporter, {
+				solveDeadlineMs: 2_000,
+				timeoutMessage: (seconds) => `Nach ${seconds} s abgebrochen.`
+			});
+			vi.spyOn(console, 'warn').mockImplementation(() => {});
+			driver.solve({ a: 1 });
+			await vi.advanceTimersByTimeAsync(2_001);
+			expect(log).toEqual(['error: Nach 2 s abgebrochen.']);
 		} finally {
 			vi.useRealTimers();
 		}

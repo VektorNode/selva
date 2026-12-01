@@ -10,6 +10,7 @@ import type {
 } from '@selvajs/platform';
 import { ERASED_ACTOR_ID, ProviderError, actorOf, NoopEventSink } from '@selvajs/platform';
 import type { ClientBundle } from './client.js';
+import { SupabasePlatformProjectGrantStore } from './SupabasePlatformProjectGrantStore.js';
 import { mapPostgrestError } from './errors.js';
 import { nextCursorFromRange, orderColumn, toRange } from './pagination.js';
 import { stampSoftDelete, stampUpdate } from './rowStamp.js';
@@ -30,11 +31,15 @@ const PROJECT_MEMBER_COLUMNS =
 export class SupabaseProjectStore implements IProjectStore {
 	private readonly events: IEventSink;
 
+	/** Grants have no soft-delete: deleting a project removes its grants, as in the local provider. */
+	private readonly grants: SupabasePlatformProjectGrantStore;
+
 	constructor(
 		private readonly clients: ClientBundle,
 		events: IEventSink = new NoopEventSink()
 	) {
 		this.events = events;
+		this.grants = new SupabasePlatformProjectGrantStore(clients);
 	}
 
 	async listProjects(
@@ -87,7 +92,7 @@ export class SupabaseProjectStore implements IProjectStore {
 	}
 
 	async createProject(ctx: RequestContext, project: Project): Promise<void> {
-		const client = this.clients.forRequest(ctx);
+		const client = this.clients.serviceClient;
 		const { error } = await client.from('projects').insert(projectToRow(project));
 		if (error) throw mapPostgrestError(error);
 
@@ -128,8 +133,7 @@ export class SupabaseProjectStore implements IProjectStore {
 		if (Object.keys(row).length === 0) return;
 		Object.assign(row, stampUpdate(ctx));
 
-		const { data, error } = await this.clients
-			.forRequest(ctx)
+		const { data, error } = await this.clients.serviceClient
 			.from('projects')
 			.update(row)
 			.eq('id', id)
@@ -142,7 +146,7 @@ export class SupabaseProjectStore implements IProjectStore {
 	async deleteProject(ctx: RequestContext, id: string): Promise<void> {
 		// Soft-delete cascades in app code, not via FK: project → project_members,
 		// definitions. FK CASCADE only fires on a real DELETE.
-		const client = this.clients.forRequest(ctx);
+		const client = this.clients.serviceClient;
 		const stampRow = stampSoftDelete(ctx);
 
 		const { data, error } = await client
@@ -179,6 +183,8 @@ export class SupabaseProjectStore implements IProjectStore {
 			});
 		}
 
+		await this.grants.deleteByProject(ctx, id);
+
 		await this.events.emit({ type: 'project.deleted', projectId: id, ...actorOf(ctx) });
 	}
 
@@ -187,7 +193,7 @@ export class SupabaseProjectStore implements IProjectStore {
 		orgId: string,
 		slug: string
 	): Promise<Project | null> {
-		const client = this.clients.forRequest(ctx);
+		const client = this.clients.serviceClient;
 
 		// `.not('deleted_at', 'is', null)` guards against clobbering a live row;
 		// the unique constraint on (org_id, slug) means at most one tombstone exists.
@@ -282,6 +288,27 @@ export class SupabaseProjectStore implements IProjectStore {
 		return result;
 	}
 
+	// One head count per project, in parallel: tallying selected rows would be capped
+	// by PostgREST's max-rows, and grouped aggregates are off by default.
+	async countProjectMembers(
+		ctx: RequestContext,
+		projectIds: readonly string[]
+	): Promise<Map<string, number>> {
+		const client = this.clients.forRequest(ctx);
+		const counts = await Promise.all(
+			projectIds.map(async (projectId) => {
+				const { count, error } = await client
+					.from('project_members')
+					.select('user_id', { count: 'exact', head: true })
+					.eq('project_id', projectId)
+					.is('deleted_at', null);
+				if (error) throw mapPostgrestError(error);
+				return [projectId, count ?? 0] as const;
+			})
+		);
+		return new Map(counts);
+	}
+
 	async addProjectMember(ctx: RequestContext, member: ProjectMember): Promise<void> {
 		// Upsert reactivates a prior soft-deleted row instead of throwing duplicate-key.
 		const row: Record<string, unknown> = {
@@ -289,8 +316,7 @@ export class SupabaseProjectStore implements IProjectStore {
 			deleted_at: null,
 			...stampUpdate(ctx)
 		};
-		const { error } = await this.clients
-			.forRequest(ctx)
+		const { error } = await this.clients.serviceClient
 			.from('project_members')
 			.upsert(row, { onConflict: 'project_id,user_id' });
 		if (error) throw mapPostgrestError(error);
@@ -309,8 +335,7 @@ export class SupabaseProjectStore implements IProjectStore {
 		role: ProjectRole
 	): Promise<void> {
 		const row: Record<string, unknown> = { role, ...stampUpdate(ctx) };
-		const { data, error } = await this.clients
-			.forRequest(ctx)
+		const { data, error } = await this.clients.serviceClient
 			.from('project_members')
 			.update(row)
 			.eq('project_id', projectId)
@@ -330,8 +355,7 @@ export class SupabaseProjectStore implements IProjectStore {
 	}
 
 	async removeProjectMember(ctx: RequestContext, projectId: string, userId: string): Promise<void> {
-		const { error } = await this.clients
-			.forRequest(ctx)
+		const { error } = await this.clients.serviceClient
 			.from('project_members')
 			.update(stampSoftDelete(ctx))
 			.eq('project_id', projectId)

@@ -2,6 +2,7 @@
 	import { PageContent, SideNav, type SideNavItem } from '@selvajs/ui';
 	import { Gauge, Building2, Folders, Users, Server, Settings, ScrollText } from '@lucide/svelte';
 	import AppHeader from '#lib/components/AppHeader.svelte';
+	import { isSingleOrg, singleOrgNavItems } from '#lib/settings-area.js';
 	import type { OrgPermission, PlatformPermission, TenancyMode } from '@selvajs/platform';
 
 	interface LayoutData {
@@ -24,7 +25,7 @@
 		return data.orgPermissions.includes(p as OrgPermission);
 	};
 
-	const items = $derived(
+	const adminItems = () =>
 		[
 			{ href: '/admin', label: 'General', icon: Gauge, show: true },
 			{
@@ -43,7 +44,7 @@
 			},
 			{
 				href: '/admin/users',
-				label: 'Users',
+				label: 'People',
 				icon: Users,
 				match: 'prefix' as const,
 				show: can('manage_instance_users')
@@ -69,13 +70,14 @@
 				match: 'prefix' as const,
 				show: can('instance_admin') && data.auditAvailable
 			}
-		].filter((i) => i.show) satisfies (SideNavItem & { show: boolean })[]
-	);
+		].filter((i) => i.show) satisfies (SideNavItem & { show: boolean })[];
+
+	const items = $derived<SideNavItem[]>(isSingleOrg() ? singleOrgNavItems() : adminItems());
 </script>
 
 <AppHeader>
 	{#snippet sidenav()}
-		<SideNav {items} eyebrow="Platform" border={false} />
+		<SideNav {items} eyebrow={isSingleOrg() ? 'Settings' : 'Platform'} border={false} />
 	{/snippet}
 
 	<PageContent>

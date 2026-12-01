@@ -24,15 +24,31 @@ export {
 } from './solve-engine.js';
 
 export type { SolveEngineOutcome } from './solve-pipeline.js';
-export { solveInputsFromSchema } from './transform-input.js';
+export { wantsKeepalive, respondWithKeepalive } from './keepalive.js';
+export {
+	AsyncSolveStore,
+	wantsAsync,
+	acceptedResponse,
+	storedToResponse,
+	type AsyncSolveRead,
+	type AsyncSolveStoreOptions,
+	type StoredResponse
+} from './async-solves.js';
+export { ASYNC_POLL_WAIT_S } from '../shared/async-solve.js';
+export { solveInputsFromSchema, postedServerSourcedIds } from './transform-input.js';
 
 export {
 	acceptsGzip,
+	responseVariant,
+	type ResponseVariant,
 	COMPUTE_CONTRACT_VERSION,
 	COMPUTE_VERSION_HEADER,
 	type SolveEnvelope,
 	type SolvePhaseMetrics
 } from './response-encoding.js';
+
+export { COMPUTE_PROFILE_HEADER } from '../shared/compute-profile.js';
+export { computeProfileHeader } from './server-timing.js';
 
 export type { SolveCacheStats, CachedClient, ResolvedServer } from './client-cache.js';
 export {

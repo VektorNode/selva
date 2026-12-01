@@ -99,8 +99,10 @@
 		stroke-linecap="round"
 		stroke-linejoin="round"
 		class="size-4"
-		aria-hidden="true"><path d={path} /></svg
+		aria-hidden="true"
 	>
+		<path d={path} />
+	</svg>
 {/snippet}
 
 {#if draft}
@@ -154,9 +156,9 @@
 									class="w-full"
 								>
 									<ToggleGroup.Item value="icon" class="flex-1"><Smile />Icon</ToggleGroup.Item>
-									<ToggleGroup.Item value="image" class="flex-1"
-										><ImagePlus />Image</ToggleGroup.Item
-									>
+									<ToggleGroup.Item value="image" class="flex-1">
+										<ImagePlus />Image
+									</ToggleGroup.Item>
 								</ToggleGroup.Root>
 
 								{#if pickerKind === 'icon'}

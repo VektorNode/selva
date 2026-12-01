@@ -2,13 +2,17 @@ export { DefinitionService, type CreateDefinitionRecord } from './definition-ser
 
 export {
 	fetchSchemaFromCompute,
+	fetchExtraction,
+	fetchScriptSources,
+	extractSchemaForUpload,
 	postSchemaFormData,
 	assertSupportedSchemaVersion,
+	isOlderMinorSchemaVersion,
 	assertCamelCaseSchema,
 	readSchemaResults,
 	SchemaExtractionError
 } from './schema-extraction.js';
-export type { SchemaExtractionResult } from './schema-extraction.js';
+export type { Extraction, SchemaExtractionResult, UploadExtraction } from './schema-extraction.js';
 
 export {
 	createDefinitionLoader,

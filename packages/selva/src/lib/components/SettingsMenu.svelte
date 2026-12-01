@@ -17,7 +17,14 @@
 	let triggerEl = $state<HTMLButtonElement | null>(null);
 	let menuEl = $state<HTMLDivElement | null>(null);
 
-	const items = $derived(settingsLinks({ platformPermissions, orgPermissions, mayHoldApiTokens }));
+	const items = $derived(
+		settingsLinks({
+			platformPermissions,
+			orgPermissions,
+			mayHoldApiTokens,
+			tenancy: page.data.tenancy
+		})
+	);
 	const hasAny = $derived(items.length > 0);
 
 	function handleClickOutside(event: MouseEvent) {

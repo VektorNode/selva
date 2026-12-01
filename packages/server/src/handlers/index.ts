@@ -30,14 +30,19 @@ export {
 	updateDefinition,
 	getDefinitionSchema,
 	publishDefinition,
-	uploadDefinitionImage
+	uploadDefinitionImage,
+	getDefinitionImage
 } from './definitions.js';
 export {
 	listVersions,
 	uploadVersion,
 	getVersion,
 	deleteVersion,
-	getVersionSchema
+	getVersionSchema,
+	checkVersion,
+	getVersionChanges,
+	refreshVersionInventory,
+	getVersionScriptDiff
 } from './definitionVersions.js';
 export {
 	listProjects,
@@ -53,6 +58,7 @@ export {
 	removeProjectMember
 } from './projectMembers.js';
 export { getOrgCompute, updateOrgCompute } from './orgCompute.js';
+export { orgHasAnotherOwner, serializeOwnerChanges } from './ownerChanges.js';
 export {
 	listInvites,
 	createInvite,

@@ -57,26 +57,36 @@ export function buildLauncher(
 	// expansion happens — the runner text is written verbatim.
 	return `
 LOGFILE=${shellQuote(logPath)}
-RUNNER=/tmp/selva-update-runner.sh
 mkdir -p "$(dirname "$LOGFILE")"
 : > "$LOGFILE"
 
-cat > "$RUNNER" <<'__SELVA_RUNNER_EOF__'
+# mktemp, never a fixed name: /tmp is shared, and a file another account left at
+# a known path survives the write below and would run as the app user.
+RUNNER=$(mktemp "\${TMPDIR:-/tmp}/selva-update-runner.XXXXXXXX") || {
+	echo "[ERROR] Could not create the update runner in \${TMPDIR:-/tmp}"
+	exit 1
+}
+cat > "$RUNNER" <<'__SELVA_RUNNER_EOF__' || { echo "[ERROR] Could not write the update runner"; exit 1; }
+rm -f "$0"
+for _ in $(seq 1 50); do
+  kill -0 "$SELVA_RUNNER_SPAWNER" 2>/dev/null || break
+  sleep 0.1
+done
 ${runnerScript}
 __SELVA_RUNNER_EOF__
-chmod +x "$RUNNER"
 
 trap '' PIPE
 exec > >(tee --output-error=warn-nopipe -a "$LOGFILE" 2>/dev/null) 2>&1
 ${echoes}
 
 # Daemonize the runner so PM2's tree-kill of selva-compute can't reach it.
-# setsid puts it in a new session; the trailing & + disown + launcher exit
-# leaves the runner with PPID=1 once we're gone. stdin/stdout/stderr are
-# fully detached from this process (and from selva-compute's pipes).
-setsid bash "$RUNNER" </dev/null >>"$LOGFILE" 2>&1 &
-RUNNER_PID=$!
-disown
+# When the runner calls pm2 stop, pm2 lists the app's descendants and SIGKILLs
+# whatever on that list outlives its kill timeout. A runner still parented to this
+# launcher is on the list: it died mid-update and left the app stopped whenever the
+# registry answered inside the pause below. So it is orphaned before it runs a
+# line: the subshell forks it and exits, and the runner waits for that exit.
+# setsid gives it its own session; its stdio is detached from selva-compute's pipes.
+RUNNER_PID=$( (SELVA_RUNNER_SPAWNER=$BASHPID setsid bash "$RUNNER" </dev/null >>"$LOGFILE" 2>&1 & echo $!) )
 echo "[INFO] Update runner started (PID $RUNNER_PID, log: $LOGFILE)"
 
 # Small pause so the runner has time to print its first line before SSE
@@ -89,11 +99,16 @@ exit 0
 // Bash script the daemonized runner executes. Flow:
 //
 //   1. pre-flight    — query the registry; if already on latest, exit clean
-//                      WITHOUT touching the running app.
+//                      WITHOUT touching the running app. Refuse a target
+//                      that cannot read this deployment's data.
 //   2. pm2 sync      — `pm2 update` if the daemon and CLI versions drifted.
-//   3. pm2 stop      — stop selva-compute before npm overwrites build/, so
+//   2b. ownership    — refuse when pm2's app of this name belongs to another
+//                      install: the stop would take THAT one down.
+//   3. pm2 stop      — stop the app before npm overwrites build/, so
 //                      in-flight requests can't hit ERR_MODULE_NOT_FOUND
 //                      from chunk-hash churn under their feet.
+//   3b. gone?        — refuse when the old process still answers the port:
+//                      this pm2 does not run it, so it cannot replace it.
 //   4. npm update    — refresh @selvajs/* (--prefer-online bypasses the
 //                      packument cache, already baked into npmArgs).
 //   5. pm2 start     — from ecosystem.config.cjs (not `pm2 start name`,
@@ -141,6 +156,31 @@ TAG=${distTag}
 PM2="$(dirname "$ECOSYSTEM")/node_modules/.bin/pm2"
 [ -x "$PM2" ] || PM2=pm2
 
+# pm2 finds an app by name alone, and the name is whatever this install's
+# ecosystem file declares. Two installs under one pm2 daemon need different ones.
+APP=$(node -p "require(process.argv[1]).apps[0].name" "$ECOSYSTEM" 2>/dev/null)
+case "$APP" in ''|undefined|null) APP=selva-compute ;; esac
+HERE=$(cd "$(dirname "$ECOSYSTEM")" 2>/dev/null && pwd -P)
+
+# Read PORT from .env the same way scripts/update.sh does, so non-default
+# ports are respected.
+PORT=$(grep "^PORT=" .env 2>/dev/null \\
+  | head -1 \\
+  | cut -d'=' -f2 \\
+  | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^["'"'"']//' -e 's/["'"'"']$//' -e 's/[[:space:]]*#.*//')
+PORT=\${PORT:-3000}
+
+# Prints one string field of the /api/health body on stdin.
+json_field() {
+  grep -o '"'"$1"'":"[^"]*"' | head -1 | cut -d'"' -f4
+}
+
+# Prints the instanceId of whatever answers this install's port, or nothing while
+# the port is silent.
+serving_instance() {
+  curl -sS --max-time 5 "http://localhost:$PORT/api/health" 2>/dev/null | json_field instanceId
+}
+
 # Under systemd, \`pm2 update\` kills and respawns the daemon. systemd sees its
 # unit's main process die and, with the default KillMode=control-group,
 # SIGTERMs everything in the cgroup — including this runner. setsid escapes
@@ -170,12 +210,24 @@ pm2_under_systemd() {
 # single failure path; fd 0 rather than /dev/stdin because the latter isn't a
 # readable pipe everywhere.
 app_status() {
-  "$PM2" jlist 2>/dev/null | node -e "
+  "$PM2" jlist 2>/dev/null | SELVA_APP="$APP" node -e "
     try {
       const list = JSON.parse(require('fs').readFileSync(0,'utf8'));
-      const app = list.find(p => p.name === 'selva-compute');
+      const app = list.find(p => p.name === process.env.SELVA_APP);
       process.stdout.write(app ? app.pm2_env.status : 'missing');
     } catch { process.stdout.write('error'); }
+  " 2>/dev/null
+}
+
+# Prints the directory pm2 runs this app from, or nothing when pm2 has no app of
+# that name.
+app_dir() {
+  "$PM2" jlist 2>/dev/null | SELVA_APP="$APP" node -e "
+    try {
+      const list = JSON.parse(require('fs').readFileSync(0,'utf8'));
+      const app = list.find(p => p.name === process.env.SELVA_APP);
+      process.stdout.write((app && app.pm2_env.pm_cwd) || '');
+    } catch {}
   " 2>/dev/null
 }
 
@@ -185,10 +237,10 @@ wait_until_stopped() {
     if [ "$STATUS" != "stopping" ]; then
       return 0
     fi
-    echo "[INFO] selva-compute still draining (attempt $i/20) — waiting for SIGKILL escalation"
+    echo "[INFO] $APP still draining (attempt $i/20) — waiting for SIGKILL escalation"
     sleep 1
   done
-  echo "[WARN] selva-compute stuck in 'stopping' after 20s — continuing anyway"
+  echo "[WARN] $APP stuck in 'stopping' after 20s — continuing anyway"
   return 1
 }
 
@@ -202,7 +254,7 @@ start_app() {
     return 0
   fi
   echo "[WARN] pm2 start failed — dropping the stale process entry and retrying"
-  "$PM2" delete selva-compute >/dev/null 2>&1 || true
+  "$PM2" delete "$APP" >/dev/null 2>&1 || true
   "$PM2" start "$ECOSYSTEM" --update-env
 }
 
@@ -220,9 +272,9 @@ on_exit() {
     STATUS=$(app_status)
   fi
   if [ "$STATUS" != "online" ]; then
-    echo "[RECOVER] selva-compute is '$STATUS' — starting from ecosystem.config.cjs"
+    echo "[RECOVER] $APP is '$STATUS' — starting from ecosystem.config.cjs"
     start_app >/dev/null 2>&1 || \\
-      echo "[RECOVER] pm2 start failed — manual intervention required: cd $(dirname "$ECOSYSTEM") && ./node_modules/.bin/pm2 delete selva-compute; ./node_modules/.bin/pm2 start ecosystem.config.cjs"
+      echo "[RECOVER] pm2 start failed — manual intervention required: cd $(dirname "$ECOSYSTEM") && ./node_modules/.bin/pm2 delete $APP; ./node_modules/.bin/pm2 start ecosystem.config.cjs"
   fi
   # Terminal marker: the restarted app's outcome reconciler greps this to turn
   # the run into an audit event (selfUpdate.server.ts). Keep the format stable.
@@ -291,6 +343,28 @@ if [ -n "$REQUIRED_NODE" ] && [ -n "$RUNNING_NODE" ]; then
 fi
 
 # ---------------------------------------------------------------------------
+# 1c. Data format pre-flight — BEFORE any downtime.
+# ---------------------------------------------------------------------------
+# A release with a lower data format than the installed one cannot read what
+# this deployment has already stored (dataFormat.server.ts). It would boot, fail
+# its health check and roll back: two outages for nothing. Installed by hand it
+# leaves stored Compute API keys unreadable. A release that declares no format
+# is format 1. Skipped when the registry gave no answer: the target is unknown.
+INSTALLED_FORMAT=$(node -p "require('./node_modules/@selvajs/selva/package.json').selva?.dataFormat ?? 1" 2>/dev/null)
+case "$INSTALLED_FORMAT" in ''|*[!0-9]*) INSTALLED_FORMAT=1 ;; esac
+if [ -n "$LATEST" ] && TARGET_FORMAT=$(npm view "@selvajs/selva@$TAG" selva.dataFormat --silent 2>/dev/null); then
+  TARGET_FORMAT=$(echo "$TARGET_FORMAT" | tr -d '"' | tr -d "'" | tr -d '[:space:]')
+  case "$TARGET_FORMAT" in ''|*[!0-9]*) TARGET_FORMAT=1 ;; esac
+  if [ "$TARGET_FORMAT" -lt "$INSTALLED_FORMAT" ]; then
+    echo "[FATAL] DATA_FORMAT: @selvajs/selva@$LATEST reads data format $TARGET_FORMAT, but this deployment is on format $INSTALLED_FORMAT."
+    echo "[FATAL] It could not read what the installed version has stored, such as Compute API keys."
+    echo "[FATAL] Aborting WITHOUT stopping the app — it is still running."
+    echo "[FATAL] To go back anyway: docs/self-hosting/deployment/admin.md, 'Going back to an older release'."
+    exit 10
+  fi
+fi
+
+# ---------------------------------------------------------------------------
 # 2. Resync PM2 daemon if its in-memory version drifted from the CLI on disk.
 # ---------------------------------------------------------------------------
 # After a global pm2 upgrade the daemon keeps running its original version
@@ -343,7 +417,51 @@ if echo "$PING_OUT" | grep -q "out-of-date"; then
 fi
 
 # ---------------------------------------------------------------------------
-# 3. Stop selva-compute BEFORE npm rewrites build/.
+# 2b. This install must own the pm2 app it is about to stop.
+# ---------------------------------------------------------------------------
+# With two installs under one daemon and one name, the stop below takes the
+# OTHER install down while this one keeps serving, and npm then rewrites build/
+# under it.
+OWNER=$(app_dir)
+OWNER_REAL=
+if [ -n "$OWNER" ]; then
+  OWNER_REAL=$(cd "$OWNER" 2>/dev/null && pwd -P)
+fi
+if [ -n "$OWNER" ] && [ -n "$HERE" ] && [ "\${OWNER_REAL:-$OWNER}" != "$HERE" ]; then
+  echo "[FATAL] PM2_NAME_TAKEN: pm2's '$APP' runs from $OWNER, not from this install ($HERE)."
+  echo "[FATAL] Two installs share one pm2 app name, so this update would have stopped the other one."
+  echo "[FATAL] Give this install its own name: change 'name' in $ECOSYSTEM, then from a shell:"
+  echo "[FATAL]   cd $HERE && npx selva start"
+  echo "[FATAL] Aborting WITHOUT stopping the app — it is still running."
+  exit 11
+fi
+
+# ---------------------------------------------------------------------------
+# 2c. The release must be downloadable — BEFORE any downtime.
+# ---------------------------------------------------------------------------
+# npm lists a fresh version, dist-tag included, minutes before it serves the
+# tarball, which 404s until then. Fetching both tarballs into the npm cache here
+# waits that out with the app still running, and the install below reuses them.
+if [ -n "$LATEST" ]; then
+  echo "[STEP] Waiting for npm to serve the '$TAG' release files"
+  FETCHED=
+  for i in $(seq 1 10); do
+    if npm cache add "@selvajs/cli@$TAG" "@selvajs/selva@$TAG" >/dev/null 2>&1; then
+      FETCHED=1
+      break
+    fi
+    sleep 30
+  done
+  if [ -z "$FETCHED" ]; then
+    echo "[FATAL] NOT_DOWNLOADABLE: npm lists @selvajs/selva@$LATEST but has not served its files after 5 minutes."
+    echo "[FATAL] A release just published can take a few minutes to become downloadable. Retry the update shortly."
+    echo "[FATAL] Aborting WITHOUT stopping the app — it is still running."
+    exit 13
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# 3. Stop the app BEFORE npm rewrites build/.
 # ---------------------------------------------------------------------------
 # SvelteKit's node adapter lazy-imports chunks from build/server/chunks/ on
 # every request. Letting npm rewrite build/ while the old process still
@@ -355,14 +473,39 @@ fi
 # This is also where the SSE connection to the frontend dies — selva-compute
 # IS the SSE server. From here on, the user sees output via the log-file
 # polling fallback in the admin UI, not over SSE.
-echo "[STEP] Stopping selva-compute"
-if ! "$PM2" stop selva-compute; then
-  echo "[WARN] pm2 stop failed — selva-compute may not be running yet. Continuing."
+echo "[STEP] Stopping $APP"
+if ! "$PM2" stop "$APP"; then
+  echo "[WARN] pm2 stop failed — $APP may not be running yet. Continuing."
 fi
 
 # pm2 stop returns before the process is actually gone. Everything below —
 # npm rewriting build/, then the restart — must happen outside the drain window.
 wait_until_stopped
+
+# ---------------------------------------------------------------------------
+# 3b. Nothing may answer the port once the app is stopped.
+# ---------------------------------------------------------------------------
+# A process this pm2 does not run (another pm2 daemon, a systemd unit, a shell)
+# survives the stop above, and so does one that outlived its kill timeout. Either
+# would keep rendering pages that name the old build's files after npm has
+# replaced them, and would answer the health probe below, so the update would
+# report success with nothing restarted.
+SURVIVOR=
+for i in $(seq 1 5); do
+  SURVIVOR=$(serving_instance)
+  if [ -z "$SURVIVOR" ]; then
+    break
+  fi
+  sleep 1
+done
+if [ -n "$SURVIVOR" ]; then
+  echo "[FATAL] NOT_STOPPED: something still answers on port $PORT after 'pm2 stop $APP'."
+  echo "[FATAL] Either this install's pm2 does not run that process, or it did not exit."
+  echo "[FATAL] Nothing was installed. Find what holds the port, stop it there, then start the app from this install:"
+  echo "[FATAL]   ss -ltnp | grep ':$PORT '"
+  echo "[FATAL]   cd $HERE && npx selva start"
+  exit 12
+fi
 
 # ---------------------------------------------------------------------------
 # 4. Run npm update.
@@ -403,7 +546,7 @@ if [ -n "$PM2_PIN" ] && [ "$PM2_PIN" != "$PM2_DECLARED" ]; then
       echo "[WARN] PM2_RESYNC_NEEDED: pm2 is now $PM2_PIN, but its daemon still runs the old version."
       echo "[WARN] Swapping it here would restart the systemd unit and kill this runner. From a shell:"
       echo "[WARN]   cd $(dirname "$ECOSYSTEM") && npx pm2 update && npx pm2 list"
-      echo "[WARN] Let it finish: interrupting it leaves selva-compute unregistered."
+      echo "[WARN] Let it finish: interrupting it leaves $APP unregistered."
     elif ! "$PM2" update; then
       echo "[WARN] PM2_RESYNC_NEEDED: 'pm2 update' failed — the daemon still runs the old pm2."
       echo "[WARN]   cd $(dirname "$ECOSYSTEM") && npx pm2 update && npx pm2 list"
@@ -420,32 +563,27 @@ fi
 # Start from ecosystem.config.cjs, NOT \`pm2 start selva-compute\` — the latter
 # requires selva-compute to already be in pm2's in-memory process list, which
 # a \`pm2 update\` (step 2) isn't guaranteed to preserve.
-echo "[STEP] Starting selva-compute with new build"
+echo "[STEP] Starting $APP with new build"
 if ! start_app; then
-  echo "[FATAL] pm2 start failed — investigate with \\\`pm2 logs selva-compute\\\`"
+  echo "[FATAL] pm2 start failed — investigate with \\\`pm2 logs $APP\\\`"
   exit 2
 fi
 
 # ---------------------------------------------------------------------------
 # 6. Health probe the new process.
 # ---------------------------------------------------------------------------
-# Read PORT from .env the same way scripts/update.sh does, so non-default
-# ports are respected.
-PORT=$(grep "^PORT=" .env 2>/dev/null \\
-  | head -1 \\
-  | cut -d'=' -f2 \\
-  | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^["'"'"']//' -e 's/["'"'"']$//' -e 's/[[:space:]]*#.*//')
-PORT=\${PORT:-3000}
-
 echo "[STEP] Health-probing the new process on port $PORT"
+# mktemp for the same reason as the runner itself: /tmp is shared. Without one
+# the probe still runs; only the rollback loses the body it names the cause from.
+HEALTH_BODY=$(mktemp "\${TMPDIR:-/tmp}/selva-health.XXXXXXXX") || HEALTH_BODY=
 HEALTHY=0
 for i in $(seq 1 15); do
   sleep 2
-  CODE=$(curl -sS -o /tmp/selva-health.$$ -w "%{http_code}" --max-time 5 "http://localhost:$PORT/api/health" 2>/dev/null || echo "000")
+  CODE=$(curl -sS -o "\${HEALTH_BODY:-/dev/null}" -w "%{http_code}" --max-time 5 "http://localhost:$PORT/api/health" 2>/dev/null || echo "000")
   if [ "$CODE" = "200" ]; then
     HEALTHY=1
     echo "[INFO] Health probe passed after \${i} attempt(s)"
-    rm -f /tmp/selva-health.$$
+    [ -n "$HEALTH_BODY" ] && rm -f "$HEALTH_BODY"
     break
   fi
   echo "[INFO] Probe attempt $i/15: HTTP $CODE — retrying"
@@ -460,8 +598,8 @@ fi
 # 7. Rollback path.
 # ---------------------------------------------------------------------------
 echo "[FATAL] New process failed health check after 30s"
-if [ -f /tmp/selva-health.$$ ]; then
-  BODY=$(cat /tmp/selva-health.$$)
+if [ -s "$HEALTH_BODY" ]; then
+  BODY=$(cat "$HEALTH_BODY")
   echo "[FATAL] Last response body:"
   echo "$BODY"
 
@@ -501,10 +639,10 @@ if [ -f /tmp/selva-health.$$ ]; then
     echo "[FATAL] SELVA_AT_REST_KEY, then re-run the update."
   else
     echo "[FATAL] The health endpoint did not report a known cause. Inspect the body above and"
-    echo "[FATAL] \\\`pm2 logs selva-compute\\\` for what the new version failed on."
+    echo "[FATAL] \\\`pm2 logs $APP\\\` for what the new version failed on."
   fi
 
-  rm -f /tmp/selva-health.$$
+  rm -f "$HEALTH_BODY"
 fi
 
 if [ -z "$BEFORE" ]; then
@@ -513,8 +651,17 @@ if [ -z "$BEFORE" ]; then
   exit 3
 fi
 
+# The failed version has already booted, so it may have rewritten stored data in
+# a format $BEFORE cannot read. Rolling back is still the better outcome; say so.
+AFTER_FORMAT=$(node -p "require('./node_modules/@selvajs/selva/package.json').selva?.dataFormat ?? 1" 2>/dev/null)
+case "$AFTER_FORMAT" in ''|*[!0-9]*) AFTER_FORMAT=1 ;; esac
+if [ "$AFTER_FORMAT" -gt "$INSTALLED_FORMAT" ]; then
+  echo "[WARN] DATA_FORMAT_ROLLBACK: the failed version stores data format $AFTER_FORMAT; $BEFORE reads format $INSTALLED_FORMAT."
+  echo "[WARN] If Compute API keys fail to load after this rollback, re-enter them at /admin/compute."
+fi
+
 echo "[STEP] Rolling back @selvajs/selva to $BEFORE"
-"$PM2" stop selva-compute >/dev/null 2>&1 || true
+"$PM2" stop "$APP" >/dev/null 2>&1 || true
 wait_until_stopped >/dev/null 2>&1
 # Restore @selvajs/cli alongside the runtime: the forward step installs both at
 # the channel tag, so reverting only the runtime leaves a version pair that was
@@ -533,7 +680,7 @@ if [ "$ROLLBACK_CODE" = "200" ]; then
 fi
 
 echo "[FATAL] Rollback restart also failed health check (HTTP $ROLLBACK_CODE)"
-echo "[FATAL] Manual recovery required. Check: pm2 logs selva-compute"
+echo "[FATAL] Manual recovery required. Check: pm2 logs $APP"
 exit 6
 `;
 }

@@ -7,7 +7,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { DataTree, GrasshopperClient, SolveScheduler } from '@selvajs/compute/grasshopper';
 
-vi.mock('@selvajs/compute/core', () => {
+vi.mock('@selvajs/compute/core', async (importOriginal) => {
+	const { ErrorCodes } = await importOriginal<typeof import('@selvajs/compute/core')>();
 	class MockComputeError extends Error {
 		code: string;
 		statusCode?: number;
@@ -26,14 +27,7 @@ vi.mock('@selvajs/compute/core', () => {
 	}
 	return {
 		ComputeError: MockComputeError,
-		ErrorCodes: {
-			QUEUE_FULL: 'QUEUE_FULL',
-			QUEUE_TIMEOUT: 'QUEUE_TIMEOUT',
-			ABORTED: 'ABORTED',
-			TIMEOUT_ERROR: 'TIMEOUT_ERROR',
-			RESPONSE_TOO_LARGE: 'RESPONSE_TOO_LARGE',
-			UNKNOWN_ERROR: 'UNKNOWN_ERROR'
-		}
+		ErrorCodes
 	};
 });
 
@@ -187,6 +181,14 @@ describe('runSolvePipeline — how a solve fails', () => {
 		if (outcome.kind !== 'request_too_large') return;
 		expect(outcome.message).toContain('50 MB');
 		expect(outcome.message).toContain('RHINO_COMPUTE_MAX_REQUEST_SIZE');
+	});
+
+	it("reads the compute server's 504 as a timeout, not an unreachable server", async () => {
+		const err = new ComputeError('Gateway timeout', 'NETWORK_ERROR', { statusCode: 504 });
+		const outcome = await runSolvePipeline(args({ client: throws(err) }));
+		expect(outcome.kind).toBe('timeout');
+		if (outcome.kind !== 'timeout') return;
+		expect(outcome.message).toContain('RHINO_COMPUTE_TIMEOUT');
 	});
 
 	it("reads the scheduler's own deadline as a timeout, phrased from the server's limit", async () => {

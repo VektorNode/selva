@@ -462,8 +462,10 @@
 					variant="ghost"
 					size="icon-sm"
 					class="hover:bg-destructive hover:text-destructive-foreground h-6 w-6 text-base"
-					onclick={onRemove}>×</Button
+					onclick={onRemove}
 				>
+					×
+				</Button>
 			</div>
 
 			<Collapsible.Content>
@@ -570,6 +572,20 @@
 							{#if isNumberInput}
 								{@const config = item.config as NumberWidgetConfig}
 								{@render toggleRow('Slider', config.renderAsSlider ?? true, toggleSliderMode)}
+								<div class="flex flex-col gap-1 pb-2">
+									<span class="text-muted-foreground text-[10px] font-medium">Unit</span>
+									<input
+										type="text"
+										maxlength="16"
+										value={config.unit ?? ''}
+										oninput={(e) => {
+											config.unit = e.currentTarget.value.trim() || undefined;
+										}}
+										placeholder="e.g., mm"
+										aria-label="Unit"
+										class="border-border bg-background focus:border-primary h-6 rounded-sm border px-2 text-[10px] focus:outline-none"
+									/>
+								</div>
 							{/if}
 
 							{#if isCheckboxInput}
@@ -612,9 +628,9 @@
 								<div class="flex flex-col gap-2">
 									<!-- Allowed Input Modes -->
 									<div class="flex flex-col gap-1">
-										<span class="text-muted-foreground text-[10px] font-medium"
-											>Allowed Input Modes</span
-										>
+										<span class="text-muted-foreground text-[10px] font-medium">
+											Allowed Input Modes
+										</span>
 										<div class="grid grid-cols-2 gap-1">
 											{#each ['upload', 'url'] as const as mode (mode)}
 												{@const isAllowed =
@@ -636,8 +652,9 @@
 									<!-- Default Mode (only relevant when both are allowed) -->
 									{#if (fileInputConfig.allowedInputModes?.length ?? 2) > 1}
 										<div class="flex flex-col gap-1">
-											<span class="text-muted-foreground text-[10px] font-medium">Default Mode</span
-											>
+											<span class="text-muted-foreground text-[10px] font-medium">
+												Default Mode
+											</span>
 											<div class="grid grid-cols-2 gap-1">
 												<button
 													onclick={() => setFileInputMode('upload')}
@@ -702,9 +719,9 @@
 
 									<!-- Pattern (Regex) -->
 									<div class="flex flex-col gap-1">
-										<span class="text-muted-foreground text-[10px] font-medium"
-											>Validation Pattern (Regex)</span
-										>
+										<span class="text-muted-foreground text-[10px] font-medium">
+											Validation Pattern (Regex)
+										</span>
 										<input
 											type="text"
 											bind:value={config.pattern}
@@ -716,9 +733,9 @@
 									<!-- Custom Error Message -->
 									{#if config.pattern}
 										<div class="flex flex-col gap-1">
-											<span class="text-muted-foreground text-[10px] font-medium"
-												>Custom Error Message</span
-											>
+											<span class="text-muted-foreground text-[10px] font-medium">
+												Custom Error Message
+											</span>
 											<input
 												type="text"
 												bind:value={config.customErrorMessage}

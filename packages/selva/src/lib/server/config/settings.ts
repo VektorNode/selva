@@ -2,6 +2,7 @@ import {
 	buildConfigReport,
 	composeManifest,
 	previousKey,
+	readSetting,
 	type KeyRotation,
 	defineSetting,
 	takeSnapshot,
@@ -15,12 +16,31 @@ import { HEADER_AUTH_SETTINGS } from '@selvajs/header-auth-provider/config';
 import { LOCAL_SETTINGS } from '@selvajs/local-provider/config';
 import { SUPABASE_SETTINGS } from '@selvajs/supabase-provider/config';
 
+const COMPUTE_DEBUG = defineSetting({
+	key: 'SELVA_FLAG_COMPUTE_DEBUG',
+	label: 'Compute debug logging',
+	type: 'string',
+	default: 'off',
+	onInvalid: 'default',
+	class: 'setting',
+	description:
+		'off, on (cache and timing lines per solve) or verbose (adds Compute’s raw error bodies).',
+	impact: 'verbose can write what was solved to the log, which erasure cannot reach.'
+});
+
+/** `SELVA_FLAG_COMPUTE_DEBUG`: `verbose`, or on and off in the manifest's boolean words. */
+export function computeDebugMode(env: EnvRecord): 'off' | 'on' | 'verbose' {
+	if ((readSetting(COMPUTE_DEBUG, env) as string).toLowerCase() === 'verbose') return 'verbose';
+	return readSetting({ ...COMPUTE_DEBUG, type: 'bool', default: false }, env) ? 'on' : 'off';
+}
+
 /** Keys only this app reads. adapter-node's own keys are here too: they decide whether it works. */
 export const APP_SETTINGS = composeManifest([
 	defineSetting({
 		key: 'ORIGIN',
 		label: 'Public address',
 		type: 'url',
+		origin: true,
 		onInvalid: 'fail',
 		class: 'bootstrap',
 		summary: true,
@@ -127,9 +147,19 @@ export const APP_SETTINGS = composeManifest([
 			'Deployment directory the admin updater runs in. Defaults to the working directory.'
 	}),
 	defineSetting({
+		key: 'NPM_CONFIG_REGISTRY',
+		label: 'npm registry',
+		type: 'url',
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		description:
+			'Registry updates are checked against and installed from. Defaults to registry.npmjs.org.'
+	}),
+	defineSetting({
 		key: 'SELVA_EVENT_CALLBACK_ORIGIN',
 		label: 'Solve event callback address',
 		type: 'url',
+		origin: true,
 		onInvalid: 'fail',
 		class: 'bootstrap',
 		description:
@@ -145,6 +175,16 @@ export const APP_SETTINGS = composeManifest([
 		description: 'Browser origins /mcp accepts besides its own.'
 	}),
 	defineSetting({
+		key: 'MCP_PREVIEW_BROWSER',
+		label: 'MCP preview browser',
+		type: 'string',
+		default: '',
+		onInvalid: 'default',
+		class: 'setting',
+		description:
+			"Chromium or Chrome executable that selva_capture_preview renders with. Empty: Playwright's own Chromium, else an installed Chrome, Edge or distro Chromium."
+	}),
+	defineSetting({
 		key: 'LOG_LEVEL',
 		label: 'Log level',
 		type: 'enum',
@@ -153,17 +193,7 @@ export const APP_SETTINGS = composeManifest([
 		class: 'setting',
 		description: 'Lowest severity written to the log. Default info (debug in development).'
 	}),
-	defineSetting({
-		key: 'SELVA_FLAG_COMPUTE_DEBUG',
-		label: 'Compute debug logging',
-		type: 'string',
-		default: 'off',
-		onInvalid: 'default',
-		class: 'setting',
-		description:
-			'off, on (cache and timing lines per solve) or verbose (adds Compute’s raw error bodies).',
-		impact: 'verbose can write what was solved to the log, which erasure cannot reach.'
-	}),
+	COMPUTE_DEBUG,
 	defineSetting({
 		key: 'SENTRY_DSN',
 		label: 'Sentry error reporting',
@@ -230,7 +260,8 @@ export const RETIRED_KEYS: Readonly<Record<string, string>> = {
 	SUPABASE_PRIVATE_URL_PREFIX: 'fixed at /api/files',
 	COMPUTE_SOLVE_DEADLINE_MS: 'set --timeout (RHINO_COMPUTE_TIMEOUT) on the compute server',
 	MAX_SOLVE_DURATION_MS: 'set --timeout (RHINO_COMPUTE_TIMEOUT) on the compute server',
-	COMPUTE_REUSE_DEFINITION_CACHE: 'on whenever the compute server reports /limits'
+	COMPUTE_REUSE_DEFINITION_CACHE: 'on whenever the compute server reports /limits',
+	COMPUTE_CACHE_ERRORED_SOLVES: 'removed'
 };
 
 /**

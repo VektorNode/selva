@@ -10,7 +10,9 @@ import type {
 	DefinitionListOptions,
 	ListOptions,
 	Page,
-	UISchema
+	UISchema,
+	DocumentInventory,
+	InventorySummary
 } from '@selvajs/platform';
 import { ERASED_ACTOR_ID, ProviderError, actorOf, NoopEventSink } from '@selvajs/platform';
 import type { ClientBundle } from './client.js';
@@ -22,15 +24,15 @@ import { stampSoftDelete, stampUpdate } from './rowStamp.js';
 const DEFINITION_COLUMNS =
 	'guid, project_id, owner_id, created_by, updated_by, compute_server_id, solve_cache_limit, display_name, description, category, tags, cover_image, status, run_count, next_version_number, live_version_id, draft_version_id, source_document_id, created_at, updated_at, deleted_at';
 /**
- * Explicit column list for `definition_versions`, minus the `schema` JSONB.
- * `schema` can be hundreds of KB per row, so the list projection leaves it out
- * and `listVersions` returns rows with `schema: undefined`; only `getVersion`
- * (which reads one row, for a caller that needs the schema) pulls it in.
+ * Explicit column list for `definition_versions`, minus the `schema`, `inventory` and
+ * `saved_values` JSONB. Each can be hundreds of KB per row, so the list projection leaves them out
+ * and `listVersions` returns rows without them; only `getVersion`
+ * (which reads one row, for a caller that needs them) pulls them in.
  */
 const DEFINITION_VERSION_COLUMNS =
-	'id, definition_guid, version_number, file_ext, file_key, original_filename, uploaded_by, uploaded_at, change_note, schema_extracted_at';
+	'id, definition_guid, version_number, file_ext, file_key, original_filename, uploaded_by, uploaded_at, change_note, schema_extracted_at, inventory_summary';
 /**
- * `getVersion`'s projection — the list columns plus the `schema` JSONB. Spelled
+ * `getVersion`'s projection — the list columns plus the `schema`, `inventory` and `saved_values` JSONB. Spelled
  * out rather than built with a template literal: supabase-js infers the row
  * type from the literal column string, and a template literal degrades it to
  * `string`.
@@ -39,7 +41,7 @@ const DEFINITION_VERSION_COLUMNS =
 const VERSIONS_PAGE = 1000;
 
 const DEFINITION_VERSION_COLUMNS_WITH_SCHEMA =
-	'id, definition_guid, version_number, file_ext, file_key, original_filename, uploaded_by, uploaded_at, change_note, schema_extracted_at, schema';
+	'id, definition_guid, version_number, file_ext, file_key, original_filename, uploaded_by, uploaded_at, change_note, schema_extracted_at, inventory_summary, schema, inventory, saved_values';
 
 /**
  * Definition metadata + version store backed by Postgres. `definitions` carries
@@ -169,8 +171,7 @@ export class SupabaseDefinitionStore implements IDefinitionStore {
 	}
 
 	async create(ctx: RequestContext, record: DefinitionRecord): Promise<void> {
-		const { error } = await this.clients
-			.forRequest(ctx)
+		const { error } = await this.clients.serviceClient
 			.from('definitions')
 			.insert(recordToRow(record));
 		if (error) throw mapPostgrestError(error);
@@ -187,8 +188,7 @@ export class SupabaseDefinitionStore implements IDefinitionStore {
 		if (Object.keys(row).length === 0) return;
 		Object.assign(row, stampUpdate(ctx));
 
-		const { data, error } = await this.clients
-			.forRequest(ctx)
+		const { data, error } = await this.clients.serviceClient
 			.from('definitions')
 			.update(row)
 			.eq('guid', guid)
@@ -202,13 +202,15 @@ export class SupabaseDefinitionStore implements IDefinitionStore {
 		// Soft-delete, matching the local provider. A retention sweep running
 		// as service-role hard-deletes later, which cascades versions +
 		// share_links via FK.
-		const { error } = await this.clients
-			.forRequest(ctx)
+		const { data, error } = await this.clients.serviceClient
 			.from('definitions')
 			.update(stampSoftDelete(ctx))
 			.eq('guid', guid)
-			.is('deleted_at', null);
+			.is('deleted_at', null)
+			.select('guid');
 		if (error) throw mapPostgrestError(error);
+		// No row: already deleted. Not a deletion to record.
+		if (!data || data.length === 0) return;
 		await this.events.emit({
 			type: 'definition.deleted',
 			definitionId: guid,
@@ -220,8 +222,7 @@ export class SupabaseDefinitionStore implements IDefinitionStore {
 		// Cascade from `deleteProject`. `select('guid')` returns the affected rows
 		// so we can emit a `definition.deleted` per record, matching the local
 		// provider and the single-`delete` path above.
-		const { data, error } = await this.clients
-			.forRequest(ctx)
+		const { data, error } = await this.clients.serviceClient
 			.from('definitions')
 			.update(stampSoftDelete(ctx))
 			.eq('project_id', projectId)
@@ -238,7 +239,7 @@ export class SupabaseDefinitionStore implements IDefinitionStore {
 	}
 
 	async incrementSolveCount(ctx: RequestContext, guid: string): Promise<void> {
-		const { error } = await this.clients.forRequest(ctx).rpc('increment_run_count', { g: guid });
+		const { error } = await this.clients.serviceClient.rpc('increment_run_count', { g: guid });
 		if (error) throw mapPostgrestError(error);
 	}
 
@@ -246,9 +247,9 @@ export class SupabaseDefinitionStore implements IDefinitionStore {
 		// Atomic reserve-and-increment in one SQL function — no read-modify-write
 		// race. Raises no_data_found (mapped to 404) when the definition is
 		// missing or soft-deleted.
-		const { data, error } = await this.clients
-			.forRequest(ctx)
-			.rpc('reserve_next_version_number', { g: guid });
+		const { data, error } = await this.clients.serviceClient.rpc('reserve_next_version_number', {
+			g: guid
+		});
 		if (error) throw mapPostgrestError(error);
 		if (typeof data !== 'number') {
 			throw new ProviderError(`Definition '${guid}' not found`, 404);
@@ -261,8 +262,7 @@ export class SupabaseDefinitionStore implements IDefinitionStore {
 	// ============================================================================
 
 	async createVersion(ctx: RequestContext, version: DefinitionVersion): Promise<void> {
-		const { error } = await this.clients
-			.forRequest(ctx)
+		const { error } = await this.clients.serviceClient
 			.from('definition_versions')
 			.insert(versionToRow(version));
 		if (error) throw mapPostgrestError(error);
@@ -327,10 +327,34 @@ export class SupabaseDefinitionStore implements IDefinitionStore {
 	}
 
 	async setVersionSchema(ctx: RequestContext, versionId: string, schema: UISchema): Promise<void> {
-		const { error } = await this.clients
-			.forRequest(ctx)
+		const { error } = await this.clients.serviceClient
 			.from('definition_versions')
 			.update({ schema, schema_extracted_at: new Date().toISOString() })
+			.eq('id', versionId);
+		if (error) throw mapPostgrestError(error);
+	}
+
+	async setVersionInventory(
+		_ctx: RequestContext,
+		versionId: string,
+		inventory: DocumentInventory,
+		summary: InventorySummary
+	): Promise<void> {
+		const { error } = await this.clients.serviceClient
+			.from('definition_versions')
+			.update({ inventory, inventory_summary: summary })
+			.eq('id', versionId);
+		if (error) throw mapPostgrestError(error);
+	}
+
+	async setVersionSavedValues(
+		_ctx: RequestContext,
+		versionId: string,
+		values: Record<string, unknown>
+	): Promise<void> {
+		const { error } = await this.clients.serviceClient
+			.from('definition_versions')
+			.update({ saved_values: values })
 			.eq('id', versionId);
 		if (error) throw mapPostgrestError(error);
 	}
@@ -339,8 +363,7 @@ export class SupabaseDefinitionStore implements IDefinitionStore {
 		// live_version_id / draft_version_id are ON DELETE RESTRICT — if the
 		// version is referenced by either channel, Postgres raises 23503 →
 		// mapPostgrestError → ProviderError(409).
-		const { error } = await this.clients
-			.forRequest(ctx)
+		const { error } = await this.clients.serviceClient
 			.from('definition_versions')
 			.delete()
 			.eq('id', versionId);
@@ -381,7 +404,7 @@ export class SupabaseDefinitionStore implements IDefinitionStore {
 		definitionId: string,
 		versionId: string
 	): Promise<void> {
-		const client = this.clients.forRequest(ctx);
+		const client = this.clients.serviceClient;
 		// Duplicates repointChannel's ownership check rather than calling it,
 		// so the bootstrap path enforces the same invariant independently of
 		// the two-channel repoint logic.
@@ -423,7 +446,7 @@ export class SupabaseDefinitionStore implements IDefinitionStore {
 		versionId: string,
 		column: 'live_version_id' | 'draft_version_id'
 	): Promise<void> {
-		const client = this.clients.forRequest(ctx);
+		const client = this.clients.serviceClient;
 		const { data: version, error: vError } = await client
 			.from('definition_versions')
 			.select('id, definition_guid')
@@ -487,6 +510,9 @@ interface DefinitionVersionRow {
 	change_note?: string | null;
 	schema?: UISchema | null;
 	schema_extracted_at?: string | null;
+	inventory?: DocumentInventory | null;
+	inventory_summary?: InventorySummary | null;
+	saved_values?: Record<string, unknown> | null;
 }
 
 function rowToRecord(row: DefinitionRow): DefinitionRecord {
@@ -579,7 +605,10 @@ function rowToVersion(row: DefinitionVersionRow): DefinitionVersion {
 		uploadedAt: row.uploaded_at,
 		changeNote: row.change_note ?? undefined,
 		schema: row.schema ?? undefined,
-		schemaExtractedAt: row.schema_extracted_at ?? undefined
+		schemaExtractedAt: row.schema_extracted_at ?? undefined,
+		inventory: row.inventory ?? undefined,
+		inventorySummary: row.inventory_summary ?? undefined,
+		savedValues: row.saved_values ?? undefined
 	};
 }
 
@@ -597,6 +626,9 @@ function versionToRow(v: DefinitionVersion): Record<string, unknown> {
 	if (v.changeNote !== undefined) row.change_note = v.changeNote;
 	if (v.schema !== undefined) row.schema = v.schema;
 	if (v.schemaExtractedAt !== undefined) row.schema_extracted_at = v.schemaExtractedAt;
+	if (v.inventory !== undefined) row.inventory = v.inventory;
+	if (v.inventorySummary !== undefined) row.inventory_summary = v.inventorySummary;
+	if (v.savedValues !== undefined) row.saved_values = v.savedValues;
 	return row;
 }
 

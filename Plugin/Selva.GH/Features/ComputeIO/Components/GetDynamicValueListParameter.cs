@@ -16,13 +16,28 @@ namespace Selva.GH.Features.ComputeIO.Components;
 /// <summary>
 ///     A contextual parameter whose options are populated at runtime rather than read from a wired
 ///     GH_ValueList. The options are computed by a <see cref="GH_DynamicValueListOutput" /> that targets
-///     this parameter; the web UI applies the user's selection back here on the next solve.
+///     this parameter.
+///     <para>
+///         Wired from that output (Set Dynamic Value List, Options Table, Repeat), the param knows its
+///         options inside the solve that computes them and resolves the pick there: one solve per
+///         change, however long the chain. Unwired, it passes the pick through and the web UI corrects
+///         it one solve later.
+///     </para>
 /// </summary>
 public class GetDynamicValueListParameter : SelvaContextualParameter<GH_ValueListDataGoo>
 {
     // Name -> expression, from the last LoadItems call. Persisted so a saved document round-trips
     // its last-known options for Rhino.Compute.
     private List<(string Name, string Expression)> _storedItems = new List<(string Name, string Expression)>();
+
+    // Row keys from a wired Repeat; null when this input isn't repeated.
+    private List<string> _rowKeys;
+
+    /// <summary>
+    ///     Set while this input reads a column of an Options Table: the rows its pick leaves for the
+    ///     input wired after it. Null otherwise.
+    /// </summary>
+    internal PickTableStep TableStep { get; private set; }
 
     public GetDynamicValueListParameter()
         : base("Get Dynamic Value List", "Get DynVL", "Get a value from a runtime-computed value list",
@@ -124,11 +139,248 @@ public class GetDynamicValueListParameter : SelvaContextualParameter<GH_ValueLis
         _storedItems = options.Select(kvp => (kvp.Key, kvp.Value)).ToList();
     }
 
+    /// <summary>True while a Repeat shows this input once per row.</summary>
+    public bool IsRepeated => _rowKeys != null;
+
+    /// <summary>
+    ///     What the rows hold after the last solve, as the JSON object of row key to pick the web UI
+    ///     keeps for a repeated input. Read from the output, not from the assigned value: the UI Bridge
+    ///     clears assigned values after every solve.
+    /// </summary>
+    public string CurrentRowPicks()
+    {
+        var picks = new JObject();
+        var resolved = m_data.AllData(true).Select(ExtractStringValue).ToList();
+        for (var i = 0; _rowKeys != null && i < _rowKeys.Count && i < resolved.Count; i++)
+        {
+            picks[_rowKeys[i] ?? string.Empty] = resolved[i];
+        }
+
+        return JsonConvert.SerializeObject(picks);
+    }
+
     /// <summary>Returns the currently-selected value, or the first known option, or empty.</summary>
     public string GetDefaultValue()
     {
+        if (_rowKeys != null)
+        {
+            // A repeated input's value is its row picks, never one option.
+            var picks = SelectedValues()?.FirstOrDefault();
+            return DynamicValueListLogic.ParseRowPicks(picks).Count > 0 ? picks : "{}";
+        }
+
         var selected = SelectedValues()?.Select(value => ToGoo(value).Value).ToList();
         return DynamicValueListLogic.GetDefaultValue(selected, _storedItems);
+    }
+
+    protected override void CollectVolatileData_FromSources()
+    {
+        TableStep = ReadTableStep();
+        if (TableStep != null)
+        {
+            CollectTableColumn();
+            return;
+        }
+
+        var wired = ReadWiredOptions();
+        if (!wired.Found)
+        {
+            _rowKeys = null;
+            base.CollectVolatileData_FromSources();
+            return;
+        }
+
+        m_data.Clear();
+        _rowKeys = wired.RowKeys;
+        if (wired.OptionSets.Count > 0)
+        {
+            _storedItems = wired.OptionSets[0];
+        }
+
+        var picks = SelectedValues() ?? new List<string>();
+        var optionSets = wired.OptionSets.Cast<IReadOnlyList<(string, string)>>().ToList();
+        List<ResolvedPick> resolved;
+        if (_rowKeys != null)
+        {
+            resolved = DynamicValueListLogic.ResolveRows(_rowKeys,
+                DynamicValueListLogic.ParseRowPicks(picks.FirstOrDefault()), optionSets);
+        }
+        else if (Access == GH_ParamAccess.list)
+        {
+            resolved = DynamicValueListLogic.ResolvePicks(optionSets.FirstOrDefault(), picks);
+        }
+        else
+        {
+            resolved = new List<ResolvedPick>
+            {
+                DynamicValueListLogic.ResolvePick(optionSets.FirstOrDefault(), picks.FirstOrDefault())
+            };
+        }
+
+        var path = new GH_Path(0);
+        for (var i = 0; i < resolved.Count; i++)
+        {
+            var options = wired.OptionSets.Count == 0
+                ? _storedItems
+                : wired.OptionSets[Math.Min(i, wired.OptionSets.Count - 1)];
+            m_data.Append(new GH_ValueListDataGoo(resolved[i].Expression, options, resolved[i].Index, allowEmpty: true),
+                path);
+        }
+
+        var replaced = resolved.Count(pick => pick.Replaced);
+        if (replaced > 0)
+        {
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Remark,
+                $"{replaced} pick(s) aren't offered now, so they take the first option. They come back when offered again.");
+        }
+    }
+
+    // ============================================================================
+    // Options Table
+    // ============================================================================
+
+    /// <summary>
+    ///     This input's place in an Options Table: it starts from the table when that is wired in, else
+    ///     from the rows the Get Dynamic Value List wired in left. Null when no table reaches it.
+    /// </summary>
+    private PickTableStep ReadTableStep()
+    {
+        var id = InstanceGuid.ToString();
+        foreach (var upstream in WiredInputs.Find(this).OfType<GetDynamicValueListParameter>())
+        {
+            if (upstream.TableStep is not { } before)
+            {
+                continue;
+            }
+
+            var index = before.Table.Inputs.IndexOf(id);
+            if (index >= 0 && before.Table.Parents[index] == before.Index)
+            {
+                return new PickTableStep(before.Table, index, before.Remaining);
+            }
+        }
+
+        foreach (var table in WiredPayloads().Select(payload => payload.PickTable).Where(table => table != null))
+        {
+            var index = table.Inputs.IndexOf(id);
+            if (index >= 0 && table.Parents[index] < 0)
+            {
+                return new PickTableStep(table, index, table.Start ?? new List<List<List<string>>> { table.Rows });
+            }
+        }
+
+        return null;
+    }
+
+    private void CollectTableColumn()
+    {
+        m_data.Clear();
+
+        // A Repeat wired in as well shows this input once per row, each row narrowing on its own.
+        _rowKeys = WiredPayloads().FirstOrDefault(payload => payload.Rows != null && IsFor(payload))
+            ?.Rows.Select(row => row.Key).ToList();
+        var selected = SelectedValues()?.FirstOrDefault();
+        List<string> picks;
+        if (_rowKeys != null)
+        {
+            var byRow = DynamicValueListLogic.ParseRowPicks(selected);
+            picks = _rowKeys.Select(key => byRow.TryGetValue(key ?? string.Empty, out var pick) ? pick : null).ToList();
+        }
+        else
+        {
+            picks = new List<string> { selected };
+        }
+
+        var step = TableStep;
+        var column = PickTableLogic.Step(step.Remaining, step.Table.By.Count + step.Index, picks);
+        TableStep = step with { Remaining = column.After };
+        if (column.Options.Count > 0)
+        {
+            _storedItems = column.Options[0];
+        }
+
+        var path = new GH_Path(0);
+        for (var i = 0; i < column.Picks.Count; i++)
+        {
+            m_data.Append(new GH_ValueListDataGoo(column.Picks[i].Expression, column.Options[i], column.Picks[i].Index,
+                allowEmpty: true), path);
+        }
+
+        var replaced = column.Picks.Count(pick => pick.Replaced);
+        if (replaced > 0)
+        {
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Remark,
+                $"{replaced} pick(s) aren't offered now, so they take the first option. They come back when offered again.");
+        }
+    }
+
+    private IEnumerable<DynamicValueListPayload> WiredPayloads()
+    {
+        foreach (var source in Sources)
+        {
+            var data = source?.VolatileData;
+            if (data == null || data.IsEmpty)
+            {
+                continue;
+            }
+
+            foreach (var goo in data.AllData(true))
+            {
+                var inner = goo is GH_ObjectWrapper wrapper ? wrapper.Value : goo;
+                if (inner is DynamicValueListGoo dvl)
+                {
+                    yield return dvl.Payload;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    ///     The options and rows wired in from Selva's option components. Found is false when none is
+    ///     wired: a Panel of "key" = value pairs only seeds options, and resolves nothing.
+    /// </summary>
+    private (bool Found, List<string> RowKeys, List<List<(string Name, string Expression)>> OptionSets)
+        ReadWiredOptions()
+    {
+        var found = false;
+        List<string> rowKeys = null;
+        var optionSets = new List<List<(string Name, string Expression)>>();
+        List<(string Name, string Expression)> repeatOptions = null;
+        foreach (var payload in WiredPayloads().Where(IsFor))
+        {
+            found = true;
+            if (payload.Rows != null)
+            {
+                rowKeys = payload.Rows.Select(row => row.Key).ToList();
+                repeatOptions = ToItems(payload.Options);
+            }
+            else
+            {
+                optionSets.Add(ToItems(payload.Options));
+            }
+        }
+
+        // Repeat's own options are for an input nothing else fills.
+        if (optionSets.Count == 0 && repeatOptions is { Count: > 0 })
+        {
+            optionSets.Add(repeatOptions);
+        }
+
+        return (found, rowKeys, optionSets);
+    }
+
+    // An output wired into several inputs fills only its target; the others must not resolve
+    // against options the browser never shows them.
+    private bool IsFor(DynamicValueListPayload payload)
+    {
+        return payload.Rows != null
+            ? payload.Members?.Contains(InstanceGuid.ToString()) == true
+            : payload.TargetInputId == InstanceGuid;
+    }
+
+    private static List<(string Name, string Expression)> ToItems(Dictionary<string, string> options)
+    {
+        return options?.Select(kvp => (kvp.Key, kvp.Value)).ToList() ?? new List<(string Name, string Expression)>();
     }
 
     // Assigned values stay raw strings and resolve here, at emit time, against whatever options are
@@ -147,6 +399,7 @@ public class GetDynamicValueListParameter : SelvaContextualParameter<GH_ValueLis
     // this solve resolves against an empty option set and emits the raw name instead of its expression.
     protected override void BeforeCollect()
     {
+        TableStep = null;
         var initialOptions = ReadInitialOptionsFromSources();
         if (initialOptions.Count > 0)
         {
@@ -230,6 +483,13 @@ public class GetDynamicValueListParameter : SelvaContextualParameter<GH_ValueLis
 
         return options;
     }
+
+    /// <summary>
+    ///     Where an input stands in an Options Table: its index among the table's inputs, and the rows
+    ///     still matching the picks up to and, once it has resolved its own, including this input's.
+    ///     One set of rows, or one per row of a Repeat.
+    /// </summary>
+    internal sealed record PickTableStep(PickTable Table, int Index, List<List<List<string>>> Remaining);
 
     private static string ExtractStringValue(object item)
     {

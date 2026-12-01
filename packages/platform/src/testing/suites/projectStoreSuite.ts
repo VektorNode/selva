@@ -1,9 +1,16 @@
-// Conformance suite for IProjectStore: CRUD, membership, access checks across adapters.
+// Conformance suite for IProjectStore: CRUD, membership, reactivation and (opt-in) ctx scoping.
 
 import { describe, it, expect } from 'vitest';
 import type { IProjectStore } from '../../projects/interface.js';
 import type { Project, ProjectMember } from '../../index.js';
-import { makeSeedHelpers, makeUuid, noopSeedUser, type SeedUserFn } from './helpers.js';
+import {
+	makeExpectDenied,
+	makeSeedHelpers,
+	makeUuid,
+	noopSeedUser,
+	randomSlug,
+	type SeedUserFn
+} from './helpers.js';
 
 export interface ProjectStoreConformanceOptions {
 	/** Name to show in test output (e.g. "local-provider"). */
@@ -20,6 +27,8 @@ export interface ProjectStoreConformanceOptions {
 	createStore: () => Promise<{
 		store: IProjectStore;
 		orgId: string;
+		/** A second org the owner can create projects in, for the `orgScoping` cases. */
+		otherOrgId?: string;
 		ownerId: string;
 		ownerSessionToken?: string;
 	}>;
@@ -34,8 +43,23 @@ export interface ProjectStoreConformanceOptions {
 	 * instance admins, who see everything by design.
 	 */
 	seedOutsider?: SeedUserFn;
-	/** If true, run ctx-isolation tests (adapters with row-level security). */
+	/**
+	 * The adapter scopes reads by `ctx` in the store (Supabase RLS), so a user outside
+	 * the project sees nothing. An adapter that leaves scoping to the server guards
+	 * (local) skips these cases.
+	 */
 	ctxIsolation?: boolean;
+	/** Denials assert the `ProviderError` status (409 for a taken name), not just a rejection. */
+	strictDenials?: boolean;
+	/** The default `ctx` holds no platform permissions, so no case passes on an `instance_admin` bypass. */
+	nonAdminCtx?: boolean;
+	/** `createProject` keeps the `createdBy` of a creator who isn't the owner. */
+	auditStamps?: boolean;
+	/**
+	 * `getProjectBySlug` and `listProjects` stay inside the org asked for, when another
+	 * org uses the same slug. Needs `otherOrgId` from `createStore`.
+	 */
+	orgScoping?: boolean;
 }
 
 function project(orgId: string, ownerId: string, overrides: Partial<Project> = {}): Project {
@@ -44,7 +68,7 @@ function project(orgId: string, ownerId: string, overrides: Partial<Project> = {
 		id: overrides.id ?? makeUuid(),
 		orgId,
 		name: overrides.name ?? 'Test Project',
-		slug: overrides.slug ?? `test-${Math.random().toString(36).slice(2, 8)}`,
+		slug: overrides.slug ?? randomSlug(),
 		visibility: overrides.visibility ?? 'private',
 		ownerId: overrides.ownerId ?? ownerId,
 		createdBy: overrides.createdBy ?? ownerId,
@@ -76,13 +100,19 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 		createStore: rawCreateStore,
 		seedUser = noopSeedUser,
 		seedOutsider = seedUser,
-		ctxIsolation = false
+		ctxIsolation = false,
+		strictDenials = false,
+		nonAdminCtx = false,
+		auditStamps = false,
+		orgScoping = false
 	} = opts;
-	const { seed, ctx, registerToken } = makeSeedHelpers(seedUser);
+	const { seed, ctx, remember } = makeSeedHelpers(seedUser, { nonAdminCtx });
 	const outsider = makeSeedHelpers(seedOutsider);
+	const outsiderPerms = { platformPermissions: [], orgPermissions: [] };
+	const expectDenied = makeExpectDenied(strictDenials);
 	const createStore = async () => {
 		const result = await rawCreateStore();
-		if (result.ownerSessionToken) registerToken(result.ownerId, result.ownerSessionToken);
+		remember({ userId: result.ownerId, sessionToken: result.ownerSessionToken });
 		return result;
 	};
 
@@ -139,9 +169,10 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 		it('createProject rejects duplicate name in the same org (case-insensitive)', async () => {
 			const { store, orgId, ownerId } = await createStore();
 			await store.createProject(ctx(ownerId), project(orgId, ownerId, { name: 'Shared' }));
-			await expect(
-				store.createProject(ctx(ownerId), project(orgId, ownerId, { name: 'shared' }))
-			).rejects.toThrow();
+			await expectDenied(
+				store.createProject(ctx(ownerId), project(orgId, ownerId, { name: 'shared' })),
+				409
+			);
 		});
 
 		it('updateProject rejects renaming to a name already used in the same org', async () => {
@@ -150,16 +181,7 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 			const b = project(orgId, ownerId, { name: 'Beta' });
 			await store.createProject(ctx(ownerId), a);
 			await store.createProject(ctx(ownerId), b);
-			await expect(store.updateProject(ctx(ownerId), b.id, { name: 'ALPHA' })).rejects.toThrow();
-		});
-
-		it('deleteProject removes the project', async () => {
-			const { store, orgId, ownerId } = await createStore();
-			const p = project(orgId, ownerId);
-			await store.createProject(ctx(ownerId), p);
-			await store.deleteProject(ctx(ownerId), p.id);
-			const got = await store.getProject(ctx(ownerId), p.id);
-			expect(got).toBeNull();
+			await expectDenied(store.updateProject(ctx(ownerId), b.id, { name: 'ALPHA' }), 409);
 		});
 
 		it('listProjects returns all projects with pagination', async () => {
@@ -173,6 +195,51 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 			const page = await store.listProjects(ctx(ownerId), orgId, { limit: 2 });
 			expect(page.items.length).toBe(2);
 		});
+
+		if (orgScoping) {
+			const otherOrgOf = (store: { otherOrgId?: string }): string => {
+				if (!store.otherOrgId)
+					throw new Error('orgScoping requires createStore to return otherOrgId');
+				return store.otherOrgId;
+			};
+
+			it('getProjectBySlug answers from the org asked, when another org uses the same slug', async () => {
+				const created = await createStore();
+				const { store, orgId, ownerId } = created;
+				const otherOrgId = otherOrgOf(created);
+				const mine = project(orgId, ownerId, { slug: 'shared-slug' });
+				const theirs = project(otherOrgId, ownerId, { slug: 'shared-slug' });
+				await store.createProject(ctx(ownerId), mine);
+				await store.createProject(ctx(ownerId), theirs);
+
+				expect((await store.getProjectBySlug(ctx(ownerId), orgId, 'shared-slug'))?.id).toBe(
+					mine.id
+				);
+				expect((await store.getProjectBySlug(ctx(ownerId), otherOrgId, 'shared-slug'))?.id).toBe(
+					theirs.id
+				);
+			});
+
+			it('getProjectBySlug returns null for a slug only another org uses', async () => {
+				const created = await createStore();
+				const { store, orgId, ownerId } = created;
+				const elsewhere = project(otherOrgOf(created), ownerId, { slug: 'elsewhere' });
+				await store.createProject(ctx(ownerId), elsewhere);
+				expect(await store.getProjectBySlug(ctx(ownerId), orgId, 'elsewhere')).toBeNull();
+			});
+
+			it('listProjects leaves out another org’s projects', async () => {
+				const created = await createStore();
+				const { store, orgId, ownerId } = created;
+				const a = project(orgId, ownerId, { name: 'Mine A' });
+				const b = project(orgId, ownerId, { name: 'Mine B' });
+				const theirs = project(otherOrgOf(created), ownerId, { name: 'Theirs' });
+				for (const p of [a, b, theirs]) await store.createProject(ctx(ownerId), p);
+
+				const page = await store.listProjects(ctx(ownerId), orgId, { limit: 100 });
+				expect(page.items.map((p) => p.id).sort()).toEqual([a.id, b.id].sort());
+			});
+		}
 
 		// ============================================================================
 		// Project Members
@@ -241,17 +308,6 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 			expect(got?.role).toBe('editor');
 		});
 
-		it('removeProjectMember deletes the member', async () => {
-			const { store, orgId, ownerId } = await createStore();
-			const p = project(orgId, ownerId);
-			await store.createProject(ctx(ownerId), p);
-			const u2 = await seed();
-			await store.addProjectMember(ctx(ownerId), member(p.id, u2, 'editor'));
-			await store.removeProjectMember(ctx(ownerId), p.id, u2);
-			const got = await store.getProjectMember(ctx(ownerId), p.id, u2);
-			expect(got).toBeNull();
-		});
-
 		it('listProjectMembers returns members with pagination', async () => {
 			const { store, orgId, ownerId } = await createStore();
 			const p = project(orgId, ownerId);
@@ -264,17 +320,46 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 			expect(page.items.length).toBe(2);
 		});
 
+		it('countProjectMembers counts live members per project', async () => {
+			const { store, orgId, ownerId } = await createStore();
+			const p1 = project(orgId, ownerId, { name: 'Count Members A' });
+			const p2 = project(orgId, ownerId, { name: 'Count Members B' });
+			await store.createProject(ctx(ownerId), p1);
+			await store.createProject(ctx(ownerId), p2);
+			// Relative: createProject may add the owner as a member.
+			const before = await store.countProjectMembers(ctx(ownerId), [p1.id, p2.id]);
+			const added: string[] = [];
+			for (let i = 0; i < 3; i++) {
+				const u = await seed();
+				await store.addProjectMember(ctx(ownerId), member(p1.id, u, 'viewer'));
+				added.push(u);
+			}
+			await store.removeProjectMember(ctx(ownerId), p1.id, added[0]);
+
+			const counts = await store.countProjectMembers(ctx(ownerId), [p1.id, p2.id]);
+			expect(counts.get(p1.id)).toBe((before.get(p1.id) ?? 0) + 2);
+			expect(counts.get(p2.id)).toBe(before.get(p2.id));
+		});
+
+		it('countProjectMembers returns an empty map for no ids', async () => {
+			const { store, ownerId } = await createStore();
+			expect((await store.countProjectMembers(ctx(ownerId), [])).size).toBe(0);
+		});
+
 		// ============================================================================
 		// Audit fields + soft delete
 		// ============================================================================
 
-		it('createProject populates createdBy and updatedBy', async () => {
+		it('createProject stores createdBy and updatedBy, and no deletedAt', async () => {
 			const { store, orgId, ownerId } = await createStore();
-			const p = project(orgId, ownerId);
-			await store.createProject(ctx(ownerId), p);
+			// Under auditStamps someone other than the owner creates it, so a store that
+			// copies ownerId into createdBy fails.
+			const creator = auditStamps ? await seed() : ownerId;
+			const p = project(orgId, ownerId, { createdBy: creator, updatedBy: creator });
+			await store.createProject(ctx(creator), p);
 			const got = await store.getProject(ctx(ownerId), p.id);
-			expect(got?.createdBy).toBe(ownerId);
-			expect(got?.updatedBy).toBe(ownerId);
+			expect(got?.createdBy).toBe(creator);
+			expect(got?.updatedBy).toBe(creator);
 			expect(got?.deletedAt ?? null).toBeNull();
 		});
 
@@ -283,8 +368,7 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 			const p = project(orgId, ownerId);
 			await store.createProject(ctx(ownerId), p);
 			const editor = await seed();
-			// Give the editor membership so the adapter's auth check (if any) permits
-			// the update. Conformance runs with permissive ctx defaults in practice.
+			// Membership, so an adapter that checks the editor's rights lets the update through.
 			await store.addProjectMember(ctx(ownerId), member(p.id, editor, 'editor'));
 			await store.updateProject(ctx(editor), p.id, { name: 'Renamed' });
 			const got = await store.getProject(ctx(ownerId), p.id);
@@ -363,15 +447,12 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 			expect(m?.role).toBe('owner');
 		});
 
-		it('createProject after delete+reactivate on the same slug works', async () => {
-			// This covers the bootstrap re-seed scenario: delete project, then createProject
-			// with the same slug succeeds after reactivating the tombstone.
+		it('reactivateProject survives a second delete and reactivate cycle', async () => {
 			const { store, orgId, ownerId } = await createStore();
 			const p = project(orgId, ownerId, { slug: 'reseed-slug' });
 			await store.createProject(ctx(ownerId), p);
 			await store.deleteProject(ctx(ownerId), p.id);
 			await store.reactivateProject(ctx(ownerId), orgId, 'reseed-slug');
-			// Now it's live; a second delete + fresh createProject should work.
 			await store.deleteProject(ctx(ownerId), p.id);
 			await store.reactivateProject(ctx(ownerId), orgId, 'reseed-slug');
 			expect(await store.getProjectBySlug(ctx(ownerId), orgId, 'reseed-slug')).not.toBeNull();
@@ -381,23 +462,14 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 		// Project flags (autoJoinOnUpload)
 		// ============================================================================
 
-		it('create + get round-trips autoJoinOnUpload', async () => {
+		it('create + get round-trips autoJoinOnUpload, true and false', async () => {
 			const { store, orgId, ownerId } = await createStore();
-			const p = project(orgId, ownerId, {
-				visibility: 'public',
-				autoJoinOnUpload: true
-			});
-			await store.createProject(ctx(ownerId), p);
-			const got = await store.getProject(ctx(ownerId), p.id);
-			expect(got?.autoJoinOnUpload).toBe(true);
-		});
-
-		it('flag defaults to false on a project created without it set', async () => {
-			const { store, orgId, ownerId } = await createStore();
-			const p = project(orgId, ownerId);
-			await store.createProject(ctx(ownerId), p);
-			const got = await store.getProject(ctx(ownerId), p.id);
-			expect(got?.autoJoinOnUpload).toBe(false);
+			const on = project(orgId, ownerId, { visibility: 'public', autoJoinOnUpload: true });
+			const off = project(orgId, ownerId, { name: 'Flag Off', autoJoinOnUpload: false });
+			await store.createProject(ctx(ownerId), on);
+			await store.createProject(ctx(ownerId), off);
+			expect((await store.getProject(ctx(ownerId), on.id))?.autoJoinOnUpload).toBe(true);
+			expect((await store.getProject(ctx(ownerId), off.id))?.autoJoinOnUpload).toBe(false);
 		});
 
 		if (ctxIsolation) {
@@ -408,7 +480,7 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 				const pA = project(orgId, userA);
 				await store.createProject(ctx(userA), pA);
 
-				const page = await store.listProjects(outsider.ctx(userB), orgId);
+				const page = await store.listProjects(outsider.ctx(userB, outsiderPerms), orgId);
 				expect(page.items.map((p) => p.id)).not.toContain(pA.id);
 			});
 
@@ -419,7 +491,7 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 				const pA = project(orgId, userA);
 				await store.createProject(ctx(userA), pA);
 
-				const got = await store.getProject(outsider.ctx(userB), pA.id);
+				const got = await store.getProject(outsider.ctx(userB, outsiderPerms), pA.id);
 				expect(got).toBeNull();
 			});
 		}

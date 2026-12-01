@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import { page } from '$app/state';
 	import {
 		Button,
@@ -137,7 +138,7 @@
 </script>
 
 <svelte:head>
-	<title>Team · Compute</title>
+	<title>{areaLabel('team')} · Compute</title>
 </svelte:head>
 
 {#snippet serverCard(server: ServerEntry, i: number)}
@@ -243,7 +244,7 @@
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Team"
+		eyebrow={areaLabel('team')}
 		title="Compute"
 		description="Compute servers available to this organization. Platform servers are managed by {brandName} staff and shown read-only; you can add your own org-private servers and pick which server is your org's default."
 	>
@@ -308,7 +309,7 @@
 			{:else}
 				<ul class="divide-border divide-y rounded-md border">
 					{#each data.catalog as entry (entry.id)}
-						<li class="flex items-center gap-3 px-3 py-2 text-sm">
+						<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
 							<Server class="text-muted-foreground h-3.5 w-3.5 shrink-0" />
 							<span class="font-medium">{entry.label}</span>
 							<code class="text-muted-foreground truncate font-mono text-xs">

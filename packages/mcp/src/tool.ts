@@ -1,4 +1,5 @@
 import { z, type ZodType } from 'zod';
+import type { ToolUi } from './app.js';
 import type { Api } from './client.js';
 import type { ErrorHint } from './errors.js';
 import { jsonOutput, type ToolOutput } from './output.js';
@@ -8,6 +9,11 @@ export interface ToolContext {
 	signal: AbortSignal;
 	/** The host's operations, for tools that read the spec at run time. */
 	spec: OperationIndex;
+	/**
+	 * False when the client declared its capabilities without MCP Apps: it never shows a view,
+	 * so work only a view needs can be skipped. True when it declared none.
+	 */
+	apps: boolean;
 }
 
 /** A tool's input, derived from an operation once the spec is known. See `inputFrom`. */
@@ -36,6 +42,8 @@ export interface ToolDefinition<Ops = never, Args = Record<string, unknown>> {
 	calls: string[];
 	run(api: Api<Ops>, args: Args, ctx: ToolContext): Promise<ToolOutput | string>;
 	errorHint?: ErrorHint;
+	/** The MCP App view a client shows with this tool's results, and who may call it. */
+	ui?: ToolUi;
 }
 
 export function tool<Ops = never, Args = Record<string, unknown>>(

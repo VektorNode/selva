@@ -21,8 +21,14 @@ public static partial class Definitions
     {
         yield return ("examples/definitions/timber-gridshell-pavilion", Pavilion);
         yield return ("examples/definitions/perforated-facade", Facade);
+        yield return ("examples/definitions/studio-task-lamp", Lamp);
+        yield return ("examples/definitions/shelving-unit", Shelving);
+        yield return ("examples/definitions/kitchen-run", Kitchen);
+        yield return ("examples/definitions/dependent-forms-tutorial", Tutorial);
+        yield return ("examples/definitions/garden-sketch", Garden);
         yield return ("dev/grasshopper/stress-display-throughput", StressDisplay);
         yield return ("dev/grasshopper/stress-every-input-and-output", KitchenSink);
+        yield return ("dev/grasshopper/bench-solve-transport", SolveBench);
     }
 
     /// <param name="which">File-name prefix to build, or "*" for all.</param>

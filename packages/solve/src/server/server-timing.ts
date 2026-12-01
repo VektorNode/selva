@@ -1,4 +1,4 @@
-import type { ServerTiming } from '@selvajs/compute/core';
+import type { ComputeProfileEntry, ServerTiming } from '@selvajs/compute/core';
 
 /** A pre-solve prep sub-phase: `[label, ms]`, surfaced as a `p_*` Server-Timing entry. */
 export type PrepMark = [string, number];
@@ -29,6 +29,19 @@ interface ServerTimingParts {
 }
 
 /**
+ * False for a header carrying only the proxy's `affinity`, from a child that sends no timing:
+ * read as zeros, it would put the whole solve on `compute_link`.
+ */
+export function reportsTiming(rhino: ServerTiming): boolean {
+	return (
+		rhino.cacheHit === true ||
+		rhino.decode !== undefined ||
+		rhino.solve !== undefined ||
+		rhino.encode !== undefined
+	);
+}
+
+/**
  * `total` is the server's headers-to-out wall time, so browser `ttfb − total`
  * ≈ network+send latency. When the compute server reports its own timing
  * (VektorNode fork), `rhino_*` is time on the compute server and `compute_link`
@@ -45,7 +58,7 @@ export function buildServerTiming(parts: ServerTimingParts): string {
 		`total;dur=${parts.serverTotalMs.toFixed(1)}`;
 
 	const rhino = parts.rhino;
-	if (rhino) {
+	if (rhino && reportsTiming(rhino)) {
 		const decode = rhino.decode ?? 0;
 		const solve = rhino.solve ?? 0;
 		const encode = rhino.encode ?? 0;
@@ -57,10 +70,12 @@ export function buildServerTiming(parts: ServerTimingParts): string {
 			`, compute_link;dur=${computeLinkMs.toFixed(1)}` +
 			`, rhino_cache;dur=${rhino.cacheHit ? 1 : 0}`;
 		if (rhino.gh !== undefined) header += `, rhino_gh;dur=${rhino.gh.toFixed(1)}`;
+		if (rhino.wait !== undefined) header += `, rhino_wait;dur=${rhino.wait.toFixed(1)}`;
 		if (rhino.recomputed) {
 			header += `, rhino_recomputed;desc="${rhino.recomputed.ran}/${rhino.recomputed.total}"`;
 		}
 	}
+	if (rhino?.affinity) header += `, rhino_affinity;desc=${rhino.affinity}`;
 
 	for (const [label, ms] of parts.prepMarks) {
 		header += `, p_${label};dur=${ms.toFixed(1)}`;
@@ -75,4 +90,15 @@ export function buildServerTiming(parts: ServerTimingParts): string {
 	if (parts.defBytes) header += `, def_bytes;desc=${parts.defBytes}`;
 
 	return header;
+}
+
+/**
+ * The fork's slowest-objects profile as an `X-Compute-Profile` value. Names come from the
+ * definition and can be any script; a header value must be ASCII.
+ */
+export function computeProfileHeader(profile: ComputeProfileEntry[]): string {
+	return JSON.stringify(profile).replace(
+		/[\u007f-\uffff]/g,
+		(c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
+	);
 }

@@ -1,5 +1,188 @@
 # @selvajs/ui
 
+## 7.1.0-beta.19
+
+### Patch Changes
+
+- d7ae508: Fixes layout glitches:
+
+  - The side menu no longer moves between settings pages, and the selected entry lines up with the others.
+  - Content no longer jumps sideways between short and long pages.
+  - Table headers no longer stick out past a table's rounded corners.
+
+## 7.1.0-beta.18
+
+### Patch Changes
+
+- a54f70a: The viewer frames a model to fill the view: opening, fit-to-view, presets and `frameBounds` fit every corner across both the width and the height of the canvas with a 10% margin, instead of the largest side against the height with 50% to 300% slack. A fit is redone when the canvas changes shape until the user moves the camera, so a viewer in an opening dialog no longer keeps the framing of its first size.
+
+## 7.1.0-beta.17
+
+### Patch Changes
+
+- c644acf: The solve status no longer blinks when a solve turns slow: the step, count and Abort appear inside the row already showing "Solving" and the elapsed time, instead of replacing it.
+
+## 7.1.0-beta.16
+
+### Patch Changes
+
+- e341b01: A slow solve's status stays one line in `AppLayout`'s action row: the step, count, elapsed time and Abort sit beside each other instead of growing into a two-row card over the fields. The Esc hint inside Abort hides when the row is narrow.
+
+## 7.1.0-beta.15
+
+### Minor Changes
+
+- 1569266: Curve inputs no longer label every segment with its length by default; the dimensions checkbox on a curve input turns them on. The viewer draws only the curve inputs the form shows: one that is hidden, unplaced, or switched off by a visibility rule no longer puts its curves in the scene. A curve input with curves has a "Show in viewer" checkbox that hides them while nothing is being drawn; drawing or moving points shows them again. `SketchSettings` gains `hidden`, and `SketchController` gains `setHidden(paramId, hidden)` and `view(paramId).hidden`.
+
+### Patch Changes
+
+- Updated dependencies [1569266]
+  - @selvajs/sketch@0.1.0-beta.2
+
+## 7.1.0-beta.14
+
+### Minor Changes
+
+- dc2ea57: The values saved in a definition's file are stored on its version (`DefinitionVersion.savedValues`) when it is uploaded, so a page renders them without asking Rhino.Compute, restarts included. A version uploaded before this, or whose read was still running, gets them from Compute once and stores them. `IDefinitionStore` gains `setVersionSavedValues`; Supabase needs the migration `20261120150000_selva_definition_version_saved_values`.
+
+  While a page still reads the saved values, it no longer solves on the stored defaults: the calculate button shows "Reading saved values…" and every solve, edits and exports included, waits. `ComputeApp` takes `solveHold` for this; `SolveSession` gains `hold(on)`.
+
+## 7.1.0-beta.13
+
+### Patch Changes
+
+- 1781cb5: `selva_capture_preview` takes free cameras (azimuth, elevation, zoom, target), several per call as separate pictures or one contact sheet, fits the camera to the geometry, and can hide layers or cut away the walls facing the camera. `selva_solve` reads computed lists back as each input's current options and pick, and charts as labels and numbers; `selva_describe_definition` says which lists are computed in the solve. A capture whose HDR can't be read renders with the generated environment instead of failing, and the Selva build fails when `baseHDR.hdr` is missing from `build/client`. The form model (`buildFormModel` and its helpers) moves to `@selvajs/schemas`; `@selvajs/ui` still exports it.
+
+  `captureSolve` resolves `images` (a PNG, label and cut-away list per camera) and `layers` in place of the beta's `pngs`.
+
+## 7.1.0-beta.12
+
+### Minor Changes
+
+- 6ef880e: A definition can save the view it opens in. Schema format 2.23.0 adds `viewerOptions.camera`: a direction the viewer looks along and zooms to fit, so the angle holds when the model changes size, plus an optional exact position and target.
+
+  - The builder's viewer settings gain "Default view": "Use view from Preview" saves the view Preview last showed, "Keep exact position" stores its position too, and "Clear" drops it.
+  - Selva's viewer, the plugin's preview and the MCP 3D view open the first solve in that view.
+  - `selva_capture_preview` gains a `default` view, now its default: the saved view, or iso without one. `captureSolve` takes the saved view as `camera`.
+  - `CameraController` gains `getCameraView` and `setCameraView`, and `CameraView` is exported from `@selvajs/visualization/render`. `ViewerConfig` takes `camera`.
+
+## 7.1.0-beta.11
+
+### Patch Changes
+
+- bb77068: Controls in a form row line up again when one label wraps onto more lines than the labels beside it.
+
+## 7.1.0-beta.10
+
+### Minor Changes
+
+- 6d8dc82: Get Line, Get Point and Get Geometry inputs work on Selva. The form offers Point, Line, Polyline and Curve, drawn in the viewer with vertex and grid snaps, typed lengths (`1250` or `1250<45`), Shift angle lock, undo and editable dimension labels, plus import from DXF and 3DM. Values reach Rhino.Compute as stock Get Point and Get Line JSON or Rhino archive JSON, so the Compute fork needs no change.
+
+  - New package `@selvajs/sketch`: `/model` (curve and point types, math, Grasshopper paths), `/io` (DXF reader, rhino3dm codec, 3DM reader), `/tool` (the draw tool for a `@selvajs/visualization` viewer, with `createCurveLayer` and `createPointPicker` it is built from, and `DrawModeSpec` for a host's own shapes). An item can carry a `path`, sent as a data tree branch, and `attributes`, sent to a Get Geometry as Rhino user strings.
+  - `@selvajs/schemas`: UI schema 2.22.0. `SchemaInput` gains `geometryTypes` (a Get Geometry's type filter) and `atMost`, written by the plugin from the param. Selva offers the curve and point tools only where the filter lets them through and stops at `atMost`; a schema saved earlier has neither and is offered both without a limit. `GeometryKind` moved from the wire schema to the UI schema; the export is unchanged. Roll out in the usual order: Selva app, then the Compute server's plugin, then authors' plugins.
+  - `@selvajs/ui`: `ComputeApp` takes `loadRhino`. Pass a rhino3dm loader to enable Get Geometry inputs and 3DM import; without it only Get Line and Get Point inputs and DXF work. `onReady` gives `getSketch()`, a `SketchController` that reads and replaces an input's items, starts a draw mode and undoes; `getSketchContext` reaches it from a client slot. `layoutItemKind` returns the new `'sketch'` kind for an input that takes lines, points or curves, supported on both hosts; `'geometry'` now means the rest, and `drawableKinds` says what an input takes.
+  - `@selvajs/compute`: `Line`, `Point` and `Plane` are known input types, parsed like `Geometry` (`GeometryInputType.paramType` widens to all four). They were reported as an unknown paramType and lost their default, so a Get Line that takes several lines showed none of the definition's own.
+  - `@selvajs/visualization/render` exports `raycastVisible`, the BVH pick the measure tool uses.
+
+### Patch Changes
+
+- Updated dependencies [6d8dc82]
+  - @selvajs/sketch@0.1.0-beta.0
+
+## 7.1.0-beta.9
+
+### Minor Changes
+
+- 565e9fd: UI schema 2.21.0: `NumberWidgetConfig` gains an optional `unit` (up to 16 characters, e.g. "mm"). The builder sets it per number input; `NumberInput` shows it after the value, inside the box or beside a slider's value, and screen readers hear it as the field's description. Display only: the solve still gets the bare number.
+
+## 7.1.0-beta.8
+
+### Minor Changes
+
+- 692d4dc: `createRequestResponseDriver` takes `timeoutMessage(seconds)`, so a host can localise the error a solve past its deadline reports. `ViewerMessages` gains `solveTimedOut` (`{seconds}` placeholder).
+- 692d4dc: Fixes on the `ComputeApp` solve page:
+
+  - New `primaryAction` prop on `ComputeApp` and `AppLayout` (an `ActionButton`): a visible button beside Calculate for the host's main commit action, instead of a second entry in the ⋯ menu. Absent, nothing changes.
+  - A failed solve no longer replaces the layout. Its message joins the footer's messages like a definition's own errors, and the inputs stay editable so the user can change them and solve again.
+  - An image output with no data, as after a failed solve, shows the no-result placeholder instead of "Couldn't decode". An image that failed to decode no longer stays failed when the next solve brings a good one.
+  - A field's help button is named by the new `helpFor` message ("Help for {label}") rather than the bare label.
+  - A dropdown field's label now names its combobox trigger.
+  - The resizable panel handles carry `aria-valuenow`, `aria-valuemin` and `aria-valuemax` from first render.
+
+### Patch Changes
+
+- 692d4dc: In manual-solve mode, `setValue` with the value the session already holds no longer marks the result stale. `NumberInput` no longer commits a typed value twice.
+
+## 7.1.0-beta.7
+
+### Minor Changes
+
+- 5c0adaf: A `dynamicValueList` payload can carry a pick table (`pickTable`: `by`, `inputs`, `parents`, `rows`): the valid combinations for inputs that depend on each other. `buildFormModel` gives each input the values its column still has in the rows matching the picks it depends on, and resolves its pick against those, as Grasshopper does in the solve. Picking one input narrows the inputs that depend on it without a solve. `by` names inputs that narrow the rows without being filled, `parents` which input each one narrows on, and an input that is also a repeat member narrows once per row. New export: `PickTable`. Needs a Selva plugin with Options Table; older plugins never send the field.
+
+### Patch Changes
+
+- 5c0adaf: A repeated input's dropdowns show the icons and thumbnails set in its `optionMedia`, as the same input does when it isn't repeated.
+
+  A Repeat payload's own `options` give every row of its members that list, unless another payload fills the member. Needs a Selva plugin whose Repeat has the Options input.
+
+## 7.1.0-beta.6
+
+### Patch Changes
+
+- 01eb0f4: Meshes that share a writer-minted id on one layer are one object: one outliner row (`SceneEntry.parts`), hidden, hovered, selected, clicked and framed together. A writer uses this for one object drawn in two materials. `setHover` also takes a list of targets.
+
+## 7.1.0-beta.5
+
+### Minor Changes
+
+- e2e0bcb: Form lists that depend on other inputs, one solve per change. A `dynamicValueList` payload can carry an option table (`by`, `table`): the form looks it up against the value its `by` input shows, so changing that input switches the list without a solve. It can carry rows (`rows`, `members`): `TabLayout` draws the member inputs once per row, and a repeated input's value is one JSON object of row key to pick, so a pick stays with its row when the rows change.
+
+  A payload with `resolvedInSolve` comes from an output wired into its Get Dynamic Value List, which resolves the pick in the same solve. The form shows that resolved pick (still offered: kept, otherwise the first option) and never sends a correction; the user's own pick stays in the values and comes back when it is offered again. Payloads without it keep the control's reconciler.
+
+  New exports: `buildFormModel`, `FormModel`, `RepeatSpec`, `RepeatRow`, `resolvePick`, `resolvePicks`, `keepHiddenPicks`, `readRowPicks` and `withRowPick`. `DynamicValueListPayload` gains `by`, `table`, `rows`, `members` and `resolvedInSolve`. Needs a Selva plugin with Options By and Repeat; older plugins send none of these fields and behave as before.
+
+## 7.1.0-beta.4
+
+### Patch Changes
+
+- Updated dependencies [e3c4338]
+  - @selvajs/visualization@1.8.0-beta.2
+
+## 7.1.0-beta.3
+
+### Minor Changes
+
+- 32a5f6f: Preview solves: a definition can make its files when someone downloads them instead of on every edit. The UI schema gains `previewSolves` (schema 2.20.0, off when absent), set by the builder's "Make files on download" switch. With it on, the page solves each edit as a preview, and the plugin skips the file components whose only consumers are Download outputs. The outcome lists those outputs as `deferred`, and a click on Download runs one full solve of the inputs on screen.
+
+  `SolveOptions`, `SchedulerSolveOptions` and `GrasshopperComputeConfig` gain `solveMode` (`SolveMode`: `'preview' | 'full'`), sent to compute as `selvamode` for a preview only; the scheduler's cache key includes it. `SolveEngineSolveArgs.solveMode` is part of the single-flight key. `SolveBodySchema` gains `mode`, default `full`. `SolveOutcome` and `SolveResult` gain `deferred`. A `SolveFn` takes an optional third argument, `SolveCallOptions`. `SolveDriver.solve` takes `{ solveMode }`, and the new optional `solveFiles` runs the download solve outside the session. `SolveSession` gains `files`, `makeFiles()` and `cancelFiles()`. `OutputDisplay` reads them from a context `ComputeApp` sets. Needs the VektorNode compute fork 9.11.0 and a matching Selva plugin. Anything older ignores the mode and solves in full.
+
+### Patch Changes
+
+- Updated dependencies [32a5f6f]
+  - @selvajs/schemas@5.4.0-beta.2
+
+## 7.0.3-beta.2
+
+### Patch Changes
+
+- Updated dependencies [853051a]
+  - @selvajs/compute@5.1.0-beta.0
+
+## 7.0.3-beta.1
+
+### Patch Changes
+
+- Updated dependencies [b38182e]
+  - @selvajs/schemas@5.3.1-beta.0
+
+## 7.0.3-beta.0
+
+### Patch Changes
+
+- Updated dependencies [43a9046]
+  - @selvajs/solve@2.1.0-beta.0
+  - @selvajs/visualization@1.7.1-beta.0
+
 ## 7.0.2
 
 ### Patch Changes

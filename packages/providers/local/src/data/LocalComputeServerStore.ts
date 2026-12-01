@@ -14,14 +14,16 @@ import {
 	type ILogger
 } from '@selvajs/platform';
 import { NoopLogger, ProviderError } from '@selvajs/platform';
-import { previousKey } from '@selvajs/platform/config';
-import { readJsonFile, withFileLock, writeJsonFile } from './fsJson.js';
 import {
-	decodeSecretKey,
 	decryptWithKeys,
 	encryptSecret,
-	isEncryptedSecret
-} from './secretCrypto.js';
+	isEncryptedSecret,
+	isLegacyEnvelope,
+	isUnknownEnvelope,
+	readAtRestKeys,
+	type SecretBinding
+} from '@selvajs/platform/computeServer';
+import { readJsonFile, withFileLock, writeJsonFile } from './fsJson.js';
 
 // Re-exported from `@selvajs/platform` (`computeServer/secrets`) — kept here so
 // the local provider's public surface (index.ts) stays backward-compatible.
@@ -34,8 +36,8 @@ export type {
 /**
  * On-disk shape of compute.config.json: all servers (platform + org-private)
  * in one array, the global `defaultServerId`, and the per-org `orgDefaults`
- * map. `apiKey` is always stored as an `enc:v1:<…>` envelope (AES-256-GCM);
- * the store decrypts on read so callers see plaintext.
+ * map. `apiKey` is always stored as an `enc:` envelope (AES-256-GCM) bound to
+ * the server's id and URL; the store decrypts on read so callers see plaintext.
  */
 interface OnDiskShape {
 	servers: ComputeServerConfig[];
@@ -59,11 +61,7 @@ function assertIdsFree(
 	}
 }
 
-/** SELVA_AT_REST_KEY_PREVIOUS, while within its deadline. */
-function previousAtRestKey(env: Record<string, string | undefined>): Buffer | undefined {
-	const key = previousKey(env, 'SELVA_AT_REST_KEY').key;
-	return key ? decodeSecretKey(key) : undefined;
-}
+const bindingOf = (s: ComputeServerConfig): SecretBinding => ({ id: s.id, url: s.serverUrl });
 
 /**
  * Reads/writes compute.config.json, re-read on every call so edits take
@@ -77,17 +75,12 @@ export class LocalComputeServerStore implements IComputeServerStore {
 		logger?: ILogger
 	): LocalComputeServerStore {
 		if (!env.DATA_PATH) throw new Error('Missing required env var: DATA_PATH');
-		if (!env.SELVA_AT_REST_KEY) {
-			throw new Error(
-				'Missing required env var: SELVA_AT_REST_KEY (32-byte hex or base64). ' +
-					"Generate one with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\""
-			);
-		}
+		const keys = readAtRestKeys(env);
 		return new LocalComputeServerStore(
 			path.join(env.DATA_PATH, 'compute.config.json'),
-			decodeSecretKey(env.SELVA_AT_REST_KEY),
+			keys.current,
 			logger,
-			previousAtRestKey(env)
+			keys.previous
 		);
 	}
 
@@ -115,37 +108,52 @@ export class LocalComputeServerStore implements IComputeServerStore {
 	}
 
 	/**
-	 * Tolerant per-row decrypt: a row that fails to authenticate under the
-	 * current `SELVA_AT_REST_KEY` comes back with `apiKey: undefined` and a
-	 * logged warning, rather than failing the whole read — the page keeps
-	 * rendering, and a solve against that server fails later when
-	 * Rhino.Compute rejects the missing key. `verifySecrets()` is the strict
-	 * counterpart for boot time.
+	 * Tolerant per-row decrypt: a row whose key cannot be opened comes back with
+	 * `apiKey: undefined` and a logged warning, rather than failing the whole read.
+	 * The page keeps rendering, and a solve against that server fails later when
+	 * Rhino.Compute rejects the missing key. That covers ciphertext that does not
+	 * authenticate under the current `SELVA_AT_REST_KEY`, and an envelope from a
+	 * newer Selva. `verifySecrets()` is the strict counterpart for boot time.
 	 *
-	 * Plaintext-on-disk still hard-fails: the store never writes plaintext
-	 * (every write goes through `encryptApiKeys`), so seeing it means someone
-	 * hand-edited the file with a real secret exposed — surface that loudly.
+	 * Plaintext is the exception. The store never writes it (every write goes
+	 * through `encryptApiKeys`), so seeing it means someone hand-edited the file
+	 * with a real secret exposed: a read that would use the key throws.
+	 * `plaintext: 'unreadable'` returns the row keyless instead, for the save
+	 * path: a throw there would block the save that replaces the key.
 	 */
-	private decryptApiKeys(servers: ComputeServerConfig[]): ComputeServerConfig[] {
+	private decryptApiKeys(
+		servers: ComputeServerConfig[],
+		{ plaintext = 'throw' }: { plaintext?: 'throw' | 'unreadable' } = {}
+	): ComputeServerConfig[] {
 		return servers.map((s) => {
 			if (!s.apiKey) return s;
-			if (!isEncryptedSecret(s.apiKey)) {
-				throw new Error(
-					`compute.config.json contains an unencrypted apiKey for server "${s.label}" (${s.id}). ` +
-						'Re-enter the key via /admin/compute so it is stored encrypted.'
+			const fields = { component: 'selva', serverLabel: s.label, serverId: s.id };
+			if (isUnknownEnvelope(s.apiKey)) {
+				this.logger.warn(
+					`Could not read apiKey: it is sealed as ${s.apiKey.slice(0, 6)}, a format this Selva version does not know. ` +
+						'A newer version wrote it. This server is returned without an apiKey and solves against it will fail. ' +
+						'Upgrade Selva again, or re-enter the key via /admin/compute.',
+					fields
 				);
+				return { ...s, apiKey: undefined };
+			}
+			if (!isEncryptedSecret(s.apiKey)) {
+				const message =
+					`compute.config.json contains an unencrypted apiKey for server "${s.label}" (${s.id}). ` +
+					'Re-enter the key via /admin/compute so it is stored encrypted.';
+				if (plaintext === 'throw') throw new Error(message);
+				this.logger.error(message, fields);
+				return { ...s, apiKey: undefined };
 			}
 			try {
-				return { ...s, apiKey: decryptWithKeys(s.apiKey, this.keys, s.id).plaintext };
+				return { ...s, apiKey: decryptWithKeys(s.apiKey, this.keys, bindingOf(s)).plaintext };
 			} catch (cause) {
 				this.logger.warn(
 					'Could not decrypt apiKey: the stored ciphertext does not match the current SELVA_AT_REST_KEY. ' +
 						'This server is returned without an apiKey and solves against it will fail. ' +
 						'Re-enter the key via /admin/compute, or restore the original SELVA_AT_REST_KEY.',
 					{
-						component: 'selva',
-						serverLabel: s.label,
-						serverId: s.id,
+						...fields,
 						err: cause instanceof Error ? (cause.stack ?? cause.message) : String(cause)
 					}
 				);
@@ -166,9 +174,14 @@ export class LocalComputeServerStore implements IComputeServerStore {
 		const failures: SecretVerificationFailure[] = [];
 		let plaintextFound = false;
 		let onPreviousKey = 0;
+		let legacyEnvelopes = 0;
 
 		for (const s of all.servers) {
 			if (!s.apiKey) continue;
+			if (isUnknownEnvelope(s.apiKey)) {
+				failures.push({ serverId: s.id, serverLabel: s.label, reason: 'unknown_envelope' });
+				continue;
+			}
 			if (!isEncryptedSecret(s.apiKey)) {
 				plaintextFound = true;
 				failures.push({
@@ -178,8 +191,9 @@ export class LocalComputeServerStore implements IComputeServerStore {
 				});
 				continue;
 			}
+			if (isLegacyEnvelope(s.apiKey)) legacyEnvelopes += 1;
 			try {
-				if (decryptWithKeys(s.apiKey, this.keys, s.id).keyIndex > 0) onPreviousKey += 1;
+				if (decryptWithKeys(s.apiKey, this.keys, bindingOf(s)).keyIndex > 0) onPreviousKey += 1;
 			} catch (cause) {
 				failures.push({
 					serverId: s.id,
@@ -194,27 +208,27 @@ export class LocalComputeServerStore implements IComputeServerStore {
 			ok: failures.length === 0,
 			failures,
 			plaintextFound,
-			...(this.keys.length > 1 ? { onPreviousKey } : {})
+			...(this.keys.length > 1 ? { onPreviousKey } : {}),
+			...(legacyEnvelopes > 0 ? { legacyEnvelopes } : {})
 		};
 	}
 
 	/**
-	 * Re-seal every row that only the previous key opens, under the current one,
-	 * so the previous key can be dropped. Under the file lock, so it can't
-	 * interleave with an admin save. Returns how many rows it re-sealed.
+	 * Re-seal every row that only the previous key opens, or that sits in a legacy
+	 * envelope, under the current key and the row's binding. Under the file lock,
+	 * so it can't interleave with an admin save. Returns how many rows it re-sealed.
 	 */
 	async reencryptSecrets(): Promise<number> {
-		if (this.keys.length < 2) return 0;
 		return withFileLock(this.configFilePath, async () => {
 			const all = await this.readAll();
 			let changed = 0;
 			const servers = all.servers.map((s) => {
 				if (!s.apiKey || !isEncryptedSecret(s.apiKey)) return s;
 				try {
-					const { plaintext, keyIndex } = decryptWithKeys(s.apiKey, this.keys, s.id);
-					if (keyIndex === 0) return s;
+					const { plaintext, keyIndex } = decryptWithKeys(s.apiKey, this.keys, bindingOf(s));
+					if (keyIndex === 0 && !isLegacyEnvelope(s.apiKey)) return s;
 					changed += 1;
-					return { ...s, apiKey: encryptSecret(plaintext, this.secretKey, s.id) };
+					return { ...s, apiKey: encryptSecret(plaintext, this.secretKey, bindingOf(s)) };
 				} catch {
 					return s;
 				}
@@ -227,14 +241,16 @@ export class LocalComputeServerStore implements IComputeServerStore {
 	private encryptApiKeys(servers: ComputeServerConfig[]): ComputeServerConfig[] {
 		return servers.map((s) => {
 			if (!s.apiKey) return s;
-			return { ...s, apiKey: encryptSecret(s.apiKey, this.secretKey, s.id) };
+			return { ...s, apiKey: encryptSecret(s.apiKey, this.secretKey, bindingOf(s)) };
 		});
 	}
 
 	async getConfig(_ctx: RequestContext, opts: GetConfigOptions = {}): Promise<ComputeConfig> {
 		const all = await this.readAll();
+		// Keys are read through here only to merge a save, which must be able to
+		// replace a plaintext one.
 		const servers = opts.includeApiKeys
-			? this.decryptApiKeys(all.servers)
+			? this.decryptApiKeys(all.servers, { plaintext: 'unreadable' })
 			: all.servers.map((s) => ({ ...s, apiKey: undefined }));
 		const config: ComputeConfig = {
 			// `hasApiKey` reads the stored (still-encrypted) value, so presence is

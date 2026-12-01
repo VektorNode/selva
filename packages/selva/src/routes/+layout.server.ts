@@ -1,4 +1,10 @@
-import { getBranding, flag, getAuthProvider } from '#lib/server/providers.server.js';
+import {
+	getAuditQuery,
+	getBranding,
+	flag,
+	getAuthProvider,
+	getTenancy
+} from '#lib/server/providers.server.js';
 import { offeredTokenPresets } from '#lib/server/apiTokens/presets.server.js';
 import type { LayoutServerLoad } from './$types';
 
@@ -34,8 +40,12 @@ export const load: LayoutServerLoad = async (event) => {
 					mayHoldApiTokens: (await offeredTokenPresets(event)).length > 0
 				}
 			: null,
+		// Single-org instances merge /admin and /team into one Settings area.
+		tenancy: getTenancy(),
 		flags: {
-			enableSharing: flag('ENABLE_SHARING')
+			enableSharing: flag('ENABLE_SHARING'),
+			platformProjects: flag('ENABLE_PLATFORM_PROJECTS'),
+			audit: getAuditQuery() !== null
 		}
 	};
 };

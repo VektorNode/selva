@@ -1,11 +1,13 @@
 import { createMcpServer, refuseEarly, type ScopeAction, type UntypedApi } from '@selvajs/mcp';
 import { ApiScopeActionSchema, apiScopeActionCovers, parseApiScope } from '@selvajs/platform';
 import { env } from '#lib/server/env.js';
-import { REGISTERED_CLIENT_SCOPES, resourceMetadataUrl } from '@selvajs/server/oauth';
-import { oauthConfigured } from '#lib/server/oauth/server.js';
+import { resourceMetadataUrl } from '@selvajs/server/oauth';
+import { oauthServer } from '#lib/server/oauth/server.js';
 import { buildOpenApiDocument } from '#lib/server/api/v1/openapi.js';
 import { getLogger } from '#lib/server/providers.server.js';
 import { INSTRUCTIONS, selvaTools } from './tools';
+import { selvaViews } from './views';
+import { mcpStash } from './stash-instance';
 
 /** Every action the key's scopes cover, as `scopeAllows` decides at /api/v1. */
 export async function grantedActions(api: UntypedApi): Promise<ScopeAction[]> {
@@ -37,8 +39,9 @@ function trustedOrigins(): Set<string> {
 
 // Only when OAuth can run: a challenge pointing at a 503 sends clients nowhere.
 function challengeFor(origin: string) {
-	return oauthConfigured()
-		? { resourceMetadataUrl: resourceMetadataUrl(origin), scopes: [...REGISTERED_CLIENT_SCOPES] }
+	const oauth = oauthServer(origin);
+	return oauth
+		? { resourceMetadataUrl: resourceMetadataUrl(origin), scopes: [...oauth.registeredScopes] }
 		: undefined;
 }
 
@@ -65,7 +68,8 @@ function serverFor(origin: string): ReturnType<typeof createMcpServer> {
 		instructions: INSTRUCTIONS,
 		baseUrl: origin,
 		openapi,
-		tools: selvaTools(origin),
+		tools: selvaTools(origin, { stash: mcpStash(), previewBrowser: env.MCP_PREVIEW_BROWSER }),
+		resources: selvaViews(),
 		grantedActions,
 		allowedOrigins: mcpAllowedOrigins(),
 		challenge: challengeFor(origin),

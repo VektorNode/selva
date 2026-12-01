@@ -13,11 +13,10 @@
  * build time.
  */
 
-import { GuidSchema } from '@selvajs/platform';
+import { GuidSchema, trimTrailing } from '@selvajs/platform';
 import { isEncryptedSecret } from '@selvajs/platform/computeServer';
 import { isLinkLocalUrl } from './safe-url.js';
 import { apiError, ApiErrorCode } from '../api/errors.js';
-import { trimTrailing } from './trim.js';
 
 /**
  * A stored `serverUrl` is fetched server-side on every status probe, every
@@ -109,10 +108,10 @@ export function validateIncomingServers(servers: readonly IncomingServerBase[]):
 }
 
 /**
- * A key that failed to decrypt reads as `hasApiKey` with no `apiKey`. Saving with
- * the field omitted would write `undefined` over the ciphertext, destroying the
- * key the logs tell the operator to recover by restoring `SELVA_AT_REST_KEY`.
- * Replacing or clearing it is a decision, so those pass.
+ * A key the store could not open reads as `hasApiKey` with no `apiKey`. Saving with
+ * the field omitted would write `undefined` over it, destroying the key the logs
+ * tell the operator how to recover. Replacing or clearing it is a decision, so
+ * those pass.
  */
 export function assertStoredKeysReadable(
 	incoming: readonly Pick<IncomingServerBase, 'id' | 'apiKey'>[],
@@ -124,7 +123,7 @@ export function assertStoredKeysReadable(
 			apiError(
 				409,
 				ApiErrorCode.CONFLICT,
-				`The stored key for server ${s.id} cannot be decrypted. Restore the original SELVA_AT_REST_KEY, or re-enter the key.`
+				`The stored key for server ${s.id} cannot be read. Re-enter the key, or see the server log for how to recover it.`
 			);
 		}
 	}
@@ -190,4 +189,20 @@ export function storedKeysById(
 	scopedServers: readonly { id: string; apiKey?: string }[]
 ): Map<string, string | undefined> {
 	return new Map(scopedServers.map((s) => [s.id, s.apiKey]));
+}
+
+/**
+ * The whole apiKey merge for one scope's write: refuses an unreadable or
+ * retargeted key with 409, then returns the key to store for each submitted id.
+ * `scopedStored` must be read with `includeApiKeys` and hold only the caller's
+ * scope.
+ */
+export function mergeApiKeys(
+	incoming: readonly Pick<IncomingServerBase, 'id' | 'serverUrl' | 'apiKey'>[],
+	scopedStored: readonly { id: string; serverUrl: string; apiKey?: string; hasApiKey?: boolean }[]
+): Map<string, string | undefined> {
+	assertStoredKeysReadable(incoming, scopedStored);
+	assertKeyNotRetargeted(incoming, scopedStored);
+	const stored = storedKeysById(scopedStored);
+	return new Map(incoming.map((s) => [s.id, resolveApiKey(s.apiKey, stored.get(s.id))]));
 }

@@ -16,10 +16,10 @@
 
 	<PropertyGroup>
 		<!-- Specifies information for Assembly and Yak -->
-		<Version>0.25.2</Version>
-		<AssemblyVersion>0.25.2.0</AssemblyVersion>
-		<FileVersion>0.25.2.0</FileVersion>
-		<InformationalVersion>0.25.2</InformationalVersion>
+		<Version>0.26.0-beta.1</Version>
+		<AssemblyVersion>0.26.0.0</AssemblyVersion>
+		<FileVersion>0.26.0.0</FileVersion>
+		<InformationalVersion>0.26.0-beta.1</InformationalVersion>
 		<Title>Selva</Title>
 		<Description>Web-based UI builder for Grasshopper with real-time parameter interaction</Description>
 	</PropertyGroup>
@@ -64,6 +64,12 @@
 	<!-- Compiled into both plug-ins rather than referenced: only BCL types may cross between them. -->
 	<ItemGroup>
 		<Compile Include="..\Selva.Panel\PanelContract.cs" Link="Features\UIBuilder\Services\PanelContract.cs"/>
+		<Compile Include="..\Selva.Panel\DevInstall.cs" Link="Utilities\Helpers\DevInstall.cs"/>
+	</ItemGroup>
+
+	<!-- The Selva app file format. The app compiles the same sources, minus the cipher. -->
+	<ItemGroup>
+		<Compile Include="..\Selva.App\Format\*.cs" Link="Features\UIBuilder\Services\AppFormat\%(Filename)%(Extension)"/>
 	</ItemGroup>
 
 	<!--

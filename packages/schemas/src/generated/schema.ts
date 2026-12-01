@@ -19,6 +19,16 @@ export type ParamType =
 	| 'point'
 	| 'line'
 	| 'plane';
+export type GeometryKind =
+	| 'point'
+	| 'pointCloud'
+	| 'curve'
+	| 'surface'
+	| 'polysurface'
+	| 'extrusion'
+	| 'mesh'
+	| 'subd'
+	| 'block';
 export type InputNumberLayoutItem = LayoutItemBase & {
 	type: 'input';
 	widgetType: 'number';
@@ -198,6 +208,10 @@ export interface NumberWidgetConfig {
 	placeholder?: string;
 	renderAsSlider?: boolean;
 	/**
+	 * Unit shown after the value, e.g. "mm". Display only: the solve gets the bare number.
+	 */
+	unit?: string;
+	/**
 	 * Never show the min/max hint. Without it, a number box shows the hint beside its label while focused; sliders never show it.
 	 */
 	hideRange?: boolean;
@@ -348,11 +362,11 @@ export interface LayoutItemBase {
 }
 export interface InputSource {
 	/**
-	 * Which data provider supplies the value. 'user' = the person types it into the form. 'client' = a browser app (e.g. a measurement/producer tool) fills it in before the form runs, not the person. 'server' = looked up on the server from your data when the definition solves; never shown in the form.
+	 * Which data provider supplies the value. 'user' = the person types it into the form. 'client' = a browser app (e.g. a measurement/producer tool) fills it in before the form runs, not the person. 'server' = reserved for a server-side lookup that no host performs yet: the input solves with its default, a solve that posts a value for it is refused, and it is never shown in the form.
 	 */
 	kind: 'user' | 'client' | 'server';
 	/**
-	 * The address the host resolves to fill this input — opaque to Selva, interpreted by the host per 'kind'. For 'client' it names WHICH producer app supplies the value (e.g. 'line-app', 'file-upload') so the host pre-routes to it; for 'server' it names WHAT to fetch (e.g. 'capture.geometry') for the host's resolver. Keys need not be unique: the same producer/fetch may fill several inputs. Ignored for kind='user'.
+	 * The address the host resolves to fill this input — opaque to Selva, interpreted by the host per 'kind'. For 'client' it names WHICH producer app supplies the value (e.g. 'line-app', 'file-upload') so the host pre-routes to it; for 'server' it names WHAT a resolver would fetch (e.g. 'capture.geometry'). Keys need not be unique: the same producer/fetch may fill several inputs. Ignored for kind='user'.
 	 */
 	key?: string;
 	/**
@@ -435,6 +449,14 @@ export interface SchemaInput {
 	 * Data access mode: 'item' = single value, 'list' = flat list, 'tree' = branching data tree. Defaults to 'item'.
 	 */
 	inputStructure?: 'item' | 'list' | 'tree';
+	/**
+	 * For a 'geometry' input: what the Get Geometry's type filter allows, re-read from the param whenever the plugin validates the schema against the document. Empty or absent means the filter allows everything, or is unknown: a schema saved before 2.22.0 never has it, and other inputs carry none. A host without the document (Selva) reads it to decide whether the input takes curves.
+	 */
+	geometryTypes?: GeometryKind[];
+	/**
+	 * For a geometry, point, line or plane input: the most objects the param takes, re-read from it like geometryTypes; 2147483647 is no limit. Absent on other inputs and on a schema saved before 2.22.0.
+	 */
+	atMost?: number;
 }
 export interface SchemaOutput {
 	/**
@@ -470,6 +492,21 @@ export interface ViewerOptions {
 	 */
 	look?:
 		'technical' | 'studio' | 'showcase' | 'arctic' | 'xray' | 'lineart' | 'wireframe' | 'night';
+	camera?: ViewerCamera;
+}
+export interface ViewerCamera {
+	/**
+	 * From the target towards the camera, as x, y, z. Without position and target, the viewer looks along it and zooms to fit the model, so the view keeps its angle when the model changes size.
+	 */
+	direction: number[];
+	/**
+	 * The exact camera position, as x, y, z. Only used together with target. The plugin writes an absent one as an empty list, which means the same.
+	 */
+	position?: number[];
+	/**
+	 * The exact point the camera looks at, as x, y, z. Only used together with position. Empty means absent, like position.
+	 */
+	target?: number[];
 }
 export interface LocalOptions {
 	/**
@@ -528,6 +565,10 @@ export interface UISchema {
 	 * If true, changes trigger immediate solving. If false, user must press Calculate button.
 	 */
 	instanceSolve?: boolean;
+	/**
+	 * If true, edits solve as previews: file components that only feed a Download output are skipped, and a click on Download runs one full solve. If false or absent, every solve makes every file.
+	 */
+	previewSolves?: boolean;
 	inputs: SchemaInput[];
 	/**
 	 * All output components (print, bake, file download)
@@ -562,6 +603,7 @@ export interface ViewerOptions1 {
 	 */
 	look?:
 		'technical' | 'studio' | 'showcase' | 'arctic' | 'xray' | 'lineart' | 'wireframe' | 'night';
+	camera?: ViewerCamera;
 }
 
 // ============================================================================
@@ -581,7 +623,7 @@ export const MAX_TAGS = 5 as const;
 export const MAX_CATEGORY_LENGTH = 40 as const;
 
 /** Current UISchema format version (from ui-schema.json's schemaVersion default). */
-export const UI_SCHEMA_VERSION = '2.19.0';
+export const UI_SCHEMA_VERSION = '2.23.0';
 
 // ============================================================================
 // TYPE ALIASES AND GUARDS (derived from the LayoutItem union)

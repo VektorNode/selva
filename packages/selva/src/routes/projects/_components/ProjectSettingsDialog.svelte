@@ -158,20 +158,25 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-	<Dialog.Content class="flex max-h-[calc(100dvh-2rem)] max-w-lg flex-col overflow-hidden">
+	<Dialog.Content
+		class="flex max-h-[calc(100dvh-2rem)] max-w-lg flex-col overflow-hidden [@media(max-height:500px)]:overflow-y-auto"
+	>
 		<Dialog.Header class="shrink-0">
 			<Dialog.Title>Project settings</Dialog.Title>
 			<Dialog.Description>Manage this project's details and members.</Dialog.Description>
 		</Dialog.Header>
 
-		<Tabs.Root bind:value={tab} class="mt-2 flex h-120 min-h-0 flex-col">
+		<Tabs.Root
+			bind:value={tab}
+			class="mt-2 flex h-120 min-h-0 flex-col [@media(max-height:500px)]:h-auto [@media(max-height:500px)]:shrink-0"
+		>
 			<Tabs.List class="grid w-full shrink-0 grid-cols-2">
 				<Tabs.Trigger value="general">General</Tabs.Trigger>
 				<Tabs.Trigger value="members" class="gap-1.5">
 					<Users class="h-3.5 w-3.5" /> Members
-					<span class="text-muted-foreground ml-1 font-mono text-[11px]"
-						>{project.members.length}</span
-					>
+					<span class="text-muted-foreground ml-1 font-mono text-[11px]">
+						{project.members.length}
+					</span>
 				</Tabs.Trigger>
 			</Tabs.List>
 

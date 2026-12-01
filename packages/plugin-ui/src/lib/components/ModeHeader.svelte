@@ -3,7 +3,7 @@
 	import { Button, DropdownMenu, ModeToggle } from '@selvajs/ui';
 	import { Ellipsis, FolderOpen, Play, SquarePen, Wrench, X } from '@lucide/svelte';
 	import { rhinoShellProps } from '#lib/utils/rhino-host.svelte.js';
-	import { isRhinoPanel } from '#lib/utils/session.js';
+	import { isRhinoPanel, isSelvaApp } from '#lib/utils/session.js';
 	import { RHINO_OPEN_DEFINITION_URL } from '#lib/app.config.js';
 
 	interface Props {
@@ -44,21 +44,24 @@
 	] as const;
 
 	const showModeToggle = rhinoShellProps().showModeToggle !== false;
-	// The Open dialog is Rhino's own, reached through the host's selva-panel:// links.
-	const canOpenAnother = isRhinoPanel();
+	// The Open dialog is the host's own, reached through its selva-panel:// links. The Selva app's
+	// window intercepts them as the Rhino panel does.
+	const canOpenAnother = isRhinoPanel() || isSelvaApp();
+	// The Selva app's Rhino has no window, so there is no Grasshopper editor to show.
+	const canEdit = !isSelvaApp();
 </script>
 
 <!-- Builder and preview share this header so the mode switch sits in the same place on both:
      everything that varies (the name, the page's actions) comes after it. The modes are icons
      only; each label stays as the tooltip and accessible name. -->
-<div class="flex w-full min-w-0 items-center gap-2 sm:gap-3">
-	<a href={homeUrl} class="flex shrink-0 items-center gap-2" aria-label="Selva">
+<div class="flex w-full min-w-0 items-center gap-1 sm:gap-3">
+	<a href={homeUrl} class="flex shrink-0 items-center gap-2 max-sm:hidden" aria-label="Selva">
 		<img src="/favicon/favicon.svg" alt="" aria-hidden="true" class="h-5 w-5" />
 		<span class="text-sm font-semibold tracking-tight max-md:hidden">Selva</span>
 	</a>
 
 	{#if !player}
-		<div class="bg-border h-5 w-px shrink-0" aria-hidden="true"></div>
+		<div class="bg-border h-5 w-px shrink-0 max-sm:hidden" aria-hidden="true"></div>
 
 		<!-- Styled like the Tabs list, and as tall as the header's small buttons. -->
 		<nav
@@ -86,7 +89,7 @@
 
 	<span class="text-muted-foreground min-w-0 truncate text-sm font-medium">{title ?? ''}</span>
 
-	<div class="ml-auto flex shrink-0 items-center gap-2">
+	<div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
 		{#if syncNeeded && !player}
 			<Button
 				variant="default"
@@ -120,9 +123,11 @@
 							<FolderOpen />Open another…
 						</DropdownMenu.Item>
 					{/if}
-					<DropdownMenu.Item onSelect={() => onEdit?.()}>
-						<SquarePen />Edit in Grasshopper
-					</DropdownMenu.Item>
+					{#if canEdit}
+						<DropdownMenu.Item onSelect={() => onEdit?.()}>
+							<SquarePen />Edit in Grasshopper
+						</DropdownMenu.Item>
+					{/if}
 					<DropdownMenu.Separator />
 					<DropdownMenu.Item onSelect={() => onClose?.()}>
 						<X />Close

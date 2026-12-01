@@ -69,8 +69,9 @@
 							<th
 								scope="row"
 								class="px-4 py-2 font-normal text-left align-top whitespace-nowrap text-muted-foreground"
-								>{key}</th
 							>
+								{key}
+							</th>
 							<td class="px-4 py-2 text-right align-top text-foreground">
 								{#if typeof value === 'object' && value !== null}
 									{#if Array.isArray(value)}
@@ -103,9 +104,9 @@
 								{:else if typeof value === 'number'}
 									<span class="font-mono">{value}</span>
 								{:else if typeof value === 'boolean'}
-									<span class={value ? 'text-success' : 'text-muted-foreground'}
-										>{value ? 'true' : 'false'}</span
-									>
+									<span class={value ? 'text-success' : 'text-muted-foreground'}>
+										{value ? 'true' : 'false'}
+									</span>
 								{:else}
 									<span class="break-all">{value}</span>
 								{/if}

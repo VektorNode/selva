@@ -3,10 +3,10 @@
 	import { page } from '$app/state';
 	import type { UISchema, ParameterPreset } from '@selvajs/schemas';
 	import type { ActionButton } from '../../types/actionButton';
-	import type { SolveFn } from '@selvajs/solve/shared';
+	import type { SolveDiagnostic, SolveFn } from '@selvajs/solve/shared';
 	import type { PresetLabels } from '../../types/presetLabels';
 	import { createSolvingIndicator } from '../../compute/solving.svelte';
-	import { createRequestResponseDriver } from '@selvajs/solve/client';
+	import { createComputeDriver } from '../../compute/computeDriver';
 	import type {
 		RetainedSolveResult,
 		SolveEventSource,
@@ -14,7 +14,6 @@
 		SolveSettlement
 	} from '@selvajs/solve/client';
 	import SolveMessages from './SolveMessages.svelte';
-	import { meshPolicy } from '@selvajs/visualization/parse';
 	import type { ThreeViewer } from '@selvajs/visualization/render';
 	import { useSolveSession } from '../../compute/useSolveSession.svelte';
 	import { useFooterItem } from '../../composables/useFooterItem.svelte';
@@ -24,7 +23,14 @@
 	import { type ViewerConfig } from '../viewer/Viewer.svelte';
 	import StateDisplay from '../primitives/StateDisplay.svelte';
 	import { setClientSlot, type ClientSlot } from '../../contexts/clientSlotContext.svelte';
-	import type { Locale, ViewerMessages } from '../../i18n/messages';
+	import { setDeferredFilesContext } from '../../contexts/deferredFilesContext.svelte';
+	import { setSketchContext, type SketchController } from '../../contexts/sketchContext.svelte';
+	import type { SketchParamType } from '../../features/sketch/item-values';
+	import { useSketchController } from '../../composables/useSketchController.svelte';
+	import { drawableKinds } from '../../schema/host-support';
+	import { visibleInputItems } from '../../schema/visibility-rules';
+	import { toast } from '../primitives/sonner/index.js';
+	import { formatMessage, type Locale, type ViewerMessages } from '../../i18n/messages';
 	import { layerLocaleContext } from '../../i18n/localeContext.svelte';
 
 	import type { Snippet } from 'svelte';
@@ -41,6 +47,8 @@
 		showModeToggle?: boolean;
 		/** Host actions, listed in the panel footer's ⋯ menu after saving and loading inputs. */
 		panelActions?: ActionButton[];
+		/** The host's main commit action, a visible button beside Calculate instead of a menu entry. */
+		primaryAction?: ActionButton;
 		/** Lists "Save inputs…" in the footer menu. */
 		showSaveButton?: boolean;
 		/** Lists "Load inputs…" in the footer menu. */
@@ -62,6 +70,11 @@
 		 */
 		solveDeadlineMs: number;
 		/**
+		 * While set, the app is not ready to solve: the calculate button is disabled and shows this
+		 * text, and every solve waits until it clears (`SolveSession.hold`).
+		 */
+		solveHold?: string;
+		/**
 		 * Live events for the solves this app runs (`createSolveEventStream`). Pair it with
 		 * `streamId` on the `createComputeFetchSolveFn` that backs `onSolve`, or the server has
 		 * no stream to route to. Without it the app works as before, just with no mid-solve news.
@@ -81,6 +94,11 @@
 			 * same throttle and memo as the UI's, so it's safe to call at interaction rate.
 			 */
 			getSession: () => SolveSession;
+			/**
+			 * The inputs a person draws (Get Line, Get Point, Get Geometry): read or replace their
+			 * curves and points, start a drawing mode of your own, undo. See `SketchController`.
+			 */
+			getSketch: () => SketchController;
 		}) => void;
 		/**
 		 * Once per settled solve: applied, discarded, blocked, aborted or failed. A result held
@@ -90,6 +108,14 @@
 		onSolved?: (settlement: SolveSettlement) => void;
 		/** Hands the live three.js viewer to the host once it mounts. See `Viewer.svelte` for the contract. */
 		onViewerReady?: (viewer: ThreeViewer) => void | (() => void);
+		/**
+		 * Loads rhino3dm: `() => import('rhino3dm').then((m) => m.default())`, plus whatever the
+		 * bundler needs to find its wasm. With it, Get Geometry inputs take curves drawn in the
+		 * viewer or imported from DXF and 3DM. Without it only Get Line inputs do: the format a
+		 * Get Geometry reads is written by rhino3dm, and bundling that here would put 2.7 MB of
+		 * wasm into every host's build. Read once at mount.
+		 */
+		loadRhino?: () => Promise<object>;
 		/** Viewer chrome and defaults. `backgroundColor` and `showSceneManager` are set by the layout. */
 		viewerConfig?: ViewerConfig;
 		headerRight?: Snippet;
@@ -126,6 +152,7 @@
 		primaryColor,
 		showModeToggle = false,
 		panelActions = [],
+		primaryAction,
 		showSaveButton = true,
 		showLoadButton = true,
 		onSaveState,
@@ -134,6 +161,7 @@
 		copyrightName,
 		footerText,
 		solveDeadlineMs,
+		solveHold,
 		events,
 		footerComponent,
 		footerComponentProps,
@@ -147,6 +175,7 @@
 		onReady,
 		onSolved,
 		onViewerReady,
+		loadRhino,
 		viewerConfig = {},
 		externalScopeKey,
 		clientSlot,
@@ -171,17 +200,13 @@
 	// The session owns the value/lifecycle state machine; the driver is its transport. The
 	// session is passed as a getter because the two reference each other.
 	// svelte-ignore state_referenced_locally
-	const driver = createRequestResponseDriver(onSolve, () => session, {
+	const driver = createComputeDriver(onSolve, () => session, {
 		solveDeadlineMs,
-		// The driver's memo caches whole solve results, meshes included, and the viewer disposes
-		// what it renders on the next scene update. `@selvajs/solve` keeps meshes opaque, so the
-		// three.js clone/dispose rules come from the renderer that owns them. Without this, a memo
-		// hit serves an already-disposed mesh.
-		meshPolicy,
 		// `isSolving` lives on the driver, which the session can't observe — republish so the
 		// spinner and disabled states track it.
 		onChange: () => session.notify(),
-		events
+		events,
+		timeoutMessage: (seconds) => formatMessage(t.solveTimedOut, { seconds })
 	});
 	// svelte-ignore state_referenced_locally
 	const session = useSolveSession({
@@ -189,6 +214,69 @@
 		scopeKey: externalScopeKey || definitionKey || schema?.id || '',
 		driver
 	});
+	// Set now, not only in the effect: the first-solve effect below must find it held.
+	// svelte-ignore state_referenced_locally
+	session.hold(!!solveHold);
+	$effect.pre(() => session.hold(!!solveHold));
+
+	setDeferredFilesContext({
+		get files() {
+			return session.files;
+		},
+		get isSolving() {
+			return session.isSolving;
+		},
+		make: () => session.makeFiles(),
+		cancel: () => session.cancelFiles()
+	});
+
+	// Only inputs the form shows draw in the viewer: a hidden or unplaced one is the author's own
+	// geometry, not something the visitor edits. A string, so the list below changes only when the
+	// set does: a new list rebuilds every draw tool, and drawing itself changes the values.
+	const shownInputIds = $derived(
+		visibleInputItems(schema, session.values)
+			.map((item) => item.paramId)
+			.join('\n')
+	);
+	// Drawn inputs live in the viewer, which mounts and unmounts under the layout while their
+	// curves and points have to outlive it.
+	const sketchInputs = $derived(
+		(schema?.inputs ?? []).flatMap((input) => {
+			const kinds = shownInputIds.split('\n').includes(input.id) ? drawableKinds(input) : [];
+			return kinds.length > 0
+				? [
+						{
+							id: input.id,
+							paramType: input.paramType as SketchParamType,
+							kinds,
+							name: input.nickname,
+							atMost: input.atMost
+						}
+					]
+				: [];
+		})
+	);
+	// svelte-ignore state_referenced_locally
+	const sketch = useSketchController({
+		loadRhino,
+		inputs: () => sketchInputs,
+		getValue: (id) => session.values[id],
+		setValue: (id, value) => session.setValue(id, value),
+		getDefault: (id) => schema?.inputs.find((input) => input.id === id)?.default,
+		modelUnits: () =>
+			(session.lastResult?.source as { modelunits?: string } | undefined)?.modelunits,
+		onEncodeError: () => toast.error(t.curveEncodeFailed)
+	});
+	setSketchContext(sketch);
+
+	function handleViewerReady(viewer: ThreeViewer) {
+		const detachSketch = sketch.attachViewer(viewer);
+		const hostCleanup = onViewerReady?.(viewer);
+		return () => {
+			hostCleanup?.();
+			detachSketch();
+		};
+	}
 
 	let isViewerFullscreen = $state(false);
 
@@ -201,7 +289,8 @@
 		onReady?.({
 			loadValues: (incoming) => session.loadValues(incoming),
 			getLastResult: () => session.lastResult,
-			getSession: () => session
+			getSession: () => session,
+			getSketch: () => sketch
 		});
 	});
 
@@ -251,6 +340,14 @@
 	);
 
 	let pageTitle = $derived(title ?? (schema?.description || schema.name));
+
+	// A failed solve lists beside the definition's own messages rather than replacing the layout,
+	// so the inputs stay editable and the user can change them and solve again.
+	const footerDiagnostics = $derived<SolveDiagnostic[]>(
+		session.error
+			? [{ level: 'error', message: session.error }, ...session.diagnostics]
+			: session.diagnostics
+	);
 </script>
 
 <div class="contents" style:--primary={primaryOverride}>
@@ -269,9 +366,9 @@
 		rightContent={headerRight}
 		errors={session.computeErrors}
 		warnings={session.computeWarnings}
-		diagnostics={session.diagnostics}
+		diagnostics={footerDiagnostics}
 	>
-		{#if session.error}
+		{#if session.error && !schema}
 			<div class="min-h-100 p-8 flex items-center justify-center">
 				<StateDisplay type="error" size="medium" message={session.error} />
 			</div>
@@ -292,12 +389,14 @@
 					onabort={() => session.abort()}
 					hasPendingChanges={session.hasPendingChanges}
 					hasNeverSolved={session.hasNeverSolved}
+					{solveHold}
 					bind:isViewerFullscreen
 					values={session.values}
 					logoUrl={logo}
-					{onViewerReady}
+					onViewerReady={handleViewerReady}
 					{viewerConfig}
 					{panelActions}
+					{primaryAction}
 					{showSaveButton}
 					{showLoadButton}
 					{onSaveState}

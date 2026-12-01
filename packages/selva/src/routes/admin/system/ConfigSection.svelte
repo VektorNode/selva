@@ -334,9 +334,9 @@
 			>
 				<ChevronRight class="size-4 shrink-0 transition-transform group-open:rotate-90" />
 				All settings
-				<span class="text-muted-foreground text-xs font-normal"
-					>for fine-tuning; most never need changing</span
-				>
+				<span class="text-muted-foreground text-xs font-normal">
+					for fine-tuning; most never need changing
+				</span>
 				<span class="text-muted-foreground ml-auto font-mono text-xs">{report.rows.length}</span>
 			</summary>
 			{#if allOpen}

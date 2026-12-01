@@ -390,7 +390,28 @@ const INPUTS: DiscoveredInput[] = [
 		maximum: 6,
 		stepSize: 1,
 		groupName: 'Massing'
-	})
+	}),
+
+	// Kitchen: Options Table and Repeat. The layout decides the rows; the browser narrows each row's
+	// lists from the table without waiting for a solve.
+	input({
+		id: 'kitchen-layout',
+		nickname: 'Layout',
+		type: 'valueList',
+		default: 'Straight',
+		options: { Straight: 'Straight', 'L-shaped': 'L-shaped', Island: 'Island' },
+		groupName: 'Kitchen'
+	}),
+	input({
+		id: 'kitchen-style',
+		nickname: 'Style',
+		type: 'valueList',
+		default: 'Shaker',
+		options: { Shaker: 'Shaker', Slab: 'Slab', Handleless: 'Handleless' },
+		groupName: 'Kitchen'
+	}),
+	input({ id: 'fronts', nickname: 'Fronts', type: 'dynamicValueList', groupName: 'Kitchen' }),
+	input({ id: 'handles', nickname: 'Handles', type: 'dynamicValueList', groupName: 'Kitchen' })
 ];
 
 const OUTPUTS: DiscoveredOutput[] = [
@@ -408,7 +429,15 @@ const OUTPUTS: DiscoveredOutput[] = [
 		groupName: 'Analysis'
 	},
 	{ id: 'export', nickname: 'Export Model', type: 'file', groupName: 'Results' },
-	{ id: 'warnings', nickname: 'Warnings', type: 'text' }
+	{ id: 'warnings', nickname: 'Warnings', type: 'text' },
+	{
+		id: 'kitchen-options',
+		nickname: 'Kitchen Options',
+		type: 'dynamicValueList',
+		groupName: 'Kitchen'
+	},
+	{ id: 'cabinets', nickname: 'Cabinets', type: 'dynamicValueList', groupName: 'Kitchen' },
+	{ id: 'cabinet-list', nickname: 'Cabinet List', type: 'text', groupName: 'Kitchen' }
 ];
 
 // ============================================================================
@@ -618,6 +647,18 @@ const TABS: TabConfig[] = [
 		]
 	},
 	{
+		id: 'tab-kitchen',
+		label: 'Kitchen',
+		icon: 'mdi:countertop-outline',
+		groups: [
+			group('g-kitchen', 'Kitchen', 1, [placeInput('kitchen-layout'), placeInput('kitchen-style')]),
+			group('g-kitchen-cabinets', 'Cabinets', 1, [placeInput('fronts'), placeInput('handles')], {
+				description: 'Rows come from the layout. Lists narrow without a solve.'
+			}),
+			group('g-kitchen-result', 'Result', 1, [placeOutput('cabinet-list')])
+		]
+	},
+	{
 		id: 'tab-results',
 		label: 'Results',
 		icon: 'mdi:chart-box-outline',
@@ -763,7 +804,99 @@ function solve(): Record<string, unknown> {
 			options: values['run-analysis']
 				? { 'sun-hours': 'Sun hours', radiation: 'Solar radiation', 'sky-view': 'Sky view factor' }
 				: { 'sun-hours': 'Sun hours' }
-		}
+		},
+		...solveKitchen()
+	};
+}
+
+// What Options Table and Repeat would emit, plus a list that reads the per-row picks back. The
+// same cabinets, fronts and handles as examples/definitions/kitchen-run.gh.
+const CABINETS: [key: string, label: string, wall: string, layouts: string][] = [
+	['back/sink', 'Sink', 'Back wall', 'SLI'],
+	['back/prep', 'Prep', 'Back wall', 'SLI'],
+	['back/hob', 'Hob', 'Back wall', 'SLI'],
+	['back/larder', 'Larder', 'Back wall', 'SI'],
+	['side/crockery', 'Crockery', 'Side wall', 'L'],
+	['side/pans', 'Pans', 'Side wall', 'L'],
+	['side/larder', 'Larder', 'Side wall', 'L'],
+	['island/cutlery', 'Cutlery', 'Island', 'I'],
+	['island/pans', 'Pans', 'Island', 'I'],
+	['island/end', 'Open end', 'Island', 'I']
+];
+// The table an author would paste into a Panel for Options Table: style, front, and the handles
+// that go with them. Style is wired into By; the output fills Fronts, and Fronts fills Handles.
+const KITCHEN_OPTIONS: [style: string, front: string, handles: string[]][] = [
+	['Shaker', 'Shaker door', ['Knob', 'Bar', 'Edge pull']],
+	['Shaker', 'Shaker drawers', ['Cup pull', 'Knob', 'Bar']],
+	['Shaker', 'Glazed door', ['Knob', 'Bar', 'Edge pull']],
+	['Shaker', 'Open shelves', ['None']],
+	['Slab', 'Slab door', ['Bar', 'Knob', 'Edge pull']],
+	['Slab', 'Slab drawers', ['Bar', 'Knob', 'Edge pull']],
+	['Slab', 'Open shelves', ['None']],
+	['Handleless', 'Push door', ['None']],
+	['Handleless', 'Push drawers', ['None']],
+	['Handleless', 'Open shelves', ['None']]
+];
+const KITCHEN_ROWS = KITCHEN_OPTIONS.flatMap(([style, front, handles]) =>
+	handles.map((handle) => [style, front, handle])
+);
+
+function readRowPicks(value: unknown): Record<string, unknown> {
+	try {
+		if (typeof value === 'string' && value.startsWith('{')) return JSON.parse(value);
+	} catch {
+		// No picks: every row takes its first option.
+	}
+	return {};
+}
+
+// As the chained Get Dynamic Value Lists resolve in the solve: each keeps its pick if the rows
+// left by the picks before it still offer it, and otherwise takes the first one offered.
+function narrow(rows: string[][], column: number, pick: unknown) {
+	const offered = [...new Set(rows.map((row) => row[column]))];
+	const resolved = offered.find((cell) => cell === pick) ?? offered[0] ?? '';
+	return { resolved, rows: rows.filter((row) => row[column] === resolved) };
+}
+
+function solveKitchen(): Record<string, unknown> {
+	const layout = String(values['kitchen-layout'] ?? 'Straight');
+	const rows = CABINETS.filter(([, , , layouts]) => layouts.includes(layout[0])).map(
+		([key, label, wall]) => ({ key, label, section: wall })
+	);
+	const style = String(values['kitchen-style'] ?? 'Shaker');
+	const forStyle = KITCHEN_ROWS.filter((row) => row[0] === style);
+	const frontPicks = readRowPicks(values.fronts);
+	const handlePicks = readRowPicks(values.handles);
+	const fronts: string[] = [];
+	const handles: string[] = [];
+	for (const { key } of rows) {
+		const front = narrow(forStyle, 1, frontPicks[key]);
+		fronts.push(front.resolved);
+		handles.push(narrow(front.rows, 2, handlePicks[key]).resolved);
+	}
+
+	return {
+		'kitchen-options': {
+			targetInputId: null,
+			options: {},
+			resolvedInSolve: true,
+			pickTable: {
+				by: ['kitchen-style'],
+				inputs: ['fronts', 'handles'],
+				parents: [-1, 0],
+				rows: KITCHEN_ROWS
+			}
+		},
+		cabinets: {
+			targetInputId: null,
+			options: {},
+			rows,
+			members: ['fronts', 'handles'],
+			resolvedInSolve: true
+		},
+		'cabinet-list': rows
+			.map((row, i) => `${row.label} · ${row.section}: ${fronts[i]} / ${handles[i]}`)
+			.join('\n')
 	};
 }
 
@@ -1074,6 +1207,15 @@ function send(ws: WebSocket, message: Record<string, unknown>) {
 	ws.send(JSON.stringify(message));
 }
 
+// A file and its envelope in one binary frame, laid out as src/lib/websocket/host-frame.ts reads it.
+function sendFile(ws: WebSocket, header: Record<string, unknown>, body: Buffer) {
+	const headerBytes = Buffer.from(JSON.stringify(header), 'utf-8');
+	const prefix = Buffer.alloc(8);
+	prefix.write('SLHF', 0, 'ascii');
+	prefix.writeUInt32LE(headerBytes.length, 4);
+	ws.send(Buffer.concat([prefix, headerBytes, body]));
+}
+
 // The plugin hands the page a fresh secret per session; the mock's is fixed.
 const SECRET = 'mock';
 const authenticated = new WeakSet<WebSocket>();
@@ -1112,7 +1254,7 @@ wss.on('connection', (ws) => {
 			}
 			authenticated.add(ws);
 			// `?mode=player` on the page URL only picks the first paint; this is the role that counts.
-			send(ws, { type: 'authenticated', role: PLAYER ? 'player' : 'author' });
+			send(ws, { type: 'authenticated', role: PLAYER ? 'player' : 'author', appExport: true });
 			return;
 		}
 
@@ -1218,6 +1360,26 @@ wss.on('connection', (ws) => {
 			case 'applySyncChanges':
 				send(ws, { type: 'syncApplied', sessionId, success: true });
 				break;
+
+			// Not an app file the Selva app could open: the magic and the name, enough to walk
+			// through the dialog and the save. An app named "fail" is refused.
+			case 'exportApp': {
+				const name = String(msg.name ?? '');
+				const { requestId } = msg;
+				setTimeout(() => {
+					if (name.toLowerCase() === 'fail') {
+						send(ws, {
+							type: 'exportAppFailed',
+							sessionId,
+							requestId,
+							error: "Grasshopper couldn't serialise the definition."
+						});
+					} else {
+						sendFile(ws, { type: 'exportedApp', sessionId, requestId }, Buffer.from(`SLVX${name}`));
+					}
+				}, 400);
+				break;
+			}
 
 			default:
 				handleSelva(ws, msg, sessionId);

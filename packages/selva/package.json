@@ -1,6 +1,6 @@
 {
 	"name": "@selvajs/selva",
-	"version": "4.20.0",
+	"version": "4.21.0-beta.31",
 	"description": "Selva — self-contained Grasshopper-driven web app. Install, configure via .env, deploy.",
 	"license": "MIT",
 	"author": "VektorNode",
@@ -31,10 +31,13 @@
 	"engines": {
 		"node": ">=24.0.0"
 	},
+	"selva": {
+		"dataFormat": 3
+	},
 	"scripts": {
 		"dev": "vite dev",
 		"dev:lan": "vite dev --host",
-		"build": "rimraf build && vite build && node ./scripts/generate-templates.js && node ./scripts/write-runtime-meta.js",
+		"build": "rimraf build && vite build && node ./scripts/generate-templates.js && node ./scripts/write-runtime-meta.js && node ./scripts/check-build-assets.js",
 		"preview": "vite preview",
 		"start": "node build/index.js",
 		"clean": "rimraf build templates",
@@ -57,6 +60,7 @@
 		"mode-watcher": "catalog:",
 		"nodemailer": "catalog:",
 		"pino": "^10.4.0",
+		"playwright-core": "catalog:",
 		"rhino3dm": "catalog:",
 		"sharp": "catalog:",
 		"tailwind-merge": "catalog:",
@@ -65,7 +69,7 @@
 		"zod": "catalog:"
 	},
 	"optionalDependencies": {
-		"@sentry/node": "^11.10.0"
+		"@sentry/node": "^11.16.0"
 	},
 	"devDependencies": {
 		"@playwright/test": "catalog:",

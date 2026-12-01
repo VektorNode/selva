@@ -1,6 +1,6 @@
 {
 	"name": "@selvajs/mcp",
-	"version": "0.1.0",
+	"version": "0.2.0-beta.6",
 	"description": "MCP server machinery for Selva hosts: tools over a host's /api/v1, with key auth, error mapping and annotations from its OpenAPI document",
 	"license": "MIT",
 	"author": "VektorNode",
@@ -31,6 +31,17 @@
 			"selva-source": "./src/index.ts",
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
+		},
+		"./capture": {
+			"selva-source": "./src/capture.ts",
+			"types": "./dist/capture.d.ts",
+			"import": "./dist/capture.js"
+		},
+		"./views/*": "./dist/views/*",
+		"./view": {
+			"selva-source": "./src/view/index.ts",
+			"types": "./dist/view/index.d.ts",
+			"import": "./dist/view/index.js"
 		}
 	},
 	"files": [
@@ -40,9 +51,10 @@
 		"!**/*.spec.*"
 	],
 	"scripts": {
-		"build": "tsc",
+		"build": "tsc && tsc -p src/view && vite build --config views/vite.config.ts && vite build --config views/vite.config.ts --mode capture",
 		"dev": "tsc --watch",
-		"type-check": "tsc --noEmit",
+		"type-check": "tsc --noEmit && tsc -p src/view --noEmit && tsc -p views && tsc -p evals",
+		"eval": "node evals/run.ts",
 		"prepack": "publint --strict",
 		"test": "vitest run",
 		"test:watch": "vitest",
@@ -54,10 +66,38 @@
 		"zod": "catalog:"
 	},
 	"devDependencies": {
+		"@anthropic-ai/sdk": "catalog:",
+		"@modelcontextprotocol/client": "catalog:",
+		"@modelcontextprotocol/ext-apps": "catalog:",
 		"@selvajs/config": "workspace:*",
 		"@selvajs/server": "workspace:*",
+		"@selvajs/visualization": "workspace:*",
 		"@types/node": "catalog:",
+		"@types/three": "catalog:",
+		"three": "catalog:",
 		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vite-plugin-singlefile": "catalog:",
 		"vitest": "catalog:"
+	},
+	"peerDependencies": {
+		"@modelcontextprotocol/ext-apps": "^2.0.4",
+		"@selvajs/visualization": "workspace:^",
+		"playwright-core": "^1.64.1",
+		"three": ">=0.179.0"
+	},
+	"peerDependenciesMeta": {
+		"@modelcontextprotocol/ext-apps": {
+			"optional": true
+		},
+		"@selvajs/visualization": {
+			"optional": true
+		},
+		"playwright-core": {
+			"optional": true
+		},
+		"three": {
+			"optional": true
+		}
 	}
 }

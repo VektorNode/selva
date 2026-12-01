@@ -1,7 +1,6 @@
 /**
- * Stores whose writes depend on what RLS lets the caller reach. A PostgREST write
- * that RLS filters out returns no rows and no error, so these fail on that shape
- * rather than reporting success.
+ * What the stores send and how they read the answer. Writes go out on the
+ * service client: the app has already decided, and RLS has no write to filter.
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -15,23 +14,38 @@ const LINK_ID = '11111111-1111-4111-8111-111111111111';
 
 function rpcBundle(result: { data: unknown; error: unknown }) {
 	const rpc = vi.fn(async () => result);
-	const bundle = { forRequest: () => ({ rpc }) } as unknown as ClientBundle;
+	const client = { rpc };
+	const bundle = { serviceClient: client, forRequest: () => client } as unknown as ClientBundle;
 	return { bundle, rpc };
 }
 
-/** `revoke`'s update matches `updated`; the follow-up read sees `existing`. */
+/**
+ * `revoke`'s update matches `updated`; the follow-up read sees `existing`. `filters`
+ * records each filter the store sent, so a dropped one fails the test.
+ */
 function revokeBundle(updated: unknown[], existing: unknown) {
+	const filters: unknown[][] = [];
 	const chain = {
-		update: () => chain,
-		eq: () => chain,
-		is: () => chain,
+		update: (patch: unknown) => record('update', patch),
+		eq: (col: string, val: unknown) => record('eq', col, val),
+		is: (col: string, val: unknown) => record('is', col, val),
 		select: (columns: string) =>
 			columns === 'id'
 				? Promise.resolve({ data: updated, error: null })
-				: { eq: () => ({ maybeSingle: async () => ({ data: existing, error: null }) }) }
+				: {
+						eq: (col: string, val: unknown) => {
+							filters.push(['read eq', col, val]);
+							return { maybeSingle: async () => ({ data: existing, error: null }) };
+						}
+					}
 	};
-	const bundle = { forRequest: () => ({ from: () => chain }) } as unknown as ClientBundle;
-	return bundle;
+	function record(...call: unknown[]) {
+		filters.push(call);
+		return chain;
+	}
+	const from = vi.fn(() => chain);
+	const bundle = { serviceClient: { from } } as unknown as ClientBundle;
+	return Object.assign(bundle, { filters, from });
 }
 
 function recordingEvents() {
@@ -40,13 +54,25 @@ function recordingEvents() {
 }
 
 describe('SupabaseOrgStore.removeOrgMember', () => {
-	it('removes through the definer RPC, which reaches private projects', async () => {
+	it('removes through the RPC, which ends the project memberships too', async () => {
 		const { bundle, rpc } = rpcBundle({ data: null, error: null });
 		const events = recordingEvents();
 		await new SupabaseOrgStore(bundle, events).removeOrgMember(CTX, 'org', 'leaver');
 
-		expect(rpc).toHaveBeenCalledWith('remove_org_member', { o: 'org', u: 'leaver' });
+		expect(rpc).toHaveBeenCalledWith('remove_org_member', {
+			o: 'org',
+			u: 'leaver',
+			actor: 'admin'
+		});
 		expect(events.emit).toHaveBeenCalledOnce();
+	});
+
+	it('falls back to the actorless function on a schema that predates it', async () => {
+		const { bundle, rpc } = rpcBundle({ data: null, error: null });
+		rpc.mockResolvedValueOnce({ data: null, error: { code: 'PGRST202', message: 'not found' } });
+		await new SupabaseOrgStore(bundle, recordingEvents()).removeOrgMember(CTX, 'org', 'leaver');
+
+		expect(rpc).toHaveBeenLastCalledWith('remove_org_member', { o: 'org', u: 'leaver' });
 	});
 
 	it('maps a missing member to 404 and emits nothing', async () => {
@@ -122,6 +148,24 @@ describe('SupabaseShareLinkStore.revoke', () => {
 		expect(events.emit).toHaveBeenCalledOnce();
 	});
 
+	it('revokes only that link, and only while it is unrevoked', async () => {
+		const bundle = revokeBundle([{ id: LINK_ID }], null);
+		await new SupabaseShareLinkStore(bundle, recordingEvents()).revoke(CTX, LINK_ID);
+
+		expect(bundle.from).toHaveBeenCalledWith('share_links');
+		expect(bundle.filters).toEqual([
+			['update', { revoked_at: expect.any(String) }],
+			['eq', 'id', LINK_ID],
+			['is', 'revoked_at', null]
+		]);
+	});
+
+	it('reads back the same link when the update matched nothing', async () => {
+		const bundle = revokeBundle([], { revoked_at: '2026-01-01T00:00:00Z' });
+		await new SupabaseShareLinkStore(bundle, recordingEvents()).revoke(CTX, LINK_ID);
+		expect(bundle.filters).toContainEqual(['read eq', 'id', LINK_ID]);
+	});
+
 	it('is a silent no-op on a link already revoked', async () => {
 		const events = recordingEvents();
 		const existing = { revoked_at: '2026-01-01T00:00:00Z' };
@@ -130,14 +174,7 @@ describe('SupabaseShareLinkStore.revoke', () => {
 		expect(events.emit).not.toHaveBeenCalled();
 	});
 
-	it('fails when RLS filtered the write out', async () => {
-		const events = recordingEvents();
-		const store = new SupabaseShareLinkStore(revokeBundle([], { revoked_at: null }), events);
-		await expect(store.revoke(CTX, LINK_ID)).rejects.toMatchObject({ statusCode: 403 });
-		expect(events.emit).not.toHaveBeenCalled();
-	});
-
-	it('fails on a link the caller cannot see', async () => {
+	it('fails on a link that does not exist', async () => {
 		const store = new SupabaseShareLinkStore(revokeBundle([], null), recordingEvents());
 		await expect(store.revoke(CTX, LINK_ID)).rejects.toMatchObject({ statusCode: 404 });
 	});

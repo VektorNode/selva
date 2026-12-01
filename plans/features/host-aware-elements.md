@@ -113,6 +113,9 @@ rewriting them. It also stays clear of the older-plugin hazard above. In the sch
 | Rhino | first | later         |
 | Selva | never | later         |
 
+For Get Line, Get Point and Get Geometry, Selva has since gained drawing in the viewer and
+DXF/3DM import: see [curve-inputs](./curve-inputs.md).
+
 **Pick in Rhino.**
 
 1. The page sends `pickGeometry { requestId, paramId }`. A second message, `clearGeometry

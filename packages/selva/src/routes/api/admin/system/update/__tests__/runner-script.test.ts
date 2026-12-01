@@ -16,7 +16,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -139,6 +139,32 @@ describe('generated runner script', () => {
 		assertParses(buildLauncher(runner(), '/srv/selva/selva-update.log', ['[INFO] starting']));
 	});
 
+	it('writes the runner to a file it created, never to a fixed /tmp name', () => {
+		// A fixed name lets another local account plant the file first: the write
+		// fails, and the launcher would run the planted script as the app user.
+		const launcher = buildLauncher(runner(), '/srv/selva/selva-update.log');
+		expect(launcher).toMatch(/RUNNER=\$\(mktemp [^)]*XXXXXXXX"\) \|\|/);
+		expect(launcher).not.toMatch(/RUNNER=\/tmp\//);
+		expect(launcher).toMatch(/__SELVA_RUNNER_EOF__' \|\| \{[^}]*exit 1/);
+	});
+
+	it('orphans the runner before it runs, so pm2 cannot kill it with the app', () => {
+		// pm2 7 lists the app's descendants at `pm2 stop` and SIGKILLs the survivors
+		// after its kill timeout. A runner forked straight from the launcher is still
+		// on that list while the launcher lives: seen on a staging host, where the
+		// update died after the stop and left the app down.
+		const launcher = buildLauncher('echo runner-body', '/srv/selva/selva-update.log');
+		// Forked from a subshell that exits at once...
+		expect(launcher).toContain(
+			'RUNNER_PID=$( (SELVA_RUNNER_SPAWNER=$BASHPID setsid bash "$RUNNER" </dev/null'
+		);
+		expect(launcher).toContain('& echo $!) )');
+		// ...and the runner's own lines start only after that subshell is gone.
+		const waitsAt = launcher.indexOf('kill -0 "$SELVA_RUNNER_SPAWNER"');
+		expect(waitsAt).toBeGreaterThan(-1);
+		expect(waitsAt).toBeLessThan(launcher.indexOf('echo runner-body'));
+	});
+
 	itParses('survives a deployment path containing a single quote', () => {
 		const script = buildNpmRunnerScript(
 			npmInstallArgs('stable'),
@@ -175,16 +201,32 @@ describe('generated runner script', () => {
 	it('runs the Node engine pre-flight BEFORE stopping the app (issue #176)', () => {
 		const script = runner();
 		const warn = script.indexOf('ENGINE_MISMATCH');
-		const stop = script.indexOf('Stopping selva-compute');
+		const stop = script.indexOf('Stopping $APP');
 		expect(warn).toBeGreaterThan(-1);
 		// A warning after the stop would arrive once downtime had already started.
 		expect(warn).toBeLessThan(stop);
 	});
 
+	it('waits for the release files to download before stopping the app', () => {
+		const script = runner();
+		const fetch = script.indexOf('npm cache add "@selvajs/cli@$TAG" "@selvajs/selva@$TAG"');
+		expect(fetch).toBeGreaterThan(-1);
+		expect(fetch).toBeLessThan(script.indexOf('[STEP] Stopping'));
+	});
+
+	it('refuses a target that cannot read the stored data before stopping the app', () => {
+		const script = runner();
+		const refuse = script.indexOf('DATA_FORMAT:');
+		const stop = script.indexOf('Stopping $APP');
+		expect(refuse).toBeGreaterThan(-1);
+		expect(refuse).toBeLessThan(stop);
+		expect(script.slice(refuse, stop)).toContain('exit 10');
+	});
+
 	it('aborts on pm2 skew before stopping the app (issue #118)', () => {
 		const script = runner();
 		const skew = script.indexOf('PM2_SKEW');
-		const stop = script.indexOf('Stopping selva-compute');
+		const stop = script.indexOf('Stopping $APP');
 		expect(skew).toBeGreaterThan(-1);
 		expect(skew).toBeLessThan(stop);
 		// The abort must leave the app running — it exits before `pm2 stop`.
@@ -199,7 +241,7 @@ describe('generated runner script', () => {
 	// same command and failed identically.
 	it('waits for the drain to finish before npm rewrites build/', () => {
 		const script = runner();
-		const stop = script.indexOf('Stopping selva-compute');
+		const stop = script.indexOf('Stopping $APP');
 		const npm = script.indexOf('Updating @selvajs/* packages');
 		const wait = script.indexOf('wait_until_stopped', stop);
 		expect(wait).toBeGreaterThan(stop);
@@ -213,7 +255,7 @@ describe('generated runner script', () => {
 	it('drops a stale process entry when start fails, instead of retrying it', () => {
 		const script = runner();
 		const start = script.slice(script.indexOf('start_app() {'));
-		expect(start).toContain('"$PM2" delete selva-compute');
+		expect(start).toContain('"$PM2" delete "$APP"');
 	});
 
 	// The EXIT trap is the last thing standing between a failed update and a dark
@@ -241,6 +283,57 @@ describe('generated runner script', () => {
 			.map((l) => l.replace(/#.*$/, '').trim())
 			.filter((l) => /^(?:if\s+!?\s*)?pm2\s/.test(l));
 		expect(invocations).toEqual([]);
+	});
+});
+
+describe('data format pre-flight, run for real', () => {
+	// The pre-flight cut from the generated script, with `node` (the installed
+	// format) and `npm view` (the target's) stubbed. `target: null` is a registry
+	// that did not answer.
+	function preflight(installed: string, target: string | null) {
+		const script = runner('4.21.0');
+		const fragment = script.slice(
+			script.indexOf('INSTALLED_FORMAT=$(node'),
+			script.indexOf('# 2. Resync PM2 daemon')
+		);
+		const dir = mkdtempSync(join(tmpdir(), 'selva-runner-'));
+		const file = join(dir, 'preflight.sh');
+		try {
+			writeFileSync(
+				file,
+				[
+					`node() { echo ${shellQuote(installed)}; }`,
+					target === null ? 'npm() { return 1; }' : `npm() { echo ${shellQuote(target)}; }`,
+					'LATEST=4.20.0',
+					'TAG=latest',
+					fragment,
+					'echo CONTINUED'
+				].join('\n')
+			);
+			const run = spawnSync(BASH!, [file], { encoding: 'utf8' });
+			return { status: run.status, out: run.stdout };
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}
+
+	itParses('refuses a target that declares no format when the deployment is on 2', () => {
+		const { status, out } = preflight('2', '');
+		expect(status).toBe(10);
+		expect(out).toContain('reads data format 1, but this deployment is on format 2');
+		expect(out).not.toContain('CONTINUED');
+	});
+
+	itParses('lets a target on the same or a later format through', () => {
+		expect(preflight('2', '2').out).toContain('CONTINUED');
+		expect(preflight('2', '3').out).toContain('CONTINUED');
+		expect(preflight('1', '').out).toContain('CONTINUED');
+	});
+
+	itParses('does not refuse when the registry gave no answer', () => {
+		const { status, out } = preflight('2', null);
+		expect(status).toBe(0);
+		expect(out).toContain('CONTINUED');
 	});
 });
 
@@ -336,6 +429,30 @@ describe('exit-code contract', () => {
 			logs: "[FATAL] SYSTEMD_PM2: this deployment's PM2 is supervised by systemd, and the daemon\n",
 			severity: 'warning',
 			why: 'systemd guard, app untouched'
+		},
+		{
+			code: 10,
+			logs: '[FATAL] DATA_FORMAT: @selvajs/selva@4.20.0 reads data format 1, but this deployment is on format 2.\n',
+			severity: 'warning',
+			why: 'data format guard, app untouched'
+		},
+		{
+			code: 11,
+			logs: "[FATAL] PM2_NAME_TAKEN: pm2's 'selva-compute' runs from /home/selva/selva, not from this install (/home/selva/selva-test).\n",
+			severity: 'warning',
+			why: 'another install owns the pm2 name, app untouched'
+		},
+		{
+			code: 12,
+			logs: "[FATAL] NOT_STOPPED: something still answers on port 3001 after 'pm2 stop selva-compute'.\n",
+			severity: 'warning',
+			why: 'the app outlived the stop, nothing installed'
+		},
+		{
+			code: 13,
+			logs: '[FATAL] NOT_DOWNLOADABLE: npm lists @selvajs/selva@4.21.0 but has not served its files after 5 minutes.\n',
+			severity: 'warning',
+			why: 'release not downloadable yet, app untouched'
 		}
 	];
 
@@ -503,6 +620,120 @@ describe('Node engine mismatch is never a green success (issue #176)', () => {
 	});
 });
 
+describe('the update only replaces a process it controls, run for real', () => {
+	// An update reported success on a server whose app it never restarted: pm2
+	// stopped and started an entry, the process serving the port lived on, npm
+	// replaced the files under it, and the health probe took its 200 for the new
+	// version. Every page then named scripts and styles that no longer existed.
+	const HEALTH = (instanceId: string) =>
+		`{"status":"ok","instanceId":"${instanceId}","version":"4.21.0-beta.13"}`;
+
+	/**
+	 * Runs the ownership guard, the stop and the port check cut from the generated
+	 * script. `owner` is the directory pm2 reports for the app; `answers` are the
+	 * bodies `curl` returns in order, the last one repeating, '' for a silent port.
+	 */
+	function stopStep(owner: string, answers: string[]) {
+		const script = runner('4.21.0-beta.13', 'beta');
+		const helpers = script.slice(
+			script.indexOf('json_field() {'),
+			script.indexOf('# Under systemd,')
+		);
+		const fragment = script.slice(
+			script.indexOf('OWNER=$(app_dir)'),
+			script.indexOf('# 4. Run npm update.')
+		);
+		const dir = mkdtempSync(join(tmpdir(), 'selva-runner-'));
+		const file = join(dir, 'stop.sh');
+		const bodies = join(dir, 'bodies');
+		try {
+			writeFileSync(bodies, answers.join('\n') + '\n');
+			writeFileSync(
+				file,
+				[
+					'APP=selva-compute',
+					'PORT=3001',
+					'ECOSYSTEM=/srv/selva-test/ecosystem.config.cjs',
+					'HERE=/srv/selva-test',
+					`BODIES=${shellQuote(bodies.replace(/\\/g, '/'))}`,
+					'pm2_stub() { echo "PM2 $*"; }',
+					'PM2=pm2_stub',
+					`app_dir() { printf %s ${shellQuote(owner)}; }`,
+					'wait_until_stopped() { :; }',
+					'sleep() { :; }',
+					'curl() { head -1 "$BODIES"; if [ "$(wc -l < "$BODIES")" -gt 1 ]; then tail -n +2 "$BODIES" > "$BODIES.next" && mv "$BODIES.next" "$BODIES"; fi; }',
+					helpers,
+					fragment,
+					'echo CONTINUED'
+				].join('\n')
+			);
+			const run = spawnSync(BASH!, [file], { encoding: 'utf8' });
+			return { status: run.status, out: run.stdout };
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}
+
+	itParses('goes on once the stopped app has left the port', () => {
+		const { status, out } = stopStep('/srv/selva-test', [HEALTH('old'), '']);
+		expect(status).toBe(0);
+		expect(out).toContain('PM2 stop selva-compute');
+		expect(out).toContain('CONTINUED');
+	});
+
+	itParses('goes on when pm2 has no app of that name yet', () => {
+		expect(stopStep('', ['']).out).toContain('CONTINUED');
+	});
+
+	itParses("refuses to stop a pm2 app that another install's directory owns", () => {
+		const { status, out } = stopStep('/srv/selva', [HEALTH('old')]);
+		expect(status).toBe(11);
+		expect(out).toContain("PM2_NAME_TAKEN: pm2's 'selva-compute' runs from /srv/selva,");
+		expect(out).not.toContain('PM2 stop');
+		expect(out).not.toContain('CONTINUED');
+	});
+
+	itParses('refuses to install under a process that outlived the stop', () => {
+		const { status, out } = stopStep('/srv/selva-test', [HEALTH('old')]);
+		expect(status).toBe(12);
+		expect(out).toContain('NOT_STOPPED: something still answers on port 3001');
+		expect(out).not.toContain('CONTINUED');
+	});
+
+	itParses('refuses when a different process took the port over', () => {
+		// Restarted by whatever really runs it: a new process, but started before
+		// npm replaced the files, so still the old build.
+		const { status } = stopStep('/srv/selva-test', [HEALTH('old'), HEALTH('respawned')]);
+		expect(status).toBe(12);
+	});
+
+	it('checks both before npm touches the files', () => {
+		const script = runner();
+		const npm = script.indexOf('Updating @selvajs/* packages');
+		expect(script.indexOf('PM2_NAME_TAKEN')).toBeLessThan(script.indexOf('Stopping $APP'));
+		expect(script.indexOf('NOT_STOPPED')).toBeGreaterThan(script.indexOf('Stopping $APP'));
+		expect(script.indexOf('NOT_STOPPED')).toBeLessThan(npm);
+	});
+
+	it('names the pm2 app from the ecosystem file, not a fixed string', () => {
+		const script = runner();
+		expect(script).toContain('require(process.argv[1]).apps[0].name');
+		expect(script).not.toMatch(/"\$PM2" (stop|delete|restart) selva-compute/);
+	});
+
+	it('classifies both aborts as the app still serving', () => {
+		const taken = deriveOutcome(
+			11,
+			"[FATAL] PM2_NAME_TAKEN: pm2's 'selva-compute' runs from /home/selva/selva, not from this install (/home/selva/selva-test).\n"
+		);
+		expect(taken.severity).toBe('warning');
+		expect(taken.title).toContain('/home/selva/selva');
+		expect(deriveOutcome(12, '[FATAL] NOT_STOPPED: something still answers\n').title).toContain(
+			'Nothing was installed'
+		);
+	});
+});
+
 describe('a rollback names the cause the health endpoint reported', () => {
 	// Verbatim body from a real deployment: 4.14.0 installed and started fine,
 	// but its migrations were never applied, so /api/health held at 503 for the
@@ -525,7 +756,7 @@ describe('a rollback names the cause the health endpoint reported', () => {
 	function classify(body: string, tag = 'latest'): string {
 		const script = runner();
 		const start = script.indexOf('  if echo "$BODY" | grep -q \'"expected":\'');
-		const end = script.indexOf('rm -f /tmp/selva-health.$$', start);
+		const end = script.indexOf('  rm -f "$HEALTH_BODY"', start);
 		expect(start).toBeGreaterThan(-1);
 		expect(end).toBeGreaterThan(start);
 

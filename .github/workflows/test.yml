@@ -2,11 +2,12 @@ name: Test
 
 on:
   pull_request:
-  # Push catches what the PR trigger misses: direct pushes (routine on beta) and
-  # Dependabot auto-merges. Without beta here, beta's first lint, fixture and
-  # changeset check was the promotion PR. Cron catches toolchain drift.
+  # Push catches Dependabot auto-merges to main. Beta pushes run this through
+  # release.yml (workflow_call), which publishes only once it passes: a separate
+  # beta trigger here ran every check twice. Cron catches toolchain drift.
   push:
-    branches: [main, beta]
+    branches: [main]
+  workflow_call:
   schedule:
     - cron: '0 6 * * 1' # Mondays 06:00 UTC
 
@@ -21,6 +22,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Skips the .NET and Supabase jobs when nothing they read changed.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      dotnet: ${{ github.event_name == 'schedule' || steps.filter.outputs.dotnet == 'true' }}
+      supabase: ${{ github.event_name == 'schedule' || steps.filter.outputs.supabase == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Without a base, paths-filter diffs a beta push against main: all of beta, so
+      # every filter matched on every push. Diffing against `before` instead would
+      # drop the changes of pushes that concurrency cancelled. The last green
+      # Release run on beta is the last commit these jobs passed on. No green run
+      # leaves the base empty, which falls back to main: everything runs.
+      - name: Find beta's last tested commit
+        id: base
+        if: github.event_name == 'push' && github.ref == 'refs/heads/beta'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=beta&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty')
+          echo "Last green beta run: ${sha:-<none>}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # `every`: a file counts only if it matches the brace list and is not
+      # Markdown, so release commits' CHANGELOG and README edits trigger nothing.
+      # Dependency changes reach the Supabase job through pnpm-lock.yaml, so a
+      # version bump in a package.json alone does not.
+      - id: filter
+        if: github.event_name != 'schedule'
+        uses: dorny/paths-filter@v3
+        with:
+          base: ${{ steps.base.outputs.sha }}
+          predicate-quantifier: every
+          filters: |
+            dotnet:
+              # The .NET tests also read the golden wire and codec fixtures.
+              - '{Plugin/**,packages/schemas/fixtures/**,packages/schemas/*-schema.json,global.json,.github/actions/dotnet-test/**,.github/workflows/test.yml}'
+              - '!**/*.md'
+            supabase:
+              - '{packages/providers/supabase/{src,supabase}/**,packages/providers/supabase/vitest.config.ts,packages/platform/src/**,packages/schemas/src/**,packages/schemas/*-schema.json,pnpm-lock.yaml,.github/workflows/test.yml}'
+              - '!**/*.md'
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -46,6 +94,10 @@ jobs:
       # names, and the dev/ and examples/ inventories (STRUCTURE.md).
       - name: Check fixtures
         run: node scripts/develop/check-fixtures.mjs
+
+      # Tests for the repo's own scripts, the signature check above among them. Offline.
+      - name: Test repo scripts
+        run: pnpm test:scripts
 
       # Mixed or misnamed changesets only fail in `changeset version`, i.e. in
       # the release job after the test gate has already passed.
@@ -97,19 +149,14 @@ jobs:
           elif [ -n "$BETA_BASE" ]; then
             export SCHEMA_GUARD_BASE_REF="$BETA_BASE"
           fi
-          pnpm generate
-          if ! git diff --exit-code -- \
-            packages/schemas/src/generated \
-            Plugin/Selva.Schema/Models/UISchema.Generated.cs \
-            Plugin/Selva.Schema/Models/Wire.Generated.cs \
-            Plugin/Selva.Schema/Constants/SchemaVersion.cs; then
-            echo "::error::Generated code is out of date. Run 'pnpm generate' and commit the result."
+          if ! pnpm check:generated; then
+            echo "::error::Generated code check failed (see above). Run 'pnpm generate' and commit the result."
             exit 1
           fi
 
-      # lint, check, type-check and test all run through turbo, which keys each
-      # task on its own inputs, and all four depend on `^build` — so a restored
-      # cache skips the ~75s build they would otherwise each trigger.
+      # lint, lint:types, check, type-check and test all run through turbo, which
+      # keys each task on its own inputs, and all but lint depend on `^build` — so
+      # a restored cache skips the ~75s build they would otherwise each trigger.
       #
       # Cache only .turbo/cache (the task outputs). The rest of .turbo is daemon
       # state and logs, which must not travel between runners.
@@ -139,6 +186,7 @@ jobs:
 
       - run: pnpm format:check
       - run: pnpm lint
+      - run: pnpm lint:types
       - run: pnpm type-check
       - run: pnpm check
 
@@ -160,6 +208,8 @@ jobs:
   # The provider's conformance and RLS suites against a real stack: the JS job
   # above skips them. SELVA_REQUIRE_SUPABASE turns a skip into a failure here.
   supabase:
+    needs: changes
+    if: needs.changes.outputs.supabase == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -169,7 +219,17 @@ jobs:
 
       - name: Start Supabase
         working-directory: packages/providers/supabase
-        run: pnpm exec supabase start -x studio,logflare,vector,imgproxy,edge-runtime,postgres-meta,mailpit
+        # The stack's 544xx ports sit inside the runner's ephemeral range, so an
+        # image-pull connection can occasionally hold 54422 ("address already in
+        # use"). A second attempt picks different ephemeral ports.
+        run: |
+          for attempt in 1 2 3; do
+            pnpm exec supabase start -x studio,logflare,vector,imgproxy,edge-runtime,postgres-meta,mailpit && exit 0
+            echo "supabase start failed (attempt $attempt)"
+            pnpm exec supabase stop --no-backup || true
+            sleep 5
+          done
+          exit 1
 
       - name: Write .env.test
         working-directory: packages/providers/supabase
@@ -187,35 +247,24 @@ jobs:
           SELVA_REQUIRE_SUPABASE: '1'
         run: pnpm exec turbo run test --filter=@selvajs/supabase-provider --env-mode=loose --force
 
-  # Rhino-free .NET libraries; runs in parallel with the JS job. The
-  # Rhino-coupled Selva.GH tests still need a Windows+Rhino runner.
+  # Rhino-free .NET libraries; runs in parallel with the JS job.
   dotnet:
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/dotnet-test
 
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
-
-      # Keyed on csproj files: no packages.lock.json exists, so setup-dotnet's
-      # built-in cache can't be used.
-      - uses: actions/cache@v6
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('Plugin/**/*.csproj') }}
-          restore-keys: |
-            nuget-${{ runner.os }}-
-
-      - name: Test Selva.Schema (migration, validation)
-        run: dotnet test Plugin/Selva.Tests/Selva.Tests.csproj --nologo
-
-      - name: Test Selva.Slva (mesh codec + fixture contracts)
-        run: dotnet test Plugin/Selva.Slva.Tests/Selva.Slva.Tests.csproj --nologo
-
-      # SVG snapshots are deterministic: glyph advances come from the bundled
-      # font via FontMetrics, not the host's installed fonts.
-      - name: Test Selva.Drawing (model + layout + SVG snapshots)
-        run: dotnet test Plugin/Selva.Drawing.Tests/Selva.Drawing.Tests.csproj --nologo
+  # Rhino 9 on Windows is the primary platform, and the GDI+ raster tests and the
+  # Windows Credential Manager round trip skip on Linux.
+  dotnet-windows:
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
+    runs-on: windows-latest
+    env:
+      # The runner, and the credential it writes, is thrown away after the job.
+      SELVA_CREDENTIAL_STORE_TEST: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/dotnet-test

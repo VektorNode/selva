@@ -26,6 +26,8 @@ export {
 	type ElementKind,
 	HOST_LABELS,
 	isGeometryParamType,
+	drawableKinds,
+	type DrawableKind,
 	layoutItemKind,
 	hostsFor,
 	isSupportedOn,

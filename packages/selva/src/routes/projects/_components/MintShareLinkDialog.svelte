@@ -240,9 +240,9 @@
 						Share URL
 					</p>
 					<div class="flex items-start gap-2">
-						<code class="bg-background min-w-0 flex-1 rounded-sm p-2 font-mono text-xs break-all"
-							>{mintedShareUrl}</code
-						>
+						<code class="bg-background min-w-0 flex-1 rounded-sm p-2 font-mono text-xs break-all">
+							{mintedShareUrl}
+						</code>
 						<Button
 							size="sm"
 							variant={copied ? 'default' : 'outline'}

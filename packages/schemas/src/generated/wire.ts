@@ -5,19 +5,10 @@
  * and run `pnpm generate` at the repo root to regenerate it.
  */
 
-import type { ParamType } from './schema.js';
+import type { GeometryKind, ParamType } from './schema.js';
 
-export type GeometryKind =
-	| 'point'
-	| 'pointCloud'
-	| 'curve'
-	| 'surface'
-	| 'polysurface'
-	| 'extrusion'
-	| 'mesh'
-	| 'subd'
-	| 'block';
 export type SolveEndedKind = 'ok' | 'blocked' | 'aborted' | 'error';
+export type InventoryValueKind = 'slider' | 'panel' | 'toggle' | 'valueList' | 'persistent';
 
 /**
  * Messages and runtime state the plugin, the Selva server and the browser exchange. Never saved into a .gh, so it carries no schemaVersion: the fixtures in fixtures/wire/ pin it instead.
@@ -151,6 +142,10 @@ export interface SolveOutcome {
 	 * The solve was stopped before it finished.
 	 */
 	aborted: boolean;
+	/**
+	 * Output ids (the Context Bake's InstanceGuid) whose files a preview solve skipped. They are made by a full solve of the same inputs. Absent outside a preview.
+	 */
+	deferred?: string[];
 }
 export interface SolveStartedPayload {}
 export interface SolveEndedPayload {
@@ -351,4 +346,155 @@ export interface SelvaUploadResult {
 	url?: string;
 	error?: string;
 	cancelled?: boolean;
+}
+export interface DocumentInventory {
+	/**
+	 * Selva plugin version that built it.
+	 */
+	extractedWith: string;
+	libraries: InventoryLibrary[];
+	components: InventoryComponent[];
+	values: InventoryValue[];
+	scripts: InventoryScript[];
+	wires: InventoryWires;
+	/**
+	 * Objects the file holds that the Compute server could not create: their type is in no plugin it loaded, or in an older release of one that lacks it. Grasshopper drops them on load, so `components` never lists them. Absent from inventories built before it was read.
+	 */
+	unloaded?: InventoryUnloaded[];
+}
+export interface InventoryLibrary {
+	/**
+	 * GH_AssemblyInfo id. Empty GUID for Grasshopper itself.
+	 */
+	id: string;
+	/**
+	 * Plugin name.
+	 */
+	name: string;
+	/**
+	 * Plugin author.
+	 */
+	author: string;
+	/**
+	 * Version the author saved the file with.
+	 */
+	version: string;
+	/**
+	 * Part of Grasshopper or Rhino, so always present.
+	 */
+	core: boolean;
+	/**
+	 * Version loaded on the Compute server that built the inventory. Absent when the server has not loaded the plugin.
+	 */
+	serverVersion?: string;
+}
+export interface InventoryComponent {
+	/**
+	 * InstanceGuid: survives saves, so it matches the same object across versions.
+	 */
+	id: string;
+	/**
+	 * ComponentGuid of its type.
+	 */
+	type: string;
+	/**
+	 * Type name.
+	 */
+	name: string;
+	/**
+	 * Nickname, when it differs from the name.
+	 */
+	nickname?: string;
+	/**
+	 * Id of the library that provides it; empty when unknown.
+	 */
+	library?: string;
+	/**
+	 * An outdated component that Grasshopper only upgrades when the file is opened and re-saved.
+	 */
+	obsolete: boolean;
+}
+export interface InventoryValue {
+	/**
+	 * InstanceGuid of the object, or "componentId/i2" for data internalised in a component's input 2: headless loads regenerate some parameter ids.
+	 */
+	id: string;
+	/**
+	 * The component an input parameter belongs to.
+	 */
+	owner?: string;
+	kind: InventoryValueKind;
+	/**
+	 * Nickname of the object, or "Component › Input".
+	 */
+	label: string;
+	/**
+	 * The value as text, cut at 500 characters. Empty when it looks like a secret.
+	 */
+	text: string;
+	/**
+	 * Hash of the full text, so a change past the cut is still seen.
+	 */
+	sha256: string;
+	min?: number;
+	max?: number;
+	/**
+	 * Names of the secret rules the text matched. Never the matched text.
+	 */
+	secrets?: string[];
+}
+export interface InventoryScript {
+	id: string;
+	/**
+	 * Nickname of the component.
+	 */
+	label: string;
+	/**
+	 * csharp, python3, ironpython2, vb or unknown.
+	 */
+	language: string;
+	/**
+	 * Hash of the source.
+	 */
+	sha256: string;
+	lineCount: number;
+	/**
+	 * First 8 hex characters of each line's sha256 (trailing whitespace trimmed), enough to count added and removed lines.
+	 */
+	lineHashes: string[];
+	/**
+	 * Names of the secret rules the source matched. Never the matched text.
+	 */
+	secrets: string[];
+}
+export interface InventoryWires {
+	count: number;
+	/**
+	 * Hash of the sorted source→target id pairs.
+	 */
+	sha256: string;
+}
+export interface InventoryUnloaded {
+	/**
+	 * InstanceGuid, as the archive stores it.
+	 */
+	id: string;
+	/**
+	 * ComponentGuid of its type.
+	 */
+	type: string;
+	/**
+	 * Type name, as the archive stores it.
+	 */
+	name: string;
+	/**
+	 * Id of the library the archive says provides it; absent when the archive does not say.
+	 */
+	library?: string;
+}
+export interface ScriptSource {
+	id: string;
+	label: string;
+	language: string;
+	source: string;
 }

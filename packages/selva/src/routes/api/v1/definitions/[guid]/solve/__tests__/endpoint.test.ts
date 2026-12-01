@@ -8,9 +8,9 @@
  * access — the token grants one definition on one channel, and nothing on this
  * path validates it.
  *
- * These tests never reach a compute server: every assertion lands on a gate that
- * runs before `resolveServerForOrg`. The "admitted" cases assert only that a
- * request got *past* the gate under test.
+ * No compute server is configured here, so a request that clears every gate
+ * stops at server resolution with 503 COMPUTE_UNAVAILABLE. That is what the
+ * "admitted" cases assert.
  */
 
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
@@ -106,10 +106,9 @@ describe('POST /api/v1/definitions/{guid}/solve — access', () => {
 			body: { inputs: [], values: {} }
 		});
 
-		// Fails later at compute resolution (no server configured) — the point is
-		// that it was neither 401 nor 404.
-		expect(res.status).not.toBe(401);
-		expect(res.status).not.toBe(404);
+		// No compute server is configured, so an admitted request stops there.
+		expect(res.status).toBe(503);
+		expect((res.json as { code?: string }).code).toBe('COMPUTE_UNAVAILABLE');
 	});
 });
 
@@ -140,7 +139,7 @@ describe('POST /api/v1/definitions/{guid}/solve — body', () => {
 			body: { inputs: [], values: {}, definitionUrl: `local:${def.record.guid}` }
 		});
 
-		expect(res.status).not.toBe(400);
+		expect(res.status).toBe(503);
 	});
 
 	it('rejects an invalid channel', async () => {
@@ -155,5 +154,41 @@ describe('POST /api/v1/definitions/{guid}/solve — body', () => {
 		});
 
 		expect(res.status).toBe(400);
+	});
+});
+
+describe('POST /api/v1/definitions/{guid}/solve — detached (Prefer: respond-async)', () => {
+	it('answers 202 at once, and the poll returns what the request would have', async () => {
+		tp = await freshProviders();
+		const { alice, bob, alicesPrivate } = await seedAcme(tp);
+		const def = await seedDefinition(tp, { projectId: alicesPrivate.id, ownerId: alice.id });
+		const aliceLocals = await actAs(tp, alice.id);
+
+		const accepted = await call(POST, {
+			locals: aliceLocals,
+			params: { guid: def.record.guid },
+			headers: { Prefer: 'respond-async' },
+			body: { inputs: [], values: {} }
+		});
+		expect(accepted.status).toBe(202);
+		const { solveId } = accepted.json as { solveId: string };
+
+		const solves = await import('../../../../solves/[solveId]/+server.js');
+		// Another user can't tell the solve exists.
+		const stranger = await call(solves.GET, {
+			locals: await actAs(tp, bob.id),
+			params: { solveId },
+			url: `http://test.local/api/v1/solves/${solveId}?wait=0`
+		});
+		expect(stranger.status).toBe(404);
+
+		// No compute server is configured, so the solve ends in the same 503 a synchronous one gets.
+		const polled = await call(solves.GET, {
+			locals: aliceLocals,
+			params: { solveId },
+			url: `http://test.local/api/v1/solves/${solveId}?wait=5`
+		});
+		expect(polled.status).toBe(503);
+		expect((polled.json as { code?: string }).code).toBe('COMPUTE_UNAVAILABLE');
 	});
 });

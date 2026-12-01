@@ -18,25 +18,27 @@ import {
 	parseBody,
 	parseDefinitionListOptions,
 	parseParam,
+	PublishVersionBodySchema,
 	readForm,
 	requireCaller,
 	requireUpload,
-	throwZodError
+	throwZodError,
+	UpdateDefinitionBodySchema
 } from '../api/index.js';
 import type { ApiHandler } from '../api/index.js';
-import { toDefinitionListItem, toSourceDocumentId, type DefinitionStatus } from '@selvajs/platform';
 import {
-	CreateDefinitionInputSchema,
-	GuidSchema,
-	PublishVersionInputSchema,
-	UpdateMetadataInputSchema
-} from '@selvajs/platform/definitions';
+	definitionPaths,
+	toDefinitionListItem,
+	toSourceDocumentId,
+	type DefinitionStatus
+} from '@selvajs/platform';
+import { CreateDefinitionInputSchema, GuidSchema } from '@selvajs/platform/definitions';
 import type { DefinitionVersion } from '@selvajs/platform';
 import { requireCanCreateDefinition, requireEditableDefinition } from '../access/index.js';
 import { COVER_IMAGE_CONTENT_TYPES, GH_EXTENSIONS } from '@selvajs/platform';
 import { resolveServerForOrg } from '../compute/index.js';
 import {
-	fetchSchemaFromCompute,
+	extractSchemaForUpload,
 	getVisibleDefinition,
 	listEditableDefinitionsByDocument,
 	listVisibleDefinitions,
@@ -46,6 +48,7 @@ import {
 	resolveAccessibleProjects
 } from '../definitions/index.js';
 import { definitionService } from './services.js';
+import { guardPlugins } from './definitionVersions.js';
 
 const LISTABLE_STATUSES: DefinitionStatus[] = ['draft', 'published', 'archived'];
 
@@ -163,7 +166,11 @@ export const createDefinition: ApiHandler = async (req) => {
 	const server = await resolveServerForOrg(ctx, project.orgId, req.deps.computeServer, {
 		definitionPin: parsed.data.computeServerId ?? null
 	});
-	const schema = await fetchSchemaFromCompute(fileData, server);
+	const { schema, inventory, savedValues, savedValuesLater } = await extractSchemaForUpload(
+		fileData,
+		server
+	);
+	guardPlugins(inventory, formText(form, 'acceptMissingPlugins') === 'true');
 
 	const service = definitionService(req.deps);
 	const { record, version } = await service.create(
@@ -182,7 +189,9 @@ export const createDefinition: ApiHandler = async (req) => {
 			coverImage: parsed.data.coverImage
 		},
 		fileData,
-		schema
+		schema,
+		inventory,
+		savedValues ?? savedValuesLater
 	);
 
 	let coverImage = record.coverImage;
@@ -201,7 +210,8 @@ export const createDefinition: ApiHandler = async (req) => {
 		}
 	}
 
-	return created({ guid, version, coverImage });
+	const { inventory: _inventory, ...listed } = version;
+	return created({ guid, version: listed, coverImage });
 };
 
 /** `schema` is a large blob, served on demand by `/versions/{versionId}/schema`. */
@@ -257,7 +267,7 @@ export const deleteDefinition: ApiHandler = async (req) => {
 export const updateDefinition: ApiHandler = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const { ctx, record } = await requireEditableDefinition(req, guid);
-	const patch = await parseBody(req.request, UpdateMetadataInputSchema);
+	const patch = await parseBody(req.request, UpdateDefinitionBodySchema);
 	// Moving needs the same rights on the destination as uploading there, and a
 	// key scoped to the source project must not carry the definition out of it.
 	if (patch.projectId && patch.projectId !== record.projectId) {
@@ -297,7 +307,7 @@ export const getDefinitionSchema: ApiHandler = async (req) => {
  */
 export const publishDefinition: ApiHandler = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
-	const { versionId } = await parseBody(req.request, PublishVersionInputSchema, { missingAs: {} });
+	const { versionId } = await parseBody(req.request, PublishVersionBodySchema, { missingAs: {} });
 
 	const { ctx } = await requireEditableDefinition(req, guid);
 	return { body: { version: await definitionService(req.deps).publish(ctx, guid, versionId) } };
@@ -317,4 +327,19 @@ export const uploadDefinitionImage: ApiHandler = async (req) => {
 	return {
 		body: { coverImage: await definitionService(req.deps).saveCoverImage(ctx, guid, data) }
 	};
+};
+
+/** The cover image's bytes, by the same visibility rule as the definition. */
+export const getDefinitionImage: ApiHandler = async (req) => {
+	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
+	const { ctx } = requireCaller(req);
+
+	const record = await getVisibleDefinition(ctx, guid, req.deps);
+	if (!record) apiError(404, ApiErrorCode.NOT_FOUND, 'Definition not found');
+	const bytes = record.coverImage ? await req.deps.storage.get(definitionPaths.image(guid)) : null;
+	if (!bytes) apiError(404, ApiErrorCode.NOT_FOUND, 'This definition has no cover image');
+
+	return new Response(Buffer.from(bytes), {
+		headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=60' }
+	});
 };

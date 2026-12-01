@@ -16,6 +16,9 @@ import {
 	type Endpoint,
 	type HttpMethod,
 	SolveBodySchema,
+	UpdateDefinitionBodySchema,
+	PublishVersionBodySchema,
+	CreateShareLinkBodySchema,
 	CreateProjectBodySchema,
 	UpdateProjectBodySchema,
 	AddProjectMemberBodySchema,
@@ -104,6 +107,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		method: 'POST',
 		path: '/definitions',
 		scope: 'upload',
+		longRunning: true,
 		idempotent: true,
 		summary: 'Create a definition from a Grasshopper file.',
 		response: 'object',
@@ -116,7 +120,13 @@ export const V1_ENDPOINTS: Endpoint[] = [
 			{ field: 'category', required: false, description: 'Grouping label.' },
 			{ field: 'tags', required: false, description: 'Comma-separated tags.' },
 			{ field: 'image', required: false, description: 'Cover image.' },
-			{ field: 'computeServerId', required: false, description: 'Pin to a compute server.' }
+			{ field: 'computeServerId', required: false, description: 'Pin to a compute server.' },
+			{
+				field: 'acceptMissingPlugins',
+				required: false,
+				description:
+					'`true` uploads a file that needs a plugin, or a component, the Compute server lacks. Without it, such a file is refused with 422.'
+			}
 		],
 		errors: [400, 403, 422, 503]
 	},
@@ -136,6 +146,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		scope: 'write',
 		summary: 'Update definition metadata.',
 		response: 'empty',
+		requestBody: UpdateDefinitionBodySchema,
 		errors: [400, 404]
 	},
 	{
@@ -176,14 +187,36 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		method: 'POST',
 		path: '/definitions/{guid}/versions',
 		scope: 'upload',
+		longRunning: true,
 		idempotent: true,
 		summary: 'Upload a new version.',
 		response: 'object',
 		status: 201,
 		multipart: [
 			{ field: 'file', required: true, description: 'The `.gh` or `.ghx` file.' },
-			{ field: 'changeNote', required: false, description: 'Truncated to 1000 characters.' }
+			{
+				field: 'changeNote',
+				required: false,
+				description: 'Markdown, at most 10,000 characters. Longer is refused with 400.'
+			},
+			{
+				field: 'acceptMissingPlugins',
+				required: false,
+				description:
+					'`true` uploads a file that needs a plugin, or a component, the Compute server lacks. Without it, such a file is refused with 422.'
+			}
 		],
+		errors: [400, 404, 422, 503]
+	},
+	{
+		method: 'POST',
+		path: '/definitions/{guid}/versions/check',
+		scope: 'upload',
+		longRunning: true,
+		summary:
+			'Dry run of an upload: validates the file through Compute and diffs it against the version it would follow, form and inventory. Writes nothing.',
+		response: 'object',
+		multipart: [{ field: 'file', required: true, description: 'The `.gh` or `.ghx` file.' }],
 		errors: [400, 404, 422, 503]
 	},
 	{
@@ -211,12 +244,54 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		errors: [404]
 	},
 	{
+		method: 'GET',
+		path: '/definitions/{guid}/versions/{versionId}/changes',
+		scope: 'read',
+		summary:
+			'What this version changed in inputs, outputs and settings, against `?against=<versionId>` or the version before it.',
+		returns:
+			'Editors also get `inventory`: warnings about the file (missing plugins, components the server could not load, version mismatches), `plugins` with the version each was saved with beside the one the Compute server had loaded, and what changed inside it (plugins, components, values, scripts, wiring).',
+		response: 'object',
+		errors: [404]
+	},
+	{
+		method: 'POST',
+		path: '/definitions/{guid}/versions/{versionId}/inventory',
+		scope: 'upload',
+		summary:
+			"Re-read a version's inventory from its stored file through Compute: for versions uploaded before inventories, or after installing a missing plugin.",
+		returns: '`summary`, `warnings` and `plugins`, as in the `inventory` of `/changes`.',
+		longRunning: true,
+		response: 'object',
+		errors: [404, 422, 503]
+	},
+	{
+		method: 'GET',
+		path: '/definitions/{guid}/versions/{versionId}/scripts/{scriptId}',
+		scope: 'upload',
+		summary:
+			"One script component's code in this version and in `?against=<versionId>` or the version before, with a line diff. Read from the stored files through Compute, never kept.",
+		response: 'object',
+		errors: [404, 422, 503]
+	},
+	{
 		method: 'POST',
 		path: '/definitions/{guid}/publish',
 		scope: 'upload',
 		summary: 'Promote a version to live.',
 		response: 'object',
+		requestBody: PublishVersionBodySchema,
 		errors: [400, 404]
+	},
+	{
+		method: 'GET',
+		path: '/definitions/{guid}/image',
+		scope: 'read',
+		summary:
+			'The cover image, as WebP. 404 when there is none. `coverImage` on the record is a browser URL that needs a session; this one takes a key.',
+		response: 'binary',
+		contentType: 'image/webp',
+		errors: [404]
 	},
 	{
 		method: 'POST',
@@ -243,6 +318,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		summary: 'Create a share link. The raw token is returned once and never again.',
 		response: 'object',
 		status: 201,
+		requestBody: CreateShareLinkBodySchema,
 		errors: [400, 404]
 	},
 	{
@@ -309,6 +385,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		scope: 'read',
 		summary: 'List project members.',
 		response: 'collection',
+		returns: 'Each item has `displayName`, or null when the member never set one. No emails.',
 		errors: [403, 404]
 	},
 	{
@@ -394,7 +471,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		method: 'GET',
 		path: '/orgs/{orgId}/invites',
 		scope: 'read',
-		summary: 'List pending invites.',
+		summary: 'List pending invites. Browser session only: an API key gets 403.',
 		response: 'collection',
 		errors: [403]
 	},
@@ -402,7 +479,8 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		method: 'POST',
 		path: '/orgs/{orgId}/invites',
 		scope: 'write',
-		summary: 'Invite someone to the org. The accept URL is returned once.',
+		summary:
+			'Invite someone to the org. The accept URL is returned once. Browser session only: an API key gets 403.',
 		response: 'object',
 		status: 201,
 		requestBody: CreateInviteBodySchema,
@@ -421,7 +499,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		path: '/orgs/{orgId}/invites/{id}/resend',
 		scope: 'write',
 		summary:
-			'Re-send an invite. Issues a replacement and revokes the original, so the previous link stops working.',
+			'Re-send an invite. Issues a replacement and revokes the original, so the previous link stops working. Browser session only: an API key gets 403.',
 		response: 'object',
 		status: 201,
 		errors: [403, 404, 409]
@@ -553,6 +631,26 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		internal: true,
 		response: 'object',
 		errors: [400, 401, 410]
+	},
+	{
+		method: 'GET',
+		path: '/solves/{solveId}',
+		scope: 'read',
+		summary:
+			'Long-polls a solve started with `Prefer: respond-async`. 202 while it runs; then the response the solve route would have returned.',
+		internal: true,
+		response: 'object',
+		query: [{ name: 'wait', description: 'Seconds to wait for the result, up to 25.' }],
+		errors: [404]
+	},
+	{
+		method: 'DELETE',
+		path: '/solves/{solveId}',
+		scope: 'solve',
+		summary: 'Cancels a solve started with `Prefer: respond-async`, or drops its held result.',
+		internal: true,
+		response: 'empty',
+		errors: [404]
 	},
 	{
 		method: 'POST',

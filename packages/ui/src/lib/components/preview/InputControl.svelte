@@ -29,6 +29,7 @@
 		GeometryInput,
 		NumberInput,
 		SegmentedInput,
+		SketchInput,
 		TextInput,
 		TileInput
 	} from '#lib/components/preview/inputs/index.js';
@@ -38,6 +39,7 @@
 		type GeometryPickTarget,
 		type PickKind
 	} from '#lib/contexts/hostContext.svelte.js';
+	import { getSketchContext } from '#lib/contexts/sketchContext.svelte.js';
 	import { getLocaleContext } from '#lib/i18n/localeContext.svelte.js';
 	import { isGeometryParamType, isTriggerItem } from '#lib/schema/host-support.js';
 	import { resolveOptionDisplay } from '#lib/schema/option-display.js';
@@ -76,6 +78,9 @@
 	const hostActions = getHostContext();
 	const { pickGeometry, clearGeometry, onGeometrySummary } = hostActions;
 	const isGeometry = $derived(isGeometryParamType(paramType));
+	// On Selva curves and points are drawn or imported; in Rhino they are picked like any geometry.
+	const sketch = getSketchContext();
+	const drawsCurve = $derived(hostActions.host === 'selva' && isGeometry);
 	const isTrigger = $derived(isTriggerItem(item));
 	const pickTarget = $derived(
 		isGeometry ? hostActions.describeGeometry?.(item.paramId) : undefined
@@ -244,7 +249,7 @@
 			{disabled}
 		/>
 	{:else}
-		<DropdownInput value={single} {config} {assets} onChange={commit} {disabled} />
+		<DropdownInput {inputId} value={single} {config} {assets} onChange={commit} {disabled} />
 	{/if}
 {/snippet}
 
@@ -256,14 +261,15 @@
 	>
 		<span
 			class={tone === 'quiet' ? 'font-normal text-muted-foreground' : 'font-normal text-foreground'}
-			>{label}</span
 		>
+			{label}
+		</span>
 	</Field.Label>
 {/snippet}
 
 {#snippet helpButton()}
 	{#if item.description}
-		<HelpButton {label} description={item.description} />
+		<HelpButton {label} description={item.description} nameTemplate={locale.messages.helpFor} />
 	{/if}
 {/snippet}
 
@@ -291,6 +297,14 @@
 				value,
 				onValueChange: commit
 			})}
+		</div>
+	{/if}
+{:else if drawsCurve}
+	<!-- Nothing for an input that takes neither curves nor points, or where the host cannot encode them: it solves on the definition's own value. -->
+	{#if sketch?.supports(item.paramId)}
+		<div role="group" class="group/field gap-2 min-w-0 flex flex-col">
+			{@render fieldHeader(inputId)}
+			<SketchInput {inputId} paramId={item.paramId} {sketch} {disabled} />
 		</div>
 	{/if}
 {:else if isGeometry}

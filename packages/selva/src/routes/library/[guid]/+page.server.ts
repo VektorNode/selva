@@ -7,15 +7,18 @@ import {
 	getProjectProvider,
 	getOrganizationProvider
 } from '#lib/server/providers.server.js';
+import { isApiError } from '@selvajs/server/api';
 import { asHttpError, requireCanSolve, scoped } from '#lib/server/access.server.js';
-import { tryResolveShareToken } from '#lib/server/shareLinks/resolve.server.js';
-import { getClient } from '#lib/server/compute/engine.server.js';
+import { readShareToken, tryResolveShareToken } from '#lib/server/shareLinks/resolve.server.js';
+import { solveDeadlineFor } from '#lib/server/compute/engine.server.js';
+import { SAVED_VALUES_DEPENDENCY } from '#lib/saved-values.js';
 import {
 	loadDefinitionForRender,
 	DefinitionLoadError
 } from '#lib/server/definitions/loadForRender.server.js';
 
-export const load = (async ({ params, locals, request, url }) => {
+export const load = (async ({ params, locals, request, url, depends }) => {
+	depends(SAVED_VALUES_DEPENDENCY);
 	const meta = getDefinitionMeta();
 
 	const guid = params.guid;
@@ -30,9 +33,14 @@ export const load = (async ({ params, locals, request, url }) => {
 
 	try {
 		// Draft channel and explicit-version picks are editor-only — share tokens
-		// are always live channel on the pointer.
+		// are always live channel on the pointer. A signed-in viewer who can solve
+		// anyway ignores the token: a share-token solve gets no live events and
+		// counts against the link's solve cap.
 		const sharedAccess =
-			channel === 'live' && !explicitVersionId
+			channel === 'live' &&
+			!explicitVersionId &&
+			readShareToken(request, url) !== null &&
+			!(await sessionCanSolve(locals, guid))
 				? await tryResolveShareToken(request, url, guid, 'live', { requireSolve: false })
 				: null;
 		if (sharedAccess) {
@@ -65,11 +73,13 @@ export const load = (async ({ params, locals, request, url }) => {
 			resolveOrgLogo(ctx, record.projectId, locals.log)
 		]);
 
-		// Warm already: loading the definition read its inputs through this client.
-		const { limits } = await getClient(loaded.computeServer, { definitionGuid: guid });
+		const solveDeadlineMs = await solveDeadlineFor(loaded.computeServer);
 
 		return {
 			schema: loaded.schema,
+			// The page repeats this load until the file's saved values are in `schema`.
+			defaultsPending: loaded.defaultsPending,
+			defaultsReading: loaded.defaultsReading,
 			ghDefinition: clientDefUrl,
 			currentDefinition: guid,
 			serverLabel: loaded.computeServer.label,
@@ -84,7 +94,7 @@ export const load = (async ({ params, locals, request, url }) => {
 			shareToken,
 			// The deadline this definition's compute server sets, so the browser's
 			// AbortController doesn't stop a solve the server would still finish.
-			solveDeadlineMs: limits.solveDeadlineMs
+			solveDeadlineMs
 		};
 	} catch (err) {
 		// Let HttpError (from error() calls) bubble up.
@@ -137,6 +147,19 @@ export const load = (async ({ params, locals, request, url }) => {
 		throw err;
 	}
 }) satisfies PageServerLoad;
+
+async function sessionCanSolve(locals: App.Locals, guid: string): Promise<boolean> {
+	if (!locals.ctx || !locals.user) return false;
+	const record = await getDefinitionMeta().get(locals.ctx, guid);
+	if (!record) return false;
+	try {
+		await requireCanSolve(scoped(locals), record.projectId);
+		return true;
+	} catch (err) {
+		if (isApiError(err)) return false;
+		throw err;
+	}
+}
 
 /**
  * Resolve the owning org's logo URL for viewer branding. definition → project →

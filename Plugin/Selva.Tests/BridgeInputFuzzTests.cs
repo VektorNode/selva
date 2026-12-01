@@ -25,27 +25,20 @@ public class BridgeInputFuzzTests
         "requestSyncPreview", "applySyncChanges", "selvaGetAccount", "selvaConnect", "selvaSignIn",
         "selvaUseApiKey", "selvaSignOut", "selvaListTargets", "selvaUpload", "selvaCancel", "hostSaveFile",
         "hostPickFile", "pickGeometry", "clearGeometry", "trigger", "closeDefinition", "editInGrasshopper",
-        "nope"
+        "exportApp", "nope"
     };
 
     private static readonly string[] Fields =
     {
-        "accept", "baseSchemaHash", "changes", "fileName", "origin", "paramId", "request", "requestId",
-        "schema", "schemaOnly", "values", "inputs", "id", "x"
+        "accept", "baseSchemaHash", "changes", "fileName", "key", "name", "origin", "paramId", "request",
+        "requestId", "schema", "schemaOnly", "values", "inputs", "id", "x"
     };
-
-    private static readonly JsonSerializer Serializer = JsonSerializer.Create(
-        new JsonSerializerSettings
-        {
-            TypeNameHandling = TypeNameHandling.None,
-            MetadataPropertyHandling = MetadataPropertyHandling.Ignore
-        });
 
     [Fact]
     public void Parse_NeverThrows_OnRandomMessages()
     {
         var random = new Random(20261027);
-        var parser = new InboundMessageParser(Serializer);
+        var parser = new InboundMessageParser(WireJson.Serializer);
         for (var i = 0; i < Runs; i++)
         {
             var message = RandomMessage(random);

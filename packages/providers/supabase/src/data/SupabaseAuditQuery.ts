@@ -2,14 +2,13 @@ import type {
 	AuditEventRow,
 	AuditQueryFilters,
 	AuditQueryResult,
+	BaseEvent,
 	DomainEvent,
 	IAuditQuery,
 	RequestContext
 } from '@selvajs/platform';
+import { clampPageLimit } from '@selvajs/platform';
 import type { ClientBundle } from './client.js';
-
-const MAX_LIMIT = 200;
-const DEFAULT_LIMIT = 100;
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/;
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -22,11 +21,11 @@ const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
  * Pagination is keyset on `(occurred_at desc, id desc)`; the `id` tie-breaker
  * prevents skipped rows when multiple events land in the same millisecond.
  */
-export class SupabaseAuditQuery implements IAuditQuery {
+export class SupabaseAuditQuery<E extends BaseEvent = DomainEvent> implements IAuditQuery<E> {
 	constructor(private readonly clients: ClientBundle) {}
 
-	async list(_ctx: RequestContext, filters: AuditQueryFilters): Promise<AuditQueryResult> {
-		const limit = clampLimit(filters.limit);
+	async list(_ctx: RequestContext, filters: AuditQueryFilters<E>): Promise<AuditQueryResult<E>> {
+		const limit = clampPageLimit(filters.limit);
 
 		let q = this.clients.serviceClient
 			.from('audit_events')
@@ -70,7 +69,7 @@ export class SupabaseAuditQuery implements IAuditQuery {
 			type: string;
 			actor_id: string;
 			occurred_at: string;
-			data: DomainEvent;
+			data: E;
 		}>;
 
 		const hasMore = fetched.length > limit;
@@ -80,18 +79,12 @@ export class SupabaseAuditQuery implements IAuditQuery {
 		return {
 			rows: page.map((r) => ({
 				id: r.id,
-				type: r.type as DomainEvent['type'],
+				type: r.type as E['type'],
 				actorId: r.actor_id,
 				occurredAt: r.occurred_at,
 				data: r.data
-			})) satisfies AuditEventRow[],
+			})) satisfies AuditEventRow<E>[],
 			nextCursor: hasMore && last ? { occurredAt: last.occurred_at, id: last.id } : null
 		};
 	}
-}
-
-function clampLimit(requested: number | undefined): number {
-	if (!requested || requested <= 0) return DEFAULT_LIMIT;
-	if (requested > MAX_LIMIT) return MAX_LIMIT;
-	return Math.max(1, Math.floor(requested));
 }

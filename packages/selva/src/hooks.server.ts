@@ -15,17 +15,22 @@ import {
 	resolveApiToken
 } from '@selvajs/server/http';
 import { renderThrown, resolveRequestId, REQUEST_ID_HEADER } from '@selvajs/server/logging';
+import { resolveRetentionPolicy, startRetentionJanitor } from '@selvajs/server/ops';
 import {
 	providers,
 	flag,
 	getErrorReporter,
 	getEventSink,
 	getLogger,
+	getSolveMetricSink,
 	lazyLogger
 } from '#lib/server/providers.server.js';
 import { signInMaxAgeMs } from '#lib/server/signInMaxAge.server.js';
 import { apiTokenCodec, apiTokenResolutions } from '#lib/server/apiTokens/token.server.js';
-import { MCP_PATH } from '#lib/server/mcp/path.js';
+import { MCP_FILES_PREFIX, MCP_PATH } from '#lib/server/mcp/path.js';
+import { startStashJanitor } from '#lib/server/mcp/stash-instance.js';
+import { readShareToken } from '#lib/server/shareLinks/resolve.server.js';
+import { looksLikeShareToken } from '#lib/server/shareLinks/token.server.js';
 import { requestMemo } from '#lib/server/requestMemo.server.js';
 import { requestTiming } from '#lib/server/requestTiming.server.js';
 
@@ -39,11 +44,14 @@ const refreshSession = createSessionRefresher(() => providers.auth.sessionRefres
 import { getBootHealth } from '#lib/server/bootHealth.server.js';
 import { checkConfigAtBoot } from '#lib/server/config/boot.server.js';
 import { env } from '#lib/server/env.js';
+import { deniesFraming } from '#lib/server/framing.js';
 import { publicUrl } from '#lib/server/origin.js';
 import { closeAllSolveEventStreams } from '#lib/server/solveEvents/sse.server.js';
 import { findDeploymentDir, startUpdateOutcomeReconciler } from '#lib/server/selfUpdate.server.js';
 import {
 	bootstrapUserSession,
+	hasSetupProof,
+	identifyWithSetupProof,
 	wireHeaderAuthBootstrap
 } from '#lib/server/auth-bootstrap.server.js';
 import {
@@ -71,12 +79,37 @@ let proxyAuthLoginMissWarned = false;
 export const init: ServerInit = () => {
 	checkConfigAtBoot();
 	requestTiming.markBooted();
+	startStashJanitor();
 	// Not in dev: Vite owns the signals there, and HMR would stack a listener per reload.
 	if (!dev) {
 		process.once('SIGINT', closeAllSolveEventStreams);
 		process.once('SIGTERM', closeAllSolveEventStreams);
+		process.once('sveltekit:shutdown', () => void exitAfterShutdown());
 	}
 };
+
+const SHUTDOWN_FLUSH_MS = 3000;
+
+/**
+ * adapter-node closes the HTTP server on SIGINT or SIGTERM, emits this event and
+ * then waits for the event loop to empty. Here it never does (limiter sweeps,
+ * caches, the solve-event bus), so the process sat until pm2's kill timeout and
+ * was SIGKILLed: ten seconds on every stop, restart and update, and the metric
+ * sink's last batch lost. Bounded, so a dead database cannot hold the exit.
+ */
+async function exitAfterShutdown(): Promise<void> {
+	const sink = getSolveMetricSink() as { close?: () => Promise<void> };
+	try {
+		await Promise.race([
+			sink.close?.(),
+			new Promise((resolve) => setTimeout(resolve, SHUTDOWN_FLUSH_MS))
+		]);
+	} catch {
+		// Exiting anyway: a failed flush is not a reason to wait for the SIGKILL.
+	} finally {
+		process.exit(0);
+	}
+}
 
 // One-way transition (zero users → at least one). Once true, permanent —
 // caching it skips a per-request listUsers DB read after the first user exists.
@@ -220,13 +253,21 @@ const routeClassifier = createRouteClassifier({
 	// the asset-class registry (public branding serves to anyone, org/project
 	// assets 401 without a session). `/api/v1/solve-events` holds the SSE stream
 	// (requires a session, checked in the route) and the Compute callback (no
-	// session by nature — a per-solve bearer instead). Nothing else under
-	// `/api/*` carries its own authorization.
+	// session by nature — a per-solve bearer instead). The only other route that
+	// authorizes a request itself is `/api/v1/compute` with a share token: see
+	// `carriesShareToken`.
 	//
 	// No trailing slash on solve-events: the SSE route IS that path, with the
 	// stream in a query param, so a trailing slash would deny the stream while
 	// letting the callback (which has a solveId segment) through.
-	selfGatingPrefixes: ['/api/files/', '/api/v1/solve-events'],
+	//
+	// `/mcp/files/` serves an MCP solve's output files by an unguessable token
+	// that expires within the hour, so a link works where the model hands it on.
+	//
+	// `/api/v1/solves/` reads a detached solve. One a share-link viewer started has
+	// no session behind it, so its unguessable id is the capability; one a user
+	// started is readable by that user only, checked in the route.
+	selfGatingPrefixes: ['/api/files/', '/api/v1/solve-events', '/api/v1/solves/', MCP_FILES_PREFIX],
 	// Static-asset paths SvelteKit/adapter-node serves directly.
 	staticPrefixes: ['/_app/', '/favicon/'],
 	staticPaths: ['/favicon.svg', '/robots.txt']
@@ -236,11 +277,38 @@ const routeClassifier = createRouteClassifier({
 // bug in either is security-relevant.
 export const { isStaticAsset, isSelfGatingApiRoute, isPublicRoute } = routeClassifier;
 
+// The only two routes that honour a share token. A share link is meant to work
+// without an account, so a request that carries one and has no session still
+// reaches the route, which accepts or refuses the token itself. The page serves
+// only the live pointer by token: a draft or version pick still needs a session.
+const SHARE_TOKEN_API = '/api/v1/compute';
+const SHARE_TOKEN_PAGE = /^\/library\/[^/]+$/;
+
+function carriesShareToken(request: Request, url: URL): boolean {
+	const onShareRoute =
+		url.pathname === SHARE_TOKEN_API ||
+		(SHARE_TOKEN_PAGE.test(url.pathname) &&
+			url.searchParams.get('channel') !== 'draft' &&
+			!url.searchParams.has('version'));
+	return onShareRoute && readShareToken(request, url) !== null;
+}
+
+// Kept out of `redirectTo`: the login URL lands in access logs and browser history.
+function withoutShareToken(url: URL): string {
+	const query = new URLSearchParams(
+		[...url.searchParams].filter(([key, value]) => !(key === 'token' && looksLikeShareToken(value)))
+	).toString();
+	return url.pathname + (query ? `?${query}` : '');
+}
+
 // Every request runs inside its read memo, so a layout and its page share repeated reads, and
 // inside its timing store; static assets skip the timing.
 export const handle: import('@sveltejs/kit/hooks').Handle = (input) => {
 	const { event } = input;
-	const run = () => requestMemo.run(event.request.method, () => gate(input));
+	const run = () =>
+		requestMemo.run(event.request.method, async () =>
+			withRequestIdInErrorBody(await gate(input), event.url.pathname)
+		);
 	if (isStaticAsset(event.url.pathname)) return run();
 	return requestTiming.timeRequest(
 		{
@@ -274,6 +342,11 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 	if (!bootHealthKicked) {
 		bootHealthKicked = true;
 		void getBootHealth();
+		startRetentionJanitor({
+			data: providers.data,
+			policy: resolveRetentionPolicy(env),
+			logger: getLogger()
+		});
 		// Reconciles a self-update that was in flight when this process came up
 		// into the audit log. No-op when no pending-update state file exists —
 		// see selfUpdate.server.ts for the full lifecycle.
@@ -292,7 +365,7 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 	// SvelteKit's own check is off (vite.config.ts) because it can't exempt the
 	// token endpoint or bearer requests; this is the same check with those exemptions.
 	if (
-		!import.meta.env.DEV &&
+		!dev &&
 		isCrossSiteFormSubmission(event.request, {
 			exemptPaths: [OAUTH_TOKEN_PATH],
 			origin: publicUrl(event.url).origin
@@ -381,7 +454,8 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 		}
 	}
 
-	// Deny-by-default: any non-public, non-static path requires a valid session.
+	// Deny-by-default: any non-public, non-static path requires a valid session,
+	// unless it carries a share token the route checks itself.
 	const needsAuth = !publicRoute;
 	if (needsAuth) {
 		let token = event.cookies.get('admin_session') ?? '';
@@ -411,13 +485,21 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 		// upstream-proxy signals (Caddy forward_auth, oauth2-proxy, etc.) get a
 		// chance to identify the request. See IProxyAuth for the trust contract.
 		let user = session?.user ?? null;
-		if (!user && providers.auth.proxyAuth) {
-			user = await providers.auth.proxyAuth.identifyFromHeaders(event.request.headers);
+		const proxyAuth = providers.auth.proxyAuth;
+		if (!user && proxyAuth) {
+			const setupProven = hasSetupProof(event.cookies);
+			user = await identifyWithSetupProof(setupProven, () =>
+				proxyAuth.identifyFromHeaders(event.request.headers)
+			);
 			// First-admin bootstrap for forward-auth deployments: OAuth and
 			// email-link callbacks call `bootstrapUserSession` themselves, but the
 			// proxy-auth path has no callback. Internally gated by `hasInstanceAdmin`
 			// and a no-op once an admin exists, so safe on every authed request.
-			if (user) await bootstrapUserSession(user);
+			if (user) await bootstrapUserSession(user, setupProven);
+		}
+
+		if (!user && carriesShareToken(event.request, event.url)) {
+			return applyResponseHeaders(await resolve(event), pathname, requestId);
 		}
 
 		if (!user) {
@@ -438,7 +520,7 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 				);
 			}
 			// With the query: an OAuth authorize request is nothing without it.
-			redirect(303, `/login?redirectTo=${encodeURIComponent(pathname + event.url.search)}`);
+			redirect(303, `/login?redirectTo=${encodeURIComponent(withoutShareToken(event.url))}`);
 		}
 
 		attachSession(event, session ?? (await sessionFor(user, token)));
@@ -496,15 +578,7 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 // see `applySecurityHeaders` there. Cache-control stays here: it encodes this
 // app's asset layout.
 //
-// Frame headers are the one route-dependent piece. App routes must stay
-// framable (embedding is what Selva-engine apps are for), but the operator
-// surfaces below hold an authenticated admin session, where a framable page is
-// a UI-redress attack.
-const FRAME_DENIED_PREFIXES = ['/admin', '/setup', '/login', '/oauth'];
-
-function deniesFraming(pathname: string): boolean {
-	return FRAME_DENIED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-}
+// Frame headers are the one route-dependent piece (`deniesFraming`).
 
 function applyResponseHeaders(response: Response, pathname: string, requestId: string): Response {
 	applySecurityHeaders(response, {
@@ -520,6 +594,9 @@ function applyResponseHeaders(response: Response, pathname: string, requestId: s
 	// get a short TTL.
 	if (pathname.startsWith('/_app/')) {
 		response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+	} else if (pathname.startsWith('/api/v1/') && !response.headers.has('Cache-Control')) {
+		// Authenticated JSON: no intermediary may keep a copy.
+		response.headers.set('Cache-Control', 'private, no-store');
 	} else if (
 		pathname.startsWith('/favicon/') ||
 		pathname === '/favicon.svg' ||
@@ -529,6 +606,33 @@ function applyResponseHeaders(response: Response, pathname: string, requestId: s
 	}
 
 	return response;
+}
+
+/**
+ * Copies the request id into an API error's JSON body, so a client that logs only the body still
+ * has the id an operator greps for. The header alone is lost by most HTTP client error paths.
+ */
+async function withRequestIdInErrorBody(response: Response, pathname: string): Promise<Response> {
+	if (response.status < 400 || !pathname.startsWith('/api/')) return response;
+	if (!response.headers.get('Content-Type')?.includes('application/json')) return response;
+	const requestId = response.headers.get(REQUEST_ID_HEADER);
+	if (!requestId) return response;
+	let body: unknown;
+	try {
+		body = await response.clone().json();
+	} catch {
+		return response;
+	}
+	if (!body || typeof body !== 'object' || Array.isArray(body) || 'requestId' in body) {
+		return response;
+	}
+	const headers = new Headers(response.headers);
+	headers.delete('Content-Length');
+	return new Response(JSON.stringify({ ...body, requestId }), {
+		status: response.status,
+		statusText: response.statusText,
+		headers
+	});
 }
 
 export const handleError: import('@sveltejs/kit/hooks').HandleServerError = ({

@@ -69,9 +69,12 @@ function publishablePackages() {
 		});
 }
 
+// SELVA_VERIFY_REGISTRY swaps in a stub registry for tests. Unset in CI.
+const registry = process.env.SELVA_VERIFY_REGISTRY ?? 'https://registry.npmjs.org';
+
 // Plain GET rather than `npm view`: spawning npm per package costs seconds each.
 async function publishedVersion(name, version) {
-	const url = `https://registry.npmjs.org/${name.replaceAll('/', '%2f')}/${version}`;
+	const url = `${registry}/${name.replaceAll('/', '%2f')}/${version}`;
 	try {
 		const res = await fetch(url, {
 			headers: { accept: 'application/json', 'cache-control': 'no-cache' }
@@ -87,9 +90,12 @@ console.info('\n── changeset publish failed; verifying the registry ──\n
 
 // A version published seconds ago can still 404 for a while, so a missing package is re-checked
 // before it counts. Without this, every package of a partly failed run reads as missing.
+// A pnpm retry that hits E409 "previously staged version" means the first PUT landed, but the
+// version can take many minutes to become readable: @selvajs/selva, the largest tarball, has
+// appeared 2 and 9 minutes after a successful PUT.
 // SELVA_VERIFY_WAIT_MS shortens the wait for tests.
-const WAIT_MS = Number(process.env.SELVA_VERIFY_WAIT_MS ?? 60_000);
-const POLL_MS = 10_000;
+const WAIT_MS = Number(process.env.SELVA_VERIFY_WAIT_MS ?? 15 * 60_000);
+const POLL_MS = 15_000;
 
 const check = (pkgs) =>
 	Promise.all(
@@ -117,17 +123,19 @@ for (const { name, version, found } of checks) {
 
 console.info('');
 
+// exitCode, not process.exit(): exiting while fetch's keep-alive sockets close crashed Node 24 on
+// Windows (libuv "UV_HANDLE_CLOSING" assertion, exit 0xC0000409) after printing success.
 if (missing.length > 0) {
 	console.error(
 		`✗ ${missing.length} package(s) are not on npm at their workspace version:\n` +
 			missing.map((p) => `  · ${p}`).join('\n') +
 			'\n'
 	);
-	process.exit(result.status ?? 1);
+	process.exitCode = result.status ?? 1;
+} else {
+	console.info(
+		'✓ Every publishable package is on npm at its workspace version — the release succeeded ' +
+			'(changeset publish exited non-zero on redundant re-publishes). Treating as success.\n'
+	);
+	process.exitCode = 0;
 }
-
-console.info(
-	'✓ Every publishable package is on npm at its workspace version — the release succeeded ' +
-		'(changeset publish exited non-zero on redundant re-publishes). Treating as success.\n'
-);
-process.exit(0);

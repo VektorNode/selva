@@ -1,5 +1,155 @@
 # @selvajs/supabase-provider
 
+## 0.21.0-beta.9
+
+### Minor Changes
+
+- dc2ea57: The values saved in a definition's file are stored on its version (`DefinitionVersion.savedValues`) when it is uploaded, so a page renders them without asking Rhino.Compute, restarts included. A version uploaded before this, or whose read was still running, gets them from Compute once and stores them. `IDefinitionStore` gains `setVersionSavedValues`; Supabase needs the migration `20261120150000_selva_definition_version_saved_values`.
+
+  While a page still reads the saved values, it no longer solves on the stored defaults: the calculate button shows "Reading saved values…" and every solve, edits and exports included, waits. `ComputeApp` takes `solveHold` for this; `SolveSession` gains `hold(on)`.
+
+### Patch Changes
+
+- Updated dependencies [dc2ea57]
+  - @selvajs/platform@1.1.0-beta.9
+
+## 0.21.0-beta.8
+
+### Minor Changes
+
+- 81a6dd2: `IOrgStore.countOrgMembers` and `IProjectStore.countProjectMembers` return live member counts for many ids in one call. Custom store implementations must add both. Member counts on `/team`, `/team/projects`, `/team/reclaim` and `/admin/organizations` no longer stop at the roster page limit, and the admin organizations page no longer lists every org's roster to count it.
+
+### Patch Changes
+
+- Updated dependencies [81a6dd2]
+  - @selvajs/platform@1.1.0-beta.8
+
+## 0.21.0-beta.7
+
+### Minor Changes
+
+- 692d4dc: `IEventSink`, `NoopEventSink`, `SupabaseEventSink`, the audit read types and `SupabaseAuditQuery` take an event type parameter `E extends BaseEvent` (`{ type: string; actorId: string; tokenId?: string }`), defaulting to `DomainEvent`. A host writes its own audit events into the same sink and `audit_events` table through an `IEventSink<DomainEvent | HostEvent>`, which still satisfies Selva's `IEventSink`. `BaseEvent` is exported.
+- 692d4dc: Retention for audit events and solve metrics. `SELVA_AUDIT_RETENTION_DAYS` and `SELVA_SOLVE_METRICS_RETENTION_DAYS` (default 0: kept forever) set how long rows are kept; a janitor purges older ones at start and then daily. `IDataProvider.purgeExpired` is new and optional (`SupabaseDataProvider` implements it); `startRetentionJanitor` and `resolveRetentionPolicy` are exported from `@selvajs/server/ops`.
+- 692d4dc: The Supabase provider stores platform-project grants, so `SELVA_FLAG_ENABLE_PLATFORM_PROJECTS` now boots on Supabase. Migration `20261117200000_selva_platform_project_grants` admits `platform` visibility, adds `platform_project_grants` (sessions read under RLS, the service role writes) and opens a platform project under RLS to its grantees only. Deleting a project or org removes its grants, and erasing a user removes grants made to them. Run `npx selva-supabase` and `npx supabase db push` before turning the flag on.
+
+### Patch Changes
+
+- Updated dependencies [692d4dc]
+- Updated dependencies [692d4dc]
+- Updated dependencies [692d4dc]
+- Updated dependencies [692d4dc]
+  - @selvajs/platform@1.1.0-beta.7
+
+## 0.21.0-beta.6
+
+### Minor Changes
+
+- 37f3062: Definition versions show what is inside the file, not only its form. Checking or uploading a version lists the plugins it was saved with and which the Compute server lacks or runs at another version, obsolete components, and scripts or panels that look like they hold a secret. A plugin the server lacks blocks the upload, because its components would be dropped and solves would succeed with outputs missing; the uploader can override it, and the version list then shows "needs <plugin>" until the version is read again with the plugin installed. Comparing two versions shows, to editors only, plugins added or updated, components added and removed by type, scripts edited with lines added and removed and their code diff on request, values set on the canvas that changed, and rewiring. Script code is never stored: the inventory keeps per-line fingerprints and the diff reads both stored files through Compute.
+
+  - `@selvajs/schemas`: `DocumentInventory` and its parts in `wire-schema.json`; `inventoryWarnings`, `inventoryWarningText`, `summarizeInventory`, `diffInventories`, `inventoryDiffToMarkdown`, `countLineChanges` and `diffLines`.
+  - `@selvajs/compute`: `readSchemaResults` passes `inventory` through.
+  - `@selvajs/platform`: `DefinitionVersion.inventory` and `inventorySummary`, and `IDefinitionStore.setVersionInventory`. Lists carry the summary, never the inventory.
+  - `@selvajs/supabase-provider`: migration `20261116120000_selva_definition_version_inventory` adds `definition_versions.inventory` and `inventory_summary`.
+  - `@selvajs/server`: `extractSchemaForUpload` returns `{ schema, inventory }`; `fetchExtraction`, `fetchScriptSources`; handlers `refreshVersionInventory` and `getVersionScriptDiff`. Check, upload and changes responses carry `inventory`.
+  - `@selvajs/selva`: `POST /api/v1/definitions/{guid}/versions/{versionId}/inventory`, `GET /api/v1/definitions/{guid}/versions/{versionId}/scripts/{scriptId}`, and `acceptMissingPlugins` on definition and version uploads.
+
+  Needs the VektorNode Compute fork with FORK_CHANGES §26 and a Selva plugin that has `InventoryExtractor`. Older servers keep working without the inventory.
+
+### Patch Changes
+
+- Updated dependencies [37f3062]
+- Updated dependencies [1bc53ef]
+  - @selvajs/platform@1.1.0-beta.6
+
+## 0.21.0-beta.5
+
+### Minor Changes
+
+- 62435f1: **Supabase: signed-in sessions can no longer write to `selva` tables.** The anon key is publishable, so a user could call PostgREST with their own session JWT, and the RLS write policies allowed more than the app does: a version row naming another tenant's `.gh` (which Selva then solved or deleted with the service role), a project moved into another org or made public, a user added to an org without an invite, a removed project creator re-seated as owner, org compute servers written past the feature flag and the URL guard, and self-minted API tokens. Migration `20261113120000` revokes INSERT, UPDATE and DELETE from `anon` and `authenticated`, drops the write policies, and revokes EXECUTE on the functions that write. The stores now write with the service role after the app's checks; reads still run as the caller under RLS.
+
+  Fixed along the way, because they came from the same split: deleting a project left its definitions live with working share links; revoking an invite an admin could not have issued answered 204 and did nothing; org branding changed the stored image before a refused update; a project slug clash was never retried with a suffix; a deleted org's slug could not be reused.
+
+  Migration `20261113130000` takes tenant content away from `instance_admin` at the database: a staff session could read every tenant's private projects, definitions and schemas through PostgREST with no audit event, although the access rules give staff no bypass on content. Management data (orgs, rosters, invites, the share-link roster) stays readable, and the management guards now load a project as system for an instance admin.
+
+  New in the schema: a version's `file_key` must be `definitions/{guid}/versions/v{n}.{ext}` (existing rows are not checked), a project cannot change org, and new tables start with no grants.
+
+  **Upgrade order: update the app, then `npx supabase db push`.** The new app runs on the old schema and shows the migrations as pending in `/admin/system` until they are pushed. An older app on the new schema has every write refused, so `selva.dataFormat` goes to 3 and the updater will not install an earlier release afterwards. Host apps that write `selva` tables through the stores need no change; one that wrote them with a user-scoped client must use the stores or the service role.
+
+### Patch Changes
+
+- 62435f1: Deleting or disabling a user no longer leaves a gap nobody can repair. Disable now refuses an org's only owner, as delete does, and neither they nor an owner stepping down or being removed count a disabled co-owner as the one who stays. Both run their owner check inside the org's member-change queue, so an owner stepping down while their co-owner is deleted cannot leave the org without one. A disable or delete that fails gives the target their `instance_admin` grant back. Delete erases the user's data before the identity, so a retry after a failed erasure finishes the job instead of answering 404 with the data still there, then erases again for what the user's live session wrote meanwhile. `@selvajs/server/handlers` exports `serializeOwnerChanges` and `orgHasAnotherOwner`.
+
+  Supabase: a sign-out, disable or delete on one instance now ends that user's sessions there on their next request, instead of up to 60 seconds later. Other instances still take up to `revalidateMs`.
+
+- Updated dependencies [62435f1]
+- Updated dependencies [62435f1]
+  - @selvajs/platform@1.1.0-beta.5
+
+## 0.21.0-beta.4
+
+### Patch Changes
+
+- 28e2b9a: A Compute API key sealed by a newer Selva than the one running is no longer reported as plaintext. Both compute-server stores return the server without a key and log what happened, `verifySecrets` reports the new reason `unknown_envelope`, and system health and `selva update` name the downgrade. `@selvajs/platform/computeServer` gains `isUnknownEnvelope`.
+
+  `/admin/compute` can replace a key the local store cannot read. Reading keys for a save used to throw on a plaintext key, so the save that the error message asked for failed with a 500. Reads that use the key still throw on plaintext.
+
+  The CLI help and docs say that `npx selva` outside a deployment directory resolves to an unrelated npm package.
+
+- Updated dependencies [28e2b9a]
+  - @selvajs/platform@1.1.0-beta.4
+
+## 0.21.0-beta.3
+
+### Patch Changes
+
+- 049fa4c: A disabled user can no longer re-enable themselves. `disableUser` bans the user in GoTrue and sets `app_metadata.disabled`, which only the service role writes; every check that read `user_metadata.disabled` (which the user may rewrite through `PUT /auth/v1/user`) reads those two instead. Migration `20261108140000_selva_disabled_is_service_only` points `user_profiles.disabled` at them, moves users disabled the old way over, and installs `selva.refuse_disabled_caller` as PostgREST's `db_pre_request`, so an access token issued before the disable reads and writes nothing until it expires. A host with its own pre-request hook must call `selva.refuse_disabled_caller()` from it.
+
+## 0.21.0-beta.2
+
+### Patch Changes
+
+- d424587: The Supabase storage provider refuses a path with a `..` segment with a 400 on `get`, `put`, `delete` and `deletePrefix`, as the local provider does. Before, a read of such a path came back as not found. The storage conformance suite checks every method for this under `pathContainment`.
+- d424587: Deleting a user on Supabase removes the invites addressed to them, and redacts their address from `invite.created` audit payloads, whatever case the address arrives in. Before, an address whose case differed from the stored, lowercased one left those rows behind. The local provider already matched case-insensitively; it no longer emits an `org_member.removed` event for each org it erases the user from.
+
+  Conformance kit: `runUserErasureConformance` checks what `IDataProvider.onUserDeleted` removes (invites to and from the user, their API tokens, memberships and profile) and what it keeps (the orgs and projects they owned, under `ERASED_ACTOR_ID`). `runProjectStoreConformance` takes `orgScoping`, with `otherOrgId` from `createStore`, to check that slug lookups and listings stay inside the org asked for.
+
+- Updated dependencies [d424587]
+- Updated dependencies [d424587]
+  - @selvajs/platform@1.1.0-beta.2
+
+## 0.21.0-beta.1
+
+### Patch Changes
+
+- 02f41e4: An invite whose permissions or membership could not be applied after it was claimed is handed back, so the invitee can open the link again instead of needing a new invite. `IInviteStore` gains an optional `reopen`, implemented by the local and Supabase stores; the conformance suite tests it under the `reopen` option.
+- Updated dependencies [02f41e4]
+- Updated dependencies [8602332]
+  - @selvajs/platform@1.1.0-beta.1
+
+## 0.21.0-beta.0
+
+### Minor Changes
+
+- b38182e: Store fixes across both providers:
+
+  - `markAccepted` refuses an expired invite.
+  - A share link stops counting solves once its definition is deleted. On Supabase this is a new migration: run `npx selva-supabase` and `supabase db push`.
+  - Supabase emits `definition.deleted` only when a row was deleted, and `listUsers` and the audit query clamp their limit (`limit: 0` returns one row; the audit default is now 50).
+  - Local's `revoke` of an unknown share link is a 404, and local storage refuses a bad path with `ProviderError` 400.
+  - Supabase has no platform-project grants, so provider setup now fails when `ENABLE_PLATFORM_PROJECTS` is on. `IPlatformProjectGrantStore` gains an optional `unsupported` marker.
+
+### Patch Changes
+
+- b38182e: Compute API keys are sealed in a new `enc:v3:` envelope that binds both the server id and its URL, so a row whose `serverUrl` is edited at rest no longer decrypts and sends its key to the new host. Both compute-server stores seal and re-seal on save, `reencryptSecrets` moves `enc:v1:`/`enc:v2:` rows to v3, and `verifySecrets` reports them in `legacyEnvelopes`. v1 and v2 still decrypt. Decryption also pins a 16-byte GCM tag. `encryptSecret`, `decryptSecret` and `decryptWithKeys` accept a `{ id, url }` binding alongside the old string; new exports on `./computeServer`: `readAtRestKeys`, `parseKey32`, `isLegacyEnvelope`, `SecretBinding`.
+- Updated dependencies [b38182e]
+- Updated dependencies [b38182e]
+- Updated dependencies [b38182e]
+- Updated dependencies [b38182e]
+- Updated dependencies [b38182e]
+- Updated dependencies [b38182e]
+- Updated dependencies [b38182e]
+  - @selvajs/platform@1.1.0-beta.0
+
 ## 0.20.0
 
 ### Minor Changes

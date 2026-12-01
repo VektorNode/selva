@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import { Badge, Button, Card, Input, Label, SectionHeader, Select } from '@selvajs/ui';
 	import { ChevronDown, ChevronRight, ScrollText, ShieldCheck, X } from '@lucide/svelte';
 	import type { DomainEventType } from '@selvajs/platform';
@@ -118,12 +119,12 @@
 </script>
 
 <svelte:head>
-	<title>Admin · Audit log</title>
+	<title>{areaLabel('admin')} · Audit log</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Admin"
+		eyebrow={areaLabel('admin')}
 		title="Audit log"
 		description="Every domain event recorded on this instance — actor, type, target, timestamp."
 	/>
@@ -139,13 +140,15 @@
 						<p class="text-sm font-medium">Audit log not available on this deployment</p>
 						<p class="text-muted-foreground mt-1 text-sm">
 							This provider doesn't support audit queries. To enable audit logs, switch to a data
-							provider that supports <code class="bg-muted rounded-sm px-1 py-0.5 font-mono text-xs"
-								>auditQuery</code
+							provider that supports <code
+								class="bg-muted rounded-sm px-1 py-0.5 font-mono text-xs"
 							>
+								auditQuery
+							</code>
 							by changing
-							<code class="bg-muted rounded-sm px-1 py-0.5 font-mono text-xs"
-								>SELVA_DATA_PROVIDER</code
-							> in your .env.
+							<code class="bg-muted rounded-sm px-1 py-0.5 font-mono text-xs">
+								SELVA_DATA_PROVIDER
+							</code> in your .env.
 						</p>
 					</div>
 				</div>

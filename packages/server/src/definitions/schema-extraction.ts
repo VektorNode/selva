@@ -2,13 +2,22 @@
 // unreachable compute server, throws here — which is what makes this the upload
 // gate as well as the render path's fallback for un-cached or stale versions.
 
+import { createHash } from 'node:crypto';
 import {
+	fetchParsedDefinitionIO,
 	normalizeUISchemaCasing,
 	readSchemaResults as readWrapper,
 	type SchemaEndpointResult
 } from '@selvajs/compute/grasshopper';
-import { UI_SCHEMA_VERSION, type UISchema } from '@selvajs/schemas';
+import {
+	UI_SCHEMA_VERSION,
+	type DocumentInventory,
+	type ScriptSource,
+	type UISchema
+} from '@selvajs/schemas';
 import type { ComputeServerConfig } from '@selvajs/platform';
+import { applySavedValues, savedValuesFrom, type SavedValues } from './saved-values.js';
+import { withTimeout } from './with-timeout.js';
 
 /** One entry of the compute schema endpoint's response, typed to our `UISchema`. */
 export type SchemaExtractionResult = SchemaEndpointResult<UISchema>;
@@ -81,26 +90,39 @@ function parseSemver(version: string): [number, number, number] | null {
 }
 
 /**
+ * Orders a schema format version against the app's `UI_SCHEMA_VERSION`: -1 older, 0 current,
+ * 1 newer, null unparseable. A missing version is older: plugins before 2.12.0 emitted none.
+ */
+export function compareSchemaVersion(version: string | undefined): -1 | 0 | 1 | null {
+	if (!version) return -1;
+	const extracted = parseSemver(version);
+	const supported = parseSemver(UI_SCHEMA_VERSION);
+	if (!extracted || !supported) return null;
+	for (let i = 0; i < 3; i++) {
+		if (extracted[i] !== supported[i]) return extracted[i] < supported[i] ? -1 : 1;
+	}
+	return 0;
+}
+
+/** An older minor or patch of the app's own major: a minor bump only adds optional constructs. */
+export function isOlderMinorSchemaVersion(version: string | undefined): boolean {
+	const extracted = version ? parseSemver(version) : null;
+	const supported = parseSemver(UI_SCHEMA_VERSION);
+	if (!extracted || !supported || extracted[0] !== supported[0]) return false;
+	return compareSchemaVersion(version) === -1;
+}
+
+/**
  * Rejects a schema from a NEWER plugin than this app was built against — its
  * shape may contain constructs the renderer doesn't know. Older (or missing)
  * versions pass: the compute-side C# migrator always emits its own current
  * version, and an older shape only lacks optional additions.
  */
 export function assertSupportedSchemaVersion(schema: UISchema): void {
-	const version = schema.schemaVersion;
-	if (!version) return; // pre-2.12.0 plugin — older than the app, fine
-	const extracted = parseSemver(version);
-	const supported = parseSemver(UI_SCHEMA_VERSION);
-	if (!extracted || !supported) return;
-	const newer =
-		extracted[0] > supported[0] ||
-		(extracted[0] === supported[0] &&
-			(extracted[1] > supported[1] ||
-				(extracted[1] === supported[1] && extracted[2] > supported[2])));
-	if (newer) {
+	if (compareSchemaVersion(schema.schemaVersion) === 1) {
 		throw new SchemaExtractionError(
 			'unsupported',
-			`This definition was authored with a newer Selva plugin (schema format ${version}); ` +
+			`This definition was authored with a newer Selva plugin (schema format ${schema.schemaVersion}); ` +
 				`this server supports schema format ≤ ${UI_SCHEMA_VERSION}. Update the server, or ` +
 				`re-save the definition with a matching plugin version.`
 		);
@@ -159,6 +181,20 @@ export async function fetchSchemaFromCompute(
 	definitionBytes: Uint8Array,
 	server: ComputeServerConfig
 ): Promise<UISchema> {
+	return (await fetchExtraction(definitionBytes, server)).schema;
+}
+
+/** A file's schema and, from a plugin that builds one, its inventory. */
+export interface Extraction {
+	schema: UISchema;
+	inventory: DocumentInventory | null;
+}
+
+/** `fetchSchemaFromCompute` with the inventory Compute returns beside the schema. */
+export async function fetchExtraction(
+	definitionBytes: Uint8Array,
+	server: ComputeServerConfig
+): Promise<Extraction> {
 	const formData = new FormData();
 	const blob = new Blob([new Uint8Array(definitionBytes)], { type: 'application/octet-stream' });
 	formData.append('file', blob, 'definition.gh');
@@ -185,5 +221,143 @@ export async function fetchSchemaFromCompute(
 
 	assertSupportedSchemaVersion(schemas[0]);
 	assertCamelCaseSchema(schemas[0]);
-	return schemas[0];
+	const inventory = results.find((r) => r.schemas?.length)?.inventory;
+	return { schema: schemas[0], inventory: isInventory(inventory) ? inventory : null };
+}
+
+// Shape check only: the plugin built it from the same wire schema. A malformed one is dropped, not
+// fatal, because the schema alone still gates the upload.
+function isInventory(value: unknown): value is DocumentInventory {
+	const v = value as Partial<DocumentInventory> | null;
+	return (
+		!!v &&
+		typeof v === 'object' &&
+		Array.isArray(v.libraries) &&
+		Array.isArray(v.components) &&
+		Array.isArray(v.values) &&
+		Array.isArray(v.scripts) &&
+		typeof v.wires?.count === 'number'
+	);
+}
+
+/**
+ * How long an upload waits for the saved values, counted from its start. Compute takes tens of
+ * seconds to open a large file, and the whole request has to stay under the 60 s many proxies
+ * allow. A read still running when the upload answers keeps going, and `savedValuesLater` stores
+ * its values on the version when it lands.
+ */
+const SAVED_VALUES_WAIT_MS = 45_000;
+
+// Bounds the `/io` request itself, which outlives an upload that stopped waiting for it.
+const SAVED_VALUES_TIMEOUT_MS = 120_000;
+
+// A check and the upload that follows send the same bytes, so they share one `/io` read: a file
+// too slow for the check's wait is read by the time the upload asks. Keyed by server and content.
+const savedValueReads = new Map<string, Promise<SavedValues>>();
+const SAVED_VALUE_READS_MAX = 32;
+
+function readSavedValues(
+	definitionBytes: Uint8Array,
+	server: ComputeServerConfig
+): Promise<SavedValues> {
+	const digest = createHash('sha256').update(definitionBytes).digest('hex');
+	const key = `${server.serverUrl}\n${digest}`;
+	const running = savedValueReads.get(key);
+	if (running) return running;
+
+	const read = fetchParsedDefinitionIO(definitionBytes, {
+		serverUrl: server.serverUrl,
+		...(server.apiKey && { apiKey: server.apiKey }),
+		timeoutMs: SAVED_VALUES_TIMEOUT_MS
+	}).then((io) => savedValuesFrom(io.inputs));
+	// A failed read is forgotten, so the next upload of the file asks again.
+	read.catch(() => {
+		if (savedValueReads.get(key) === read) savedValueReads.delete(key);
+	});
+	if (savedValueReads.size >= SAVED_VALUE_READS_MAX)
+		savedValueReads.delete(savedValueReads.keys().next().value!);
+	savedValueReads.set(key, read);
+	return read;
+}
+
+export interface UploadExtraction extends Extraction {
+	/** The saved values were not read, so `schema` carries the embedded defaults instead. */
+	defaultsPending: boolean;
+	/** The values saved in the file, to store on the version. Null while `defaultsPending`. */
+	savedValues: SavedValues | null;
+	/** The read still running when `defaultsPending`, to store its values once it lands. */
+	savedValuesLater: Promise<SavedValues>;
+}
+
+/**
+ * `fetchSchemaFromCompute` with the values saved in the file as input defaults, so the stored
+ * schema renders without asking Compute again. The values are read beside the schema,
+ * best-effort: only the schema gates the upload.
+ */
+export async function extractSchemaForUpload(
+	definitionBytes: Uint8Array,
+	server: ComputeServerConfig
+): Promise<UploadExtraction> {
+	const startedAt = Date.now();
+	const values = readSavedValues(definitionBytes, server);
+
+	const { schema, inventory } = await fetchExtraction(definitionBytes, server);
+	const saved = await withTimeout(
+		values,
+		Math.max(0, SAVED_VALUES_WAIT_MS - (Date.now() - startedAt)),
+		() => new Error('saved values not read in time')
+	).catch(() => null);
+	return {
+		schema: saved ? applySavedValues(schema, saved) : schema,
+		inventory,
+		defaultsPending: !saved,
+		savedValues: saved,
+		savedValuesLater: values
+	};
+}
+
+/**
+ * The source of the named script components, read by Compute from a stored file. The inventory
+ * keeps fingerprints only, so this is how a code diff gets the code. Throws 'unsupported' when the
+ * server's plugin cannot read scripts.
+ */
+export async function fetchScriptSources(
+	definitionBytes: Uint8Array,
+	ids: readonly string[],
+	server: ComputeServerConfig
+): Promise<ScriptSource[]> {
+	const form = new FormData();
+	form.append('file', new Blob([new Uint8Array(definitionBytes)]), 'definition.gh');
+	form.append('ids', ids.join(','));
+	const headers: Record<string, string> = {};
+	if (server.apiKey) headers['RhinoComputeKey'] = server.apiKey;
+
+	let response: Response;
+	try {
+		response = await fetch(new URL('/grasshopper/scripts', server.serverUrl), {
+			method: 'POST',
+			headers,
+			body: form
+		});
+	} catch (err) {
+		throw new SchemaExtractionError(
+			'unreachable',
+			`Compute server is unreachable: ${err instanceof Error ? err.message : String(err)}`
+		);
+	}
+	// A server without the endpoint answers 404; one whose plugin predates it, 422.
+	if (response.status === 404 || response.status === 422) {
+		throw new SchemaExtractionError(
+			'unsupported',
+			'This Compute server cannot read script source. Update the server and its Selva plugin.'
+		);
+	}
+	if (!response.ok) {
+		throw new SchemaExtractionError(
+			'unreachable',
+			`Scripts endpoint returned ${response.status}: ${response.statusText}`
+		);
+	}
+	const body = (await response.json()) as ScriptSource[];
+	return Array.isArray(body) ? body : [];
 }

@@ -1,27 +1,27 @@
 import { error, isHttpError } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import type {
-	AuthUser,
-	OrgMember,
-	OrgPermission,
-	OrgRole,
-	PlatformPermission
-} from '@selvajs/platform';
+import type { AuthUser, PlatformPermission } from '@selvajs/platform';
 import { ProviderError } from '@selvajs/platform';
 import { getAuthProvider } from '#lib/server/providers.server.js';
-import { listAllOrgMembers } from '@selvajs/server/organizations';
+import {
+	listMembershipsByUser,
+	listProjectsByUser,
+	type UserOrgMembership,
+	type UserProjectSummary
+} from '@selvajs/server/organizations';
 import {
 	getLogger,
 	getOrganizationProvider,
 	getPermissionStore,
+	getProjectProvider,
 	getUserProfileStore
 } from '#lib/server/providers.server.js';
 import { assertManageInstanceUsers } from '#lib/server/access.server.js';
+import { loadEditableOrg } from '#lib/server/admin/orgPeople.server.js';
 
 /**
- * `orgRole` and `orgPermissions` are the acting org's membership, shown here
- * read-only for context — this page edits platform scope only. Editing them
- * belongs to /team/members, which gates on `manage_org_members`.
+ * `memberships` covers every org, not just the acting one, so an admin can find
+ * a person by the org they are in. This page edits platform scope only.
  *
  * `displayName` lives on `UserProfile`, not `AuthUser`. Profiles are
  * batch-loaded and merged into the row so the UI keeps one row per user.
@@ -29,8 +29,8 @@ import { assertManageInstanceUsers } from '#lib/server/access.server.js';
 export interface UserRow extends AuthUser {
 	displayName?: string;
 	platformPermissions: PlatformPermission[];
-	orgRole?: OrgRole;
-	orgPermissions: OrgPermission[];
+	memberships: UserOrgMembership[];
+	projects: UserProjectSummary;
 }
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -50,35 +50,29 @@ export const load: PageServerLoad = async ({ locals }) => {
 		auth.createUser && !auth.passwordAuth ? 'email-only' : 'none';
 	const providerInfo = { name: auth.name, userCreation };
 
-	// The roster and the admin count need no user ids, so they read beside the user list, and
-	// the profiles and platform permissions beside each other once it is in.
-	const activeOrgId = ctx.actingOrgId;
-	const pendingMembers = activeOrgId
-		? listAllOrgMembers(getOrganizationProvider(), activeOrgId, getLogger())
-		: Promise.resolve([] as OrgMember[]);
-	const pendingAdminCount = getPermissionStore().countInstanceAdminsExcluding(ctx, '');
+	// The rosters need no user ids, so they read beside the user list.
+	const pendingMembers = listMembershipsByUser(getOrganizationProvider(), getLogger());
+	const pendingProjects = listProjectsByUser(
+		{ orgs: getOrganizationProvider(), projects: getProjectProvider() },
+		ctx.userId
+	);
+	const pendingEditableOrg = loadEditableOrg(ctx).catch(() => null);
 	pendingMembers.catch(() => {});
-	pendingAdminCount.catch(() => {});
+	pendingProjects.catch(() => {});
 
 	let users: UserRow[] | null = null;
 	try {
 		const page = await auth.listUsers({ limit: 200 });
 		if (page) {
 			const userIds = page.items.map((u) => u.id);
-			// One membership listing instead of a getOrgMember round-trip per user —
-			// the per-user lookup N+1s against remote adapters and re-runs on every
-			// invalidation of this page.
-			const [profiles, platformByUser, members] = await Promise.all([
+			const [profiles, platformByUser, membershipsByUser, projectsByUser] = await Promise.all([
 				getUserProfileStore().getProfiles(ctx, userIds),
 				getPermissionStore().getForBatch(ctx, userIds),
-				pendingMembers
+				pendingMembers,
+				pendingProjects
 			]);
 			const profileById = new Map(profiles.map((p) => [p.userId, p]));
-			const memberByUserId = new Map(members.map((m) => [m.userId, m]));
 			users = page.items.map((u) => {
-				const member = memberByUserId.get(u.id);
-				const orgPermissions: OrgPermission[] = member ? [...member.permissions] : [];
-				const orgRole: OrgRole | undefined = member?.role;
 				const profile = profileById.get(u.id);
 				const platformPermissions = platformByUser.get(u.id) ?? [];
 				// Header-auth carries the IdP display name on the identity's
@@ -90,8 +84,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 					...u,
 					displayName: profile?.displayName ?? metadataDisplayName,
 					platformPermissions,
-					orgRole,
-					orgPermissions
+					memberships: membershipsByUser.get(u.id) ?? [],
+					projects: projectsByUser.get(u.id) ?? { projects: [], hiddenPrivateProjects: 0 }
 				};
 			});
 		}
@@ -115,25 +109,5 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	const isPlatformAdmin = ctx.platformPermissions.includes('instance_admin');
 
-	// The §2 sole-admin lock must not be derived from `users`: that list is a
-	// 200-row page, so on a larger instance a second admin can sit past the cut
-	// and the UI would lock a row the server would happily let go. Counting
-	// admins other than nobody is the whole enabled-admin count, which the store
-	// answers over every row.
-	let enabledInstanceAdminCount: number | null = null;
-	if (users) {
-		try {
-			enabledInstanceAdminCount = await pendingAdminCount;
-		} catch (err) {
-			// A null count means "unknown" and the UI falls back to not locking —
-			// the server refuses the removal either way, so a failed count must not
-			// become a lock the operator cannot explain.
-			getLogger().warn('Failed to count instance admins for the admin user list', {
-				actorId: ctx.userId,
-				error: err instanceof Error ? err.message : String(err)
-			});
-		}
-	}
-
-	return { users, provider: providerInfo, isPlatformAdmin, enabledInstanceAdminCount };
+	return { users, provider: providerInfo, isPlatformAdmin, editableOrg: await pendingEditableOrg };
 };

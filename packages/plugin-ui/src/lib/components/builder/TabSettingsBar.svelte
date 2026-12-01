@@ -71,8 +71,10 @@
 							href="https://icon-sets.iconify.design/"
 							target="_blank"
 							rel="noopener noreferrer"
-							class="text-primary underline">Iconify</a
+							class="text-primary underline"
 						>
+							Iconify
+						</a>
 						id
 					</label>
 					<Input

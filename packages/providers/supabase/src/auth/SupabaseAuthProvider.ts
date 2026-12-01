@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
-import { NoopLogger, type ILogger } from '@selvajs/platform';
+import { NoopLogger, clampPageLimit, type ILogger } from '@selvajs/platform';
 import { DEFAULT_SCHEMA, type SelvaSchemaClient } from '../data/client.js';
 import { SupabaseDelegatedSession } from './SupabaseDelegatedSession.js';
 import { resolveSupabaseEnv } from '../config.js';
@@ -96,6 +96,13 @@ export class SupabaseAuthProvider implements IAuthProvider {
 	 * on its own schedule.
 	 */
 	private readonly lastRevalidatedAt = new Map<string, number>();
+	/**
+	 * When this process ended a user's sessions (sign-out, disable, delete), by
+	 * user id. A session last rechecked before that moment is rechecked on its
+	 * next request instead of riding out the window. Other instances still take
+	 * up to `revalidateMs`.
+	 */
+	private readonly sessionsEndedAt = new Map<string, number>();
 
 	constructor(config: SupabaseAuthProviderConfig) {
 		this.supabaseUrl = config.supabaseUrl;
@@ -120,7 +127,15 @@ export class SupabaseAuthProvider implements IAuthProvider {
 			config.enableSelfSignup ?? false,
 			(user) => this.hydrate(user)
 		);
-		this.sessionRefresh = new SupabaseSessionRefresh(this.anon, this.admin, this.logger);
+		this.sessionRefresh = new SupabaseSessionRefresh(
+			this.anon,
+			this.admin,
+			this.logger,
+			(token) => {
+				const userId = unverifiedSubject(token);
+				if (userId) this.markSessionsEnded(userId);
+			}
+		);
 		this.oauth = new SupabaseOAuthAuth(
 			this.anon,
 			(user) => this.hydrate(user),
@@ -197,18 +212,21 @@ export class SupabaseAuthProvider implements IAuthProvider {
 
 		const claims = await this.getClaimsOrNull(token);
 		if (!claims) return null;
-		if ((claims.user_metadata as { disabled?: boolean } | undefined)?.disabled === true) {
+		if ((claims.app_metadata as { disabled?: boolean } | undefined)?.disabled === true) {
 			return null;
 		}
 
 		const sessionId = typeof claims.session_id === 'string' ? claims.session_id : claims.sub;
-		if (this.shouldRevalidate(sessionId)) {
+		if (this.shouldRevalidate(sessionId, claims.sub)) {
+			// Stamped with the start: a session ended while GoTrue was answering must
+			// still read as older than that end.
+			const startedAt = Date.now();
 			const fresh = await this.verifyViaGetUser(token);
 			if (!fresh) {
 				this.lastRevalidatedAt.delete(sessionId);
 				return null;
 			}
-			this.markRevalidated(sessionId);
+			this.markRevalidated(sessionId, startedAt);
 			return fresh;
 		}
 
@@ -224,7 +242,7 @@ export class SupabaseAuthProvider implements IAuthProvider {
 	private async verifyViaGetUser(token: string): Promise<AuthUser | null> {
 		const { data, error } = await this.anon.auth.getUser(token);
 		if (error || !data.user) return null;
-		if (data.user.user_metadata?.disabled === true) return null;
+		if (isDisabled(data.user)) return null;
 		return this.hydrate(data.user);
 	}
 
@@ -239,14 +257,25 @@ export class SupabaseAuthProvider implements IAuthProvider {
 		}
 	}
 
-	private shouldRevalidate(sessionId: string): boolean {
+	private shouldRevalidate(sessionId: string, userId: string): boolean {
 		const last = this.lastRevalidatedAt.get(sessionId);
-		return last === undefined || Date.now() - last >= this.revalidateMs;
+		if (last === undefined || Date.now() - last >= this.revalidateMs) return true;
+		const ended = this.sessionsEndedAt.get(userId);
+		return ended !== undefined && last <= ended;
 	}
 
-	private markRevalidated(sessionId: string): void {
+	private markSessionsEnded(userId: string): void {
 		const now = Date.now();
-		this.lastRevalidatedAt.set(sessionId, now);
+		// Past one window every session has rechecked on its own schedule.
+		for (const [id, at] of this.sessionsEndedAt) {
+			if (now - at > this.revalidateMs) this.sessionsEndedAt.delete(id);
+		}
+		this.sessionsEndedAt.set(userId, now);
+	}
+
+	private markRevalidated(sessionId: string, at: number): void {
+		const now = Date.now();
+		this.lastRevalidatedAt.set(sessionId, at);
 		// Lazy sweep so a churn of distinct sessions can't grow the map without
 		// bound. Anything older than two windows is definitely stale (it would
 		// revalidate on next use anyway). Cheap: only runs when the map is large.
@@ -265,13 +294,12 @@ export class SupabaseAuthProvider implements IAuthProvider {
 	}
 
 	async listUsers(opts?: ListOptions): Promise<Page<AuthUser> | null> {
-		// GoTrue paginates by page number, not offset — translate our cursor.
-		const perPage = opts?.limit ?? 50;
-		const page = opts?.cursor ? parseInt(opts.cursor, 10) : 1;
-		const { data, error } = await this.admin.auth.admin.listUsers({
-			page: Number.isFinite(page) && page >= 1 ? page : 1,
-			perPage
-		});
+		// GoTrue paginates by page number, not offset — translate our cursor. It
+		// accepts any perPage, answers 0 with a 500 and refuses negatives: clamp here.
+		const perPage = clampPageLimit(opts?.limit);
+		const requested = opts?.cursor ? parseInt(opts.cursor, 10) : 1;
+		const page = Number.isFinite(requested) && requested >= 1 ? requested : 1;
+		const { data, error } = await this.admin.auth.admin.listUsers({ page, perPage });
 		if (error) throw error;
 
 		const users = data.users;
@@ -301,26 +329,25 @@ export class SupabaseAuthProvider implements IAuthProvider {
 			if (e.status === 404 || /not.?found/i.test(e.message ?? '')) return 'not_found';
 			throw error;
 		}
+		this.markSessionsEnded(id);
 		return 'ok';
 	}
 
 	async disableUser(id: string): Promise<UserManagementResult> {
 		const { data: existing, error: fetchError } = await this.admin.auth.admin.getUserById(id);
 		if (fetchError || !existing.user) return 'not_found';
-		// GoTrue's user_metadata update merges shallowly — preserve existing
-		// fields by spreading them in.
-		const mergedMetadata = {
-			...(existing.user.user_metadata ?? {}),
-			disabled: true
-		};
+		// The ban makes GoTrue refuse sign-in and refresh; the flag goes to app_metadata, which
+		// only the service role writes (a user rewrites their own user_metadata at will).
 		const { error } = await this.admin.auth.admin.updateUserById(id, {
-			user_metadata: mergedMetadata
+			ban_duration: BAN_FOREVER,
+			app_metadata: { ...(existing.user.app_metadata ?? {}), disabled: true }
 		});
 		if (error) {
 			const e = error as unknown as { status?: number; message?: string };
 			if (e.status === 404 || /not.?found/i.test(e.message ?? '')) return 'not_found';
 			throw error;
 		}
+		this.markSessionsEnded(id);
 		return 'ok';
 	}
 
@@ -359,7 +386,7 @@ export class SupabaseAuthProvider implements IAuthProvider {
 	): Promise<{ user: AuthUser; sessionToken: string } | null> {
 		const { data, error } = await this.anon.auth.signInWithPassword({ email, password });
 		if (error || !data.user || !data.session) return null;
-		if (data.user.user_metadata?.disabled === true) return null;
+		if (isDisabled(data.user)) return null;
 		return { user: this.hydrate(data.user), sessionToken: data.session.access_token };
 	}
 
@@ -370,7 +397,7 @@ export class SupabaseAuthProvider implements IAuthProvider {
 			email: user.email ?? undefined,
 			createdAt: user.created_at ?? undefined,
 			lastLoginAt: user.last_sign_in_at ?? undefined,
-			disabled: user.user_metadata?.disabled === true,
+			disabled: isDisabled(user),
 			metadata: user.user_metadata
 		};
 	}
@@ -423,7 +450,9 @@ class SupabasePasswordAuth implements IPasswordAuth {
 	async registerUser(email: string, password: string): Promise<AuthUser | null> {
 		if (!this.enableSelfSignup) return null;
 		const { data, error } = await this.anon.auth.signUp({ email, password });
-		if (error || !data.user) return null;
+		// With confirmations on, GoTrue answers a taken email with a fake user (random id, no
+		// identities) instead of an error, so it can't be probed. That id exists nowhere.
+		if (error || !data.user || data.user.identities?.length === 0) return null;
 		return this.hydrate(data.user);
 	}
 }
@@ -462,12 +491,30 @@ class SupabaseOAuthAuth implements IOAuthAuth {
 	} | null> {
 		const { data, error } = await this.anon.auth.exchangeCodeForSession(code);
 		if (error || !data.user || !data.session) return null;
-		if (data.user.user_metadata?.disabled === true) return null;
+		if (isDisabled(data.user)) return null;
 		return {
 			user: this.hydrate(data.user),
 			sessionToken: data.session.access_token,
 			refreshToken: data.session.refresh_token
 		};
+	}
+}
+
+const BAN_FOREVER = '876000h';
+
+/** Disabled by an admin: flagged in app_metadata or banned. Never `user_metadata`, which the user writes. */
+function isDisabled(user: Pick<User, 'app_metadata' | 'banned_until'>): boolean {
+	if (user.app_metadata?.disabled === true) return true;
+	return user.banned_until ? Date.parse(user.banned_until) > Date.now() : false;
+}
+
+/** The `sub` of a JWT, unverified: only ever used to force a recheck, never to trust. */
+function unverifiedSubject(token: string): string | null {
+	try {
+		const payload = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString());
+		return typeof payload?.sub === 'string' ? payload.sub : null;
+	} catch {
+		return null;
 	}
 }
 
@@ -480,7 +527,8 @@ class SupabaseSessionRefresh implements ISessionRefresh {
 	constructor(
 		private readonly anon: SupabaseClient,
 		private readonly admin: SupabaseClient,
-		private readonly logger: ILogger
+		private readonly logger: ILogger,
+		private readonly onRevoked: (token: string) => void
 	) {}
 
 	async refreshSession(refreshToken: string): Promise<{
@@ -494,7 +542,7 @@ class SupabaseSessionRefresh implements ISessionRefresh {
 		// could mint fresh access tokens forever — verifyToken's revalidateMs
 		// bound never gets a chance to apply. GoTrue returns the user alongside
 		// the session, so the check is free.
-		if (data.user?.user_metadata?.disabled === true) return null;
+		if (data.user !== null && isDisabled(data.user)) return null;
 		return {
 			sessionToken: data.session.access_token,
 			refreshToken: data.session.refresh_token
@@ -506,6 +554,8 @@ class SupabaseSessionRefresh implements ISessionRefresh {
 		// JWT names. Logout on a shared machine shouldn't leave a sibling session
 		// alive, and a token that reached us at all may already be leaked.
 		const { error } = await this.admin.auth.admin.signOut(token, 'global');
+		// Whatever GoTrue answered, this process stops trusting its last recheck.
+		this.onRevoked(token);
 		if (!error) return true;
 		// A token GoTrue no longer recognizes (already signed out, expired,
 		// malformed) is the desired end state, not a failure — report success so
@@ -584,7 +634,7 @@ class SupabaseEmailLinkAuth implements IEmailLinkAuth {
 			type
 		});
 		if (error || !data.user || !data.session) return null;
-		if (data.user.user_metadata?.disabled === true) return null;
+		if (isDisabled(data.user)) return null;
 		return {
 			user: this.hydrate(data.user),
 			sessionToken: data.session.access_token,

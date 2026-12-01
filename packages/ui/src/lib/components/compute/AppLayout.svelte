@@ -35,13 +35,13 @@
 		meshes?: any[];
 		isSolving: boolean;
 		/**
-		 * `createSolvingIndicator(...).show`, not `isSolving`: grows the action row's solve status,
+		 * `createSolvingIndicator(...).show`, not `isSolving`: shows the action row's solve status,
 		 * which would otherwise flash on every sub-second solve.
 		 */
 		showSolvingIndicator?: boolean;
-		/** `createSolvingIndicator(...).slow`: the solve status grows into a card with progress. */
+		/** `createSolvingIndicator(...).slow`: the solve status adds the step and Abort. */
 		solveIsSlow?: boolean;
-		/** The session's live channel: step, count and bar for that card. */
+		/** The session's live channel: step and count for the slow state. */
 		live?: LiveSolveState;
 		/** Abort in that card. The host's `SolveMessages` should then take `progressShownByHost`. */
 		onabort?: () => void;
@@ -53,6 +53,8 @@
 		solveMessages?: Snippet;
 		hasPendingChanges?: boolean;
 		hasNeverSolved?: boolean;
+		/** See `ComputeApp`'s `solveHold`. */
+		solveHold?: string;
 		isViewerFullscreen?: boolean;
 		oncalculate?: () => void;
 		/**
@@ -64,6 +66,8 @@
 		onValueChange: (id: string, val: SupportedTypes, forceSolve?: boolean) => void | Promise<void>;
 		onLoadValues?: (values: Record<string, unknown>) => void | Promise<void>;
 		panelActions?: ActionButton[];
+		/** A visible button beside Calculate, for the host's one main commit action. */
+		primaryAction?: ActionButton;
 		showSaveButton?: boolean;
 		showLoadButton?: boolean;
 		onSaveState?: (state: ParameterPreset) => void | Promise<void>;
@@ -87,6 +91,7 @@
 		solveMessages,
 		hasPendingChanges = false,
 		hasNeverSolved = false,
+		solveHold,
 		isViewerFullscreen = $bindable(false),
 		oncalculate = () => {},
 		ensureSolved,
@@ -94,6 +99,7 @@
 		onValueChange,
 		onLoadValues,
 		panelActions = [],
+		primaryAction,
 		showSaveButton = true,
 		showLoadButton = true,
 		onSaveState,
@@ -106,6 +112,7 @@
 
 	const presetText = $derived({ ...DEFAULT_PRESET_LABELS, ...presetLabels });
 	let presets = $state<ParameterPresetManager | null>(null);
+	let primaryActionRunning = $state(false);
 	const hasMenu = $derived(showSaveButton || showLoadButton || panelActions.length > 0);
 	const resultIsStale = $derived(hasPendingChanges || hasNeverSolved);
 
@@ -161,7 +168,9 @@
 	let sideSheet = $state(false);
 
 	$effect(() => {
-		const mqNarrow = window.matchMedia('(max-width: 639px)');
+		// Below this a side panel is under 220px and its sliders collapse to the thumb.
+		const columnsFrom = hasLeftPanel && hasRightPanel ? 900 : 768;
+		const mqNarrow = window.matchMedia(`(max-width: ${columnsFrom - 1}px)`);
 		const mqPhoneLandscape = window.matchMedia(
 			'(pointer: coarse) and (orientation: landscape) and (max-height: 500px)'
 		);
@@ -188,10 +197,29 @@
 
 	let leftCollapsed = $state(false);
 	let rightCollapsed = $state(false);
+	// Paneforge writes the handles' aria-value* only once its layout settles; until then axe sees a
+	// focusable separator with no value. Each handle reports the size of the pane before it, as
+	// paneforge does.
+	let leftSize = $state<number | null>(null);
+	let rightSize = $state<number | null>(null);
 	let leftPaneRef = $state<{ expand: () => void } | null>(null);
 	let rightPaneRef = $state<{ expand: () => void } | null>(null);
 	let requestedLeftTabId = $state<string | null>(null);
 	let requestedRightTabId = $state<string | null>(null);
+
+	const leftDefaultSize = $derived(isTwoPanelMode ? 50 : hasViewer && hasRightPanel ? 22 : 30);
+	const rightDefaultSize = $derived(isTwoPanelMode ? 50 : 25);
+	// Paneforge renders a pane without a defaultSize as `flex-grow: 1` until it mounts, beside the
+	// side panes' 22–30: the viewer rendered a sliver, then jumped to its share (CLS ~0.4).
+	const viewerDefaultSize = $derived(
+		100 - (hasLeftPanel ? leftDefaultSize : 0) - (hasRightPanel ? rightDefaultSize : 0)
+	);
+	const leftHandleValue = $derived(Math.round(leftSize ?? leftDefaultSize));
+	const rightHandleValue = $derived(
+		Math.round(
+			100 - (hasLeftPanel ? (leftSize ?? leftDefaultSize) : 0) - (rightSize ?? rightDefaultSize)
+		)
+	);
 
 	const layoutKey = $derived(
 		`${hasLeftPanel ? 'L' : ''}${hasViewer ? 'V' : ''}${hasRightPanel ? 'R' : ''}`
@@ -297,8 +325,49 @@
 	</DropdownMenu.Root>
 {/snippet}
 
-<!-- One primary action and one menu. A definition that solves on every change has no Calculate,
-     so the menu sits alone at the end of the row. -->
+<!-- Takes the filled style only while Calculate doesn't: two filled buttons leave no primary. -->
+{#snippet primaryActionButton(action: ActionButton)}
+	{@const hint =
+		action.hint ?? (action.solvesFirst && resultIsStale ? t.calculatesFirst : undefined)}
+	<Button
+		variant={action.variant === 'destructive'
+			? 'destructive'
+			: resultIsStale && schema.instanceSolve === false
+				? 'outline'
+				: 'default'}
+		size="lg"
+		class="min-w-0 shrink"
+		disabled={action.disabled || primaryActionRunning}
+		aria-busy={primaryActionRunning}
+		title={hint}
+		onclick={async () => {
+			primaryActionRunning = true;
+			try {
+				await runPanelAction(action, ensureSolved);
+			} finally {
+				primaryActionRunning = false;
+			}
+		}}
+	>
+		{#if action.icon}
+			{@const IconComponent = action.icon}
+			<IconComponent />
+		{/if}
+		<span class="truncate">{action.label}</span>
+	</Button>
+{/snippet}
+
+{#snippet footerActions()}
+	{#if primaryAction}
+		{@render primaryActionButton(primaryAction)}
+	{/if}
+	{#if hasMenu}
+		{@render actionsMenu()}
+	{/if}
+{/snippet}
+
+<!-- Calculate, the host's primary action if it has one, and one menu. A definition that solves
+     on every change has no Calculate, so the rest sit at the end of the row. -->
 {#snippet footer()}
 	<!-- No wrapper: it would always render (the messages' live region is never empty) and pick up
 	     the drawer footer's row padding, leaving a gap above Calculate with nothing in it. -->
@@ -308,8 +377,9 @@
 			{hasPendingChanges}
 			{hasNeverSolved}
 			{isSolving}
+			hold={solveHold}
 			{oncalculate}
-			trailing={hasMenu ? actionsMenu : undefined}
+			trailing={hasMenu || primaryAction ? footerActions : undefined}
 		/>
 	{:else}
 		<div class="mt-3 pb-3 pt-2 px-2 gap-2 flex items-center border-t border-border">
@@ -321,9 +391,7 @@
 				{onabort}
 				{freezesDuringSolve}
 			/>
-			{#if hasMenu}
-				{@render actionsMenu()}
-			{/if}
+			{@render footerActions()}
 		</div>
 	{/if}
 {/snippet}
@@ -381,6 +449,7 @@
 						...viewerConfig,
 						backgroundColor: schema?.viewerOptions?.backgroundColor ?? viewerConfig.backgroundColor,
 						look: schema?.viewerOptions?.look ?? viewerConfig.look,
+						camera: schema?.viewerOptions?.camera ?? viewerConfig.camera,
 						showSceneManager: false
 					}}
 				/>
@@ -503,13 +572,14 @@
 					<Resizable.Pane
 						bind:this={leftPaneRef}
 						order={1}
-						defaultSize={isTwoPanelMode ? 50 : hasViewer && hasRightPanel ? 22 : 30}
+						defaultSize={leftDefaultSize}
 						minSize={15}
 						maxSize={45}
 						collapsible
 						collapsedSize={0}
 						onCollapse={() => (leftCollapsed = true)}
 						onExpand={() => (leftCollapsed = false)}
+						onResize={(size) => (leftSize = size)}
 					>
 						<div
 							class="min-h-0 flex h-full flex-col {isViewerFullscreen || leftCollapsed
@@ -524,6 +594,9 @@
 						line={false}
 						class="translate-x-1.5 z-20"
 						data-collapsed={leftCollapsed}
+						aria-valuenow={leftHandleValue}
+						aria-valuemin={0}
+						aria-valuemax={100}
 						onclick={() => {
 							if (leftCollapsed) leftPaneRef?.expand();
 						}}
@@ -531,7 +604,12 @@
 				{/if}
 
 				{#if hasViewer}
-					<Resizable.Pane order={2} minSize={20} class="min-h-0 flex flex-col">
+					<Resizable.Pane
+						order={2}
+						defaultSize={viewerDefaultSize}
+						minSize={20}
+						class="min-h-0 flex flex-col"
+					>
 						<Viewer
 							{meshes}
 							bind:isFullscreen={isViewerFullscreen}
@@ -541,7 +619,8 @@
 								...viewerConfig,
 								backgroundColor:
 									schema?.viewerOptions?.backgroundColor ?? viewerConfig.backgroundColor,
-								look: schema?.viewerOptions?.look ?? viewerConfig.look
+								look: schema?.viewerOptions?.look ?? viewerConfig.look,
+								camera: schema?.viewerOptions?.camera ?? viewerConfig.camera
 							}}
 						/>
 					</Resizable.Pane>
@@ -554,6 +633,9 @@
 							line={false}
 							class="-translate-x-1.5 z-20"
 							data-collapsed={rightCollapsed}
+							aria-valuenow={rightHandleValue}
+							aria-valuemin={0}
+							aria-valuemax={100}
 							onclick={() => {
 								if (rightCollapsed) rightPaneRef?.expand();
 							}}
@@ -562,13 +644,14 @@
 					<Resizable.Pane
 						bind:this={rightPaneRef}
 						order={3}
-						defaultSize={isTwoPanelMode ? 50 : 25}
+						defaultSize={rightDefaultSize}
 						minSize={15}
 						maxSize={45}
 						collapsible
 						collapsedSize={0}
 						onCollapse={() => (rightCollapsed = true)}
 						onExpand={() => (rightCollapsed = false)}
+						onResize={(size) => (rightSize = size)}
 					>
 						<div
 							class="min-h-0 flex h-full flex-col {isViewerFullscreen || rightCollapsed

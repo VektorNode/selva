@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import {
 		AlertDialog,
 		Button,
@@ -61,12 +62,12 @@
 </script>
 
 <svelte:head>
-	<title>Team · Share links</title>
+	<title>{areaLabel('team')} · Share links</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Team"
+		eyebrow={areaLabel('team')}
 		title="Share links"
 		description="Every active share link across your organisation's definitions."
 	/>

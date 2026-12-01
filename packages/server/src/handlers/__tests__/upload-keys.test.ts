@@ -27,7 +27,13 @@ import { createApiTokenResolutionCache, resolveApiToken } from '../../http/index
 import { createApiToken, listApiTokens, revokeApiToken, revokeOwnApiToken } from '../apiTokens.js';
 import { listProjects } from '../projects.js';
 import { getDefinition, listDefinitions } from '../definitions.js';
-import { consentOrgs, mintConsentToken } from '../oauthConsent.js';
+import {
+	consentOffer,
+	consentOrgs,
+	mintConsentToken,
+	revokeUnredeemedConsentToken,
+	type ConsentOffer
+} from '../oauthConsent.js';
 
 const codec = createApiTokenCodec('k'.repeat(32));
 
@@ -422,18 +428,23 @@ describe('a key revoking itself', () => {
 		const w = await world();
 		const raw = await mintedSecret(w, w.dana.id, ['upload:all']);
 		const other = await mintedSecret(w, w.dana.id, ['upload:all']);
+		const locals = await asKey(w, raw);
+		const keyId = locals.ctx.apiScope!.tokenId;
 		const res = await callHandler(revokeOwnApiToken, {
-			locals: await asKey(w, raw),
+			locals,
 			method: 'DELETE',
 			mount: { anyScope: true }
 		});
 		expect(res.status).toBe(204);
 		expect(await resolve(w, raw)).toMatchObject({ kind: 'rejected', status: 401 });
 		expect((await resolve(w, other)).kind).toBe('ok');
-		const [row] = (
+		const revoked = (
 			await w.h.config.data.apiTokens!.listByOrg(SYSTEM_CONTEXT, w.acme.id, { userId: w.dana.id })
 		).items.filter((t) => t.revokedAt);
-		expect(row).toBeDefined();
+		expect(revoked.map((t) => t.id)).toEqual([keyId]);
+		expect(w.h.events.filter((e) => e.type === 'api_token.revoked')).toEqual([
+			expect.objectContaining({ apiTokenId: keyId, reason: 'owner' })
+		]);
 	});
 
 	it('works for a key scoped to one project, which no org-level route takes', async () => {
@@ -486,6 +497,9 @@ describe('a key revoking itself', () => {
 // Consent
 // ============================================================================
 
+const run = <T>(locals: ActingLocals, fn: (req: ApiRequest) => Promise<T>) =>
+	callHandler(async (req) => ({ body: await fn(req) }), { locals });
+
 // The token page lists and revokes keys in the acting org only.
 describe('consent in the acting org', () => {
 	async function twoOrgs() {
@@ -494,9 +508,6 @@ describe('consent in the acting org', () => {
 		await seedOrgMember(w.h, { orgId: big.bigClient.id, userId: w.dana.id, role: 'member' });
 		return { ...w, big };
 	}
-
-	const run = <T>(locals: ActingLocals, fn: (req: ApiRequest) => Promise<T>) =>
-		callHandler(async (req) => ({ body: await fn(req) }), { locals });
 
 	it('offers the acting org, and only where the user may hold the key', async () => {
 		const w = await twoOrgs();
@@ -540,5 +551,95 @@ describe('consent in the acting org', () => {
 			);
 			expect(res.status).toBe(403);
 		}
+	});
+});
+
+describe('consent levels on a host that lets registered clients write', () => {
+	const offered = async (w: World) => {
+		const res = await run(await actAs(w.h, w.dana.id), (req) =>
+			consentOffer(req, ['read', 'solve', 'write'])
+		);
+		return (res.json as ConsentOffer | null)?.levels.map((l) => l.choice.access) ?? [];
+	};
+
+	it('offers write with and without solve to a holder of manage_api_tokens', async () => {
+		const w = await world();
+		await grantPlatformPermissions(w.h, w.dana.id, ['manage_api_tokens']);
+		expect(await offered(w)).toEqual(['read', 'solve', 'write', 'write_and_solve']);
+	});
+
+	it('offers a designer only read by default: write needs manage_api_tokens', async () => {
+		expect(await offered(await world())).toEqual(['read']);
+	});
+
+	it('offers write without solve under a policy that allows one but not the other', async () => {
+		const w = await world();
+		w.h.deps = {
+			...w.h.deps,
+			tokens: {
+				...w.h.deps!.tokens,
+				mayHoldApiTokens: (_ctx, scopes) => scopes.every((s) => s.action !== 'solve')
+			}
+		};
+		expect(await offered(w)).toEqual(['read', 'write']);
+	});
+});
+
+// An abandoned sign-in must not leave a live key nobody holds.
+describe('revoking an unredeemed consent key', () => {
+	async function minted() {
+		const w = await world();
+		const cache = createApiTokenResolutionCache();
+		w.h.deps = { ...w.h.deps, tokens: { ...w.h.deps!.tokens, resolutionCache: cache } };
+		const res = await run(await actAs(w.h, w.dana.id), (req) =>
+			mintConsentToken(req, w.acme.id, { name: 'x', scopes: ['upload:all'], expiresInDays: 30 })
+		);
+		expect(res.status).toBe(200);
+		const { token, secret } = res.json as { token: { id: string }; secret: string };
+		const resolveCached = () => {
+			vi.spyOn(w.h.config.data.apiTokens!, 'touchLastUsed').mockResolvedValue();
+			return resolveApiToken(
+				new Request('http://selva.test/api/v1/projects', {
+					headers: { authorization: `Bearer ${secret}` }
+				}),
+				{ codec, auth: w.h.config.auth, data: w.h.config.data, resolutionCache: cache }
+			);
+		};
+		const revokeUnredeemed = async () =>
+			run(await actAs(w.h, w.dana.id), async (req) => {
+				await revokeUnredeemedConsentToken(req, token.id);
+				return null;
+			});
+		const stored = async () =>
+			(
+				await w.h.config.data.apiTokens!.listByOrg(SYSTEM_CONTEXT, w.acme.id, {
+					userId: w.dana.id
+				})
+			).items.find((t) => t.id === token.id);
+		return { w, tokenId: token.id, resolveCached, revokeUnredeemed, stored };
+	}
+
+	it('revokes a key nobody has used, and drops it from the cache at once', async () => {
+		const { w, tokenId, resolveCached, revokeUnredeemed, stored } = await minted();
+		expect((await resolveCached()).kind).toBe('ok');
+		expect((await revokeUnredeemed()).status).toBe(200);
+		expect((await stored())?.revokedAt).toBeTruthy();
+		expect(w.h.events).toContainEqual(
+			expect.objectContaining({ type: 'api_token.revoked', apiTokenId: tokenId, reason: 'owner' })
+		);
+		expect(await resolveCached()).toMatchObject({ kind: 'rejected', status: 401 });
+	});
+
+	// Its code may have been redeemed on another replica.
+	it('keeps a key that has been used', async () => {
+		const { w, tokenId, revokeUnredeemed, stored } = await minted();
+		await w.h.config.data.apiTokens!.touchLastUsed(
+			SYSTEM_CONTEXT,
+			tokenId,
+			new Date().toISOString()
+		);
+		expect((await revokeUnredeemed()).status).toBe(200);
+		expect((await stored())?.revokedAt).toBeNull();
+		expect(w.h.events.some((e) => e.type === 'api_token.revoked')).toBe(false);
 	});
 });

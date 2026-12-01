@@ -60,7 +60,7 @@ A push, PR or merge made with `GITHUB_TOKEN` starts no workflows, and a push wit
 Setup:
 
 1. [Create the App](https://github.com/organizations/VektorNode/settings/apps/new): any name, homepage `https://github.com/VektorNode/selva`, webhook **Active** unticked, repository permissions Contents, Pull requests and Workflows set to **Read and write**, installable only on this account.
-2. On the App's page, note the **App ID** and generate a private key (`.pem`).
+2. Note the **App ID** under **General**, then **Credentials** → **Key pairs** → **New key** downloads the `.pem`.
 3. **Install App** → VektorNode → only `selva`.
 4. Store both in Actions and in Dependabot secrets (a Dependabot-triggered run reads only the latter), then delete the `.pem`:
 
@@ -104,6 +104,8 @@ pnpm release:plugin 0.14.0         # 0.14.0-beta.N → 0.14.0 (promote to stable
 **Yak treats `-beta.N` as a pre-release**: it's hidden from Rhino's Package Manager and `yak install` unless the user opts in (the "include pre-releases" checkbox, or `yak install Selva --prerelease`). The matching GitHub Release is flagged as a pre-release too, so normal users never see beta builds.
 
 `AssemblyVersion` / `FileVersion` stay numeric (`x.y.z.0`), since .NET rejects a suffix there, while `<Version>` / `<InformationalVersion>` (what yak and users see) carry the full `-beta.N`.
+
+A beta must target a version above the latest stable tag: after `0.25.2`, the next beta line is `pnpm release:plugin minor --beta` → `0.26.0-beta.1`. The script refuses anything lower, such as `--beta` on a leftover `0.25.1-beta.N`, because Rhino shows `0.25.1-beta.1` and `0.25.1` both as `0.25.1.0`. The bump counts from the latest stable tag, so a beta branch that never got the stable csproj bump still lands on the right line.
 
 **Never push to Yak locally for a release**: watch the Actions tab instead.
 

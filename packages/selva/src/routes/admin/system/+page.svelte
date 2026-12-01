@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import { Card, SectionHeader, Tabs } from '@selvajs/ui';
@@ -21,6 +22,7 @@
 			latest: string | null;
 			updateAvailable: boolean;
 			nodeCompatibility: { compatible: boolean | null; required: string | null; running: string };
+			dataCompatibility: { compatible: boolean | null; installed: number; target: number | null };
 		};
 		config: {
 			report: ConfigReport;
@@ -127,7 +129,7 @@
 			key: 'COMPUTE_REQUEST_MAX_BYTES',
 			label: 'Compute request body cap',
 			value: (l) => formatBytes(l.COMPUTE_REQUEST_MAX_BYTES),
-			note: 'Inputs plus base64 file values.'
+			note: 'Inputs plus base64 file values. The largest RHINO_COMPUTE_MAX_REQUEST_SIZE a reached compute server reports; 256 MB before one is reached.'
 		},
 		{
 			key: 'COMPUTE_RESPONSE_MAX_BYTES',
@@ -290,7 +292,8 @@
 		try {
 			const response = await fetch('/api/admin/system/update', { method: 'POST' });
 			if (!response.ok) {
-				updateLogs = 'Failed to start update process';
+				const body = await response.json().catch(() => null);
+				updateLogs = body?.error ?? body?.message ?? 'Failed to start update process';
 				updateExitCode = response.status;
 				updateRunning = false;
 				return;
@@ -365,12 +368,12 @@
 </script>
 
 <svelte:head>
-	<title>Admin · System</title>
+	<title>{areaLabel('admin')} · System</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Admin"
+		eyebrow={areaLabel('admin')}
 		title="System settings"
 		description="Updates, health checks, and the instance's env-driven configuration."
 	/>
@@ -394,6 +397,7 @@
 					logs={updateLogs}
 					exitCode={updateExitCode}
 					nodeCompatibility={data.update.nodeCompatibility}
+					dataCompatibility={data.update.dataCompatibility}
 					onRun={runUpdate}
 				/>
 				{#key data.channel}
@@ -437,9 +441,9 @@
 						>
 							<ChevronRight class="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" />
 							Platform flags
-							<span class="text-muted-foreground ml-auto font-mono text-xs"
-								>{enabledFlagCount} on</span
-							>
+							<span class="text-muted-foreground ml-auto font-mono text-xs">
+								{enabledFlagCount} on
+							</span>
 						</summary>
 						<div class="divide-y border-t">
 							{#each Object.entries(data.flags) as [name, value] (name)}
@@ -472,8 +476,9 @@
 						>
 							<ChevronRight class="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" />
 							Platform limits
-							<span class="text-muted-foreground ml-auto font-mono text-xs">{limitRows.length}</span
-							>
+							<span class="text-muted-foreground ml-auto font-mono text-xs">
+								{limitRows.length}
+							</span>
 						</summary>
 						<div class="divide-y border-t">
 							{#each limitRows as row (row.key)}
@@ -481,9 +486,9 @@
 									<div class="min-w-0 flex-1">
 										<span class="text-foreground text-sm font-medium">{row.label}</span>
 										{#if row.env}
-											<code class="text-muted-foreground mt-0.5 block font-mono text-[10px]"
-												>{row.env}</code
-											>
+											<code class="text-muted-foreground mt-0.5 block font-mono text-[10px]">
+												{row.env}
+											</code>
 										{/if}
 										{#if row.note}
 											<p class="text-muted-foreground mt-1 text-xs">{row.note}</p>

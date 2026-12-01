@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fetchCompute } from '../compute-fetch';
-import { parseServerTiming } from '../server-timing';
+import { parseComputeProfile, parseServerTiming } from '../server-timing';
 import { createMockResponse } from '@tests/helpers/mock-fetch';
 
 const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
@@ -52,8 +52,18 @@ describe('parseServerTiming', () => {
 			solve: 900,
 			gh: 870,
 			encode: 5,
+			wait: 0,
 			recomputed: { ran: 4, total: 97 }
 		});
+	});
+
+	it("reads the fork's session routing outcome, and ignores one it doesn't know", () => {
+		expect(parseServerTiming('solve;dur=900, affinity;desc=hit')).toMatchObject({
+			solve: 900,
+			affinity: 'hit'
+		});
+		expect(parseServerTiming('affinity;desc=spilled')).toMatchObject({ affinity: 'spilled' });
+		expect(parseServerTiming('affinity;desc=sideways')).toBeNull();
 	});
 
 	it('reads a result-cache hit, which carries no durations', () => {
@@ -61,6 +71,17 @@ describe('parseServerTiming', () => {
 			cacheHit: true,
 			raw: 'cache;desc="hit", proxy_child;dur=12'
 		});
+	});
+});
+
+describe('parseComputeProfile', () => {
+	it.each([
+		['a missing header', null],
+		['invalid JSON', '[{'],
+		['a non-array', '{"name":"a","nick":"a","ms":1}'],
+		['no valid entry', '[{"name":"a","ms":"slow"}]']
+	])('returns null for %s', (_name, header) => {
+		expect(parseComputeProfile(header)).toBeNull();
 	});
 });
 
@@ -81,6 +102,28 @@ describe('onServerTiming callback', () => {
 			expect.objectContaining({ decode: 2, solve: 50, encode: 4 }),
 			expect.any(String)
 		);
+	});
+
+	it('adds the X-Compute-Profile entries as profile', async () => {
+		const onServerTiming = vi.fn();
+		fetchMock.mockResolvedValueOnce(
+			createMockResponse(
+				{ values: [] },
+				{
+					headers: {
+						'Server-Timing': 'solve;dur=90',
+						'X-Compute-Profile':
+							'[{"name":"ProfJob","nick":"Job","ms":80000,"guid":"x"},{"name":"bad"}]'
+					}
+				}
+			)
+		);
+
+		await fetchCompute('grasshopper', {}, { ...config, onServerTiming });
+
+		expect(onServerTiming.mock.calls[0][0].profile).toEqual([
+			{ name: 'ProfJob', nick: 'Job', ms: 80000 }
+		]);
 	});
 
 	it('passes the same requestId sent as the X-Request-ID header', async () => {

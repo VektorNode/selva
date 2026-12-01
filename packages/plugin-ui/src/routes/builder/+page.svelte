@@ -10,11 +10,12 @@
 		toast,
 		useFooterItem
 	} from '@selvajs/ui';
-	import { Save, RefreshCw, CloudUpload, PlugZap, Undo2, Redo2 } from '@lucide/svelte';
+	import { AppWindow, Save, RefreshCw, CloudUpload, PlugZap, Undo2, Redo2 } from '@lucide/svelte';
 	import WsStatusFooter from '#lib/components/WsStatusFooter.svelte';
 	import ModeHeader from '#lib/components/ModeHeader.svelte';
 	import { MediaQuery, SvelteSet } from 'svelte/reactivity';
 	import {
+		AppExportDialog,
 		BuilderSearch,
 		BuilderSidebar,
 		SelectionBar,
@@ -36,10 +37,12 @@
 	import { setBuilderDraft } from '#lib/components/builder/draft-context.js';
 	import { putAsset } from '#lib/features/builder/option-assets.js';
 	import { useSelvaUpload, type SelvaUpload } from '#lib/composables/useSelvaUpload.svelte.js';
+	import { useAppExport, type AppExport } from '#lib/composables/useAppExport.svelte.js';
 
 	let sessionId = $state('');
 	let builderState = $state<ReturnType<typeof useBuilderState> | null>(null);
 	let selvaUpload = $state<SelvaUpload | null>(null);
+	let appExport = $state<AppExport | null>(null);
 	let showBatchProcessor = $state(false);
 	let searchOpen = $state(false);
 	let sidebar = $state<BuilderSidebar>();
@@ -105,28 +108,40 @@
 
 	const homeUrl = $derived(`/?${buildSessionParams()}`);
 
-	// Side by side under 1024px, the sidebar's quarter is too narrow to read a parameter name, and
+	// Side by side under 1280px, the sidebar's quarter is too narrow to read a parameter name, and
 	// a docked Rhino panel is narrower still. Stacked, a parameter can still be dragged from the
-	// sidebar onto a group. The two arrangements save their sizes separately.
-	const stacked = new MediaQuery('width < 64rem');
+	// sidebar onto a group. A phone on its side is too short to stack, so it gets a wider sidebar
+	// instead. Each arrangement saves its sizes separately.
+	const narrow = new MediaQuery('width < 80rem');
+	const short = new MediaQuery('(orientation: landscape) and (max-height: 500px)');
+	const stacked = $derived(narrow.current && !short.current);
 	const split = $derived(
-		stacked.current
+		stacked
 			? {
 					direction: 'vertical' as const,
 					autoSaveId: 'builder-sidebar-layout-stacked',
 					sidebar: { defaultSize: 40, minSize: 20, maxSize: 75 },
 					canvas: { defaultSize: 60, minSize: 25 }
 				}
-			: {
-					direction: 'horizontal' as const,
-					autoSaveId: 'builder-sidebar-layout',
-					sidebar: { defaultSize: 25, minSize: 18, maxSize: 42 },
-					canvas: { defaultSize: 75, minSize: 40 }
-				}
+			: short.current
+				? {
+						direction: 'horizontal' as const,
+						autoSaveId: 'builder-sidebar-layout-short',
+						sidebar: { defaultSize: 38, minSize: 30, maxSize: 50 },
+						canvas: { defaultSize: 62, minSize: 40 }
+					}
+				: {
+						direction: 'horizontal' as const,
+						autoSaveId: 'builder-sidebar-layout',
+						sidebar: { defaultSize: 25, minSize: 18, maxSize: 42 },
+						canvas: { defaultSize: 75, minSize: 40 }
+					}
 	);
 
 	// An upload already running can still be watched; a new one waits for the save.
 	const uploadNeedsSave = $derived(!!builderState?.state.isDirty && !selvaUpload?.state.uploading);
+	// Same for an export: the app shows the schema saved in the definition, not the draft.
+	const exportNeedsSave = $derived(!!builderState?.state.isDirty && !appExport?.state.exporting);
 
 	const placedInLayoutIds = $derived.by(() => {
 		const ids = new SvelteSet<string>();
@@ -240,6 +255,7 @@
 			isSchemaDirty: () => builderState?.state.isDirty ?? false
 		});
 		selvaUpload.initialize();
+		appExport = useAppExport({ isSchemaDirty: () => builderState?.state.isDirty ?? false });
 		window.addEventListener('keydown', handleKeydown);
 
 		return () => {
@@ -378,6 +394,18 @@
 			<PlugZap class="h-4 w-4" /><span class="max-lg:sr-only">Connect to Selva…</span>
 		</Button>
 	{/if}
+	{#if appExport?.available}
+		<span title={exportNeedsSave ? 'Save the schema first' : undefined}>
+			<Button
+				variant="outline"
+				size="sm"
+				onclick={() => appExport?.open(builderState?.state.draft?.name ?? '')}
+				disabled={!builderState?.state.draft || exportNeedsSave}
+			>
+				<AppWindow class="h-4 w-4" /><span class="max-lg:sr-only">Export as app</span>
+			</Button>
+		</span>
+	{/if}
 {/snippet}
 
 <AppShell {...rhinoShellProps()} mode="fixed" showFooter>
@@ -413,7 +441,7 @@
 				</div>
 			{/if}
 
-			{#key stacked.current}
+			{#key split.autoSaveId}
 				<Resizable.PaneGroup
 					direction={split.direction}
 					autoSaveId={split.autoSaveId}
@@ -556,6 +584,10 @@
 	{#if selvaUpload}
 		<SelvaUploadDialog upload={selvaUpload} schema={builderState?.state.draft} />
 		<SelvaConnectionDialog upload={selvaUpload} />
+	{/if}
+
+	{#if appExport}
+		<AppExportDialog {appExport} />
 	{/if}
 
 	{#if builderState?.state.draft}

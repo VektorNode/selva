@@ -429,6 +429,7 @@ paths:
       tags:
         - Definitions
       x-scope: upload
+      x-long-running: true
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
@@ -462,6 +463,9 @@ paths:
                 computeServerId:
                   type: string
                   description: Pin to a compute server.
+                acceptMissingPlugins:
+                  type: string
+                  description: "`true` uploads a file that needs a plugin, or a component, the Compute server lacks. Without it, such a file is refused with 422."
               required:
                 - file
                 - projectId
@@ -583,6 +587,60 @@ paths:
           required: true
           schema:
             type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                displayName:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+                description:
+                  anyOf:
+                    - type: string
+                      maxLength: 2000
+                    - type: "null"
+                coverImage:
+                  anyOf:
+                    - type: string
+                      maxLength: 2048
+                    - type: "null"
+                category:
+                  anyOf:
+                    - type: string
+                      maxLength: 128
+                    - type: "null"
+                tags:
+                  anyOf:
+                    - maxItems: 20
+                      type: array
+                      items:
+                        type: string
+                        maxLength: 64
+                    - type: "null"
+                projectId:
+                  type: string
+                  pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                computeServerId:
+                  anyOf:
+                    - type: string
+                      pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    - type: "null"
+                solveCacheLimit:
+                  anyOf:
+                    - type: integer
+                      minimum: 0
+                      maximum: 100000
+                    - type: "null"
+                status:
+                  type: string
+                  enum:
+                    - draft
+                    - published
+                    - archived
       responses:
         "204":
           description: Success. No content.
@@ -720,6 +778,12 @@ paths:
                   type: string
                 definitionUrl:
                   type: string
+                mode:
+                  default: full
+                  type: string
+                  enum:
+                    - preview
+                    - full
       responses:
         "200":
           description: Success.
@@ -897,6 +961,7 @@ paths:
       tags:
         - Definitions
       x-scope: upload
+      x-long-running: true
       parameters:
         - name: guid
           in: path
@@ -916,11 +981,95 @@ paths:
                   description: "The `.gh` or `.ghx` file."
                 changeNote:
                   type: string
-                  description: Truncated to 1000 characters.
+                  description: "Markdown, at most 10,000 characters. Longer is refused with 400."
+                acceptMissingPlugins:
+                  type: string
+                  description: "`true` uploads a file that needs a plugin, or a component, the Compute server lacks. Without it, such a file is refused with 422."
               required:
                 - file
       responses:
         "201":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          description: Validation failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Missing or invalid credentials.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Authenticated, but not permitted to perform this action. For an API token, `details.requiredScope` names the scope that would have passed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "No such resource, or the caller cannot see it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Well-formed but not processable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "Rate limited. Retry after the interval in `Retry-After`. API-token callers have a per-token request budget, reported on every response in `RateLimit-Limit` and `RateLimit-Remaining`; solves also draw on the owner’s compute budget."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "The compute server is unconfigured or unreachable, or API tokens are unavailable on this server (`API_TOKENS_UNAVAILABLE`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  "/api/v1/definitions/{guid}/versions/check":
+    post:
+      summary: "Dry run of an upload: validates the file through Compute and diffs it against the version it would follow, form and inventory. Writes nothing."
+      operationId: postDefinitionsByGuidVersionsCheck
+      tags:
+        - Definitions
+      x-scope: upload
+      x-long-running: true
+      parameters:
+        - name: guid
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  description: "The `.gh` or `.ghx` file."
+              required:
+                - file
+      responses:
+        "200":
           description: Success.
           content:
             application/json:
@@ -1158,6 +1307,207 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  "/api/v1/definitions/{guid}/versions/{versionId}/changes":
+    get:
+      summary: "What this version changed in inputs, outputs and settings, against `?against=<versionId>` or the version before it."
+      operationId: getDefinitionsByGuidVersionsByVersionIdChanges
+      tags:
+        - Definitions
+      x-scope: read
+      parameters:
+        - name: guid
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Editors also get `inventory`: warnings about the file (missing plugins, components the server could not load, version mismatches), `plugins` with the version each was saved with beside the one the Compute server had loaded, and what changed inside it (plugins, components, values, scripts, wiring)."
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          description: Missing or invalid credentials.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Authenticated, but not permitted to perform this action. For an API token, `details.requiredScope` names the scope that would have passed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "No such resource, or the caller cannot see it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "Rate limited. Retry after the interval in `Retry-After`. API-token callers have a per-token request budget, reported on every response in `RateLimit-Limit` and `RateLimit-Remaining`; solves also draw on the owner’s compute budget."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "The compute server is unconfigured or unreachable, or API tokens are unavailable on this server (`API_TOKENS_UNAVAILABLE`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  "/api/v1/definitions/{guid}/versions/{versionId}/inventory":
+    post:
+      summary: "Re-read a version's inventory from its stored file through Compute: for versions uploaded before inventories, or after installing a missing plugin."
+      operationId: postDefinitionsByGuidVersionsByVersionIdInventory
+      tags:
+        - Definitions
+      x-scope: upload
+      x-long-running: true
+      parameters:
+        - name: guid
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "`summary`, `warnings` and `plugins`, as in the `inventory` of `/changes`."
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          description: Missing or invalid credentials.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Authenticated, but not permitted to perform this action. For an API token, `details.requiredScope` names the scope that would have passed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "No such resource, or the caller cannot see it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Well-formed but not processable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "Rate limited. Retry after the interval in `Retry-After`. API-token callers have a per-token request budget, reported on every response in `RateLimit-Limit` and `RateLimit-Remaining`; solves also draw on the owner’s compute budget."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "The compute server is unconfigured or unreachable, or API tokens are unavailable on this server (`API_TOKENS_UNAVAILABLE`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  "/api/v1/definitions/{guid}/versions/{versionId}/scripts/{scriptId}":
+    get:
+      summary: "One script component's code in this version and in `?against=<versionId>` or the version before, with a line diff. Read from the stored files through Compute, never kept."
+      operationId: getDefinitionsByGuidVersionsByVersionIdScriptsByScriptId
+      tags:
+        - Definitions
+      x-scope: upload
+      parameters:
+        - name: guid
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: scriptId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          description: Missing or invalid credentials.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Authenticated, but not permitted to perform this action. For an API token, `details.requiredScope` names the scope that would have passed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "No such resource, or the caller cannot see it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Well-formed but not processable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "Rate limited. Retry after the interval in `Retry-After`. API-token callers have a per-token request budget, reported on every response in `RateLimit-Limit` and `RateLimit-Remaining`; solves also draw on the owner’s compute budget."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "The compute server is unconfigured or unreachable, or API tokens are unavailable on this server (`API_TOKENS_UNAVAILABLE`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   "/api/v1/definitions/{guid}/publish":
     post:
       summary: Promote a version to live.
@@ -1171,6 +1521,17 @@ paths:
           required: true
           schema:
             type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              default: {}
+              type: object
+              properties:
+                versionId:
+                  type: string
+                  pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       responses:
         "200":
           description: Success.
@@ -1221,6 +1582,62 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
   "/api/v1/definitions/{guid}/image":
+    get:
+      summary: "The cover image, as WebP. 404 when there is none. `coverImage` on the record is a browser URL that needs a session; this one takes a key."
+      operationId: getDefinitionsByGuidImage
+      tags:
+        - Definitions
+      x-scope: read
+      parameters:
+        - name: guid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Binary payload.
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: Missing or invalid credentials.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Authenticated, but not permitted to perform this action. For an API token, `details.requiredScope` names the scope that would have passed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "No such resource, or the caller cannot see it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "Rate limited. Retry after the interval in `Retry-After`. API-token callers have a per-token request budget, reported on every response in `RateLimit-Limit` and `RateLimit-Remaining`; solves also draw on the owner’s compute budget."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "The compute server is unconfigured or unreachable, or API tokens are unavailable on this server (`API_TOKENS_UNAVAILABLE`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
     post:
       summary: Upload a cover image.
       operationId: postDefinitionsByGuidImage
@@ -1367,6 +1784,37 @@ paths:
           schema:
             type: string
         - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channel:
+                  default: live
+                  type: string
+                  enum:
+                    - live
+                    - draft
+                name:
+                  type: string
+                  maxLength: 128
+                allowSolve:
+                  default: true
+                  type: boolean
+                maxSolves:
+                  anyOf:
+                    - type: integer
+                      minimum: 1
+                      maximum: 9007199254740991
+                    - type: "null"
+                expiresAt:
+                  anyOf:
+                    - type: string
+                      format: date-time
+                      pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    - type: "null"
       responses:
         "201":
           description: Success.
@@ -1831,7 +2279,7 @@ paths:
         - $ref: "#/components/parameters/orderDir"
       responses:
         "200":
-          description: A page of results.
+          description: "Each item has `displayName`, or null when the member never set one. No emails."
           content:
             application/json:
               schema:
@@ -2431,7 +2879,7 @@ paths:
                 $ref: "#/components/schemas/Error"
   "/api/v1/orgs/{orgId}/invites":
     get:
-      summary: List pending invites.
+      summary: "List pending invites. Browser session only: an API key gets 403."
       operationId: getOrgsByOrgIdInvites
       tags:
         - Orgs
@@ -2484,7 +2932,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
     post:
-      summary: Invite someone to the org. The accept URL is returned once.
+      summary: "Invite someone to the org. The accept URL is returned once. Browser session only: an API key gets 403."
       operationId: postOrgsByOrgIdInvites
       tags:
         - Orgs
@@ -2641,7 +3089,7 @@ paths:
                 $ref: "#/components/schemas/Error"
   "/api/v1/orgs/{orgId}/invites/{id}/resend":
     post:
-      summary: "Re-send an invite. Issues a replacement and revokes the original, so the previous link stops working."
+      summary: "Re-send an invite. Issues a replacement and revokes the original, so the previous link stops working. Browser session only: an API key gets 403."
       operationId: postOrgsByOrgIdInvitesByIdResend
       tags:
         - Orgs
@@ -3429,6 +3877,121 @@ paths:
                 $ref: "#/components/schemas/Error"
         "410":
           description: Error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "Rate limited. Retry after the interval in `Retry-After`. API-token callers have a per-token request budget, reported on every response in `RateLimit-Limit` and `RateLimit-Remaining`; solves also draw on the owner’s compute budget."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "The compute server is unconfigured or unreachable, or API tokens are unavailable on this server (`API_TOKENS_UNAVAILABLE`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  "/api/v1/solves/{solveId}":
+    get:
+      summary: "Long-polls a solve started with `Prefer: respond-async`. 202 while it runs; then the response the solve route would have returned."
+      operationId: getSolvesBySolveId
+      tags:
+        - Solves
+      x-scope: read
+      x-internal: true
+      parameters:
+        - name: solveId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: wait
+          in: query
+          required: false
+          description: "Seconds to wait for the result, up to 25."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          description: Missing or invalid credentials.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Authenticated, but not permitted to perform this action. For an API token, `details.requiredScope` names the scope that would have passed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "No such resource, or the caller cannot see it."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "Rate limited. Retry after the interval in `Retry-After`. API-token callers have a per-token request budget, reported on every response in `RateLimit-Limit` and `RateLimit-Remaining`; solves also draw on the owner’s compute budget."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: "The compute server is unconfigured or unreachable, or API tokens are unavailable on this server (`API_TOKENS_UNAVAILABLE`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      summary: "Cancels a solve started with `Prefer: respond-async`, or drops its held result."
+      operationId: deleteSolvesBySolveId
+      tags:
+        - Solves
+      x-scope: solve
+      x-internal: true
+      parameters:
+        - name: solveId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Success. No content.
+        "401":
+          description: Missing or invalid credentials.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Authenticated, but not permitted to perform this action. For an API token, `details.requiredScope` names the scope that would have passed."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "No such resource, or the caller cannot see it."
           content:
             application/json:
               schema:

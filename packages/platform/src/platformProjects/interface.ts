@@ -10,6 +10,8 @@ import type { PlatformProjectGrant } from './types.js';
  * revocation is immediate.
  */
 export interface IPlatformProjectGrantStore {
+	/** Set by a stub that cannot store grants: `createSelvaProviders` then refuses `ENABLE_PLATFORM_PROJECTS`. */
+	readonly unsupported?: true;
 	listByProject(ctx: RequestContext, projectId: string): Promise<PlatformProjectGrant[]>;
 	/** Keys are the requested `projectIds`; a project with no grants maps to an empty array. */
 	listByProjects(

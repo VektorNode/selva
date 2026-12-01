@@ -36,11 +36,27 @@ public static class SchemaMigrator
             { new Version(2, 16, 0), MigrateTo_2_16_0 },
             { new Version(2, 17, 0), MigrateTo_2_17_0 },
             { new Version(2, 18, 0), MigrateTo_2_18_0 },
-            { SchemaVersion.CURRENT, MigrateTo_2_19_0 }
+            { new Version(2, 19, 0), MigrateTo_2_19_0 },
+            { new Version(2, 20, 0), MigrateTo_2_20_0 },
+            { new Version(2, 21, 0), MigrateTo_2_21_0 },
+            { new Version(2, 22, 0), MigrateTo_2_22_0 },
+            { SchemaVersion.CURRENT, MigrateTo_2_23_0 }
         };
 
     /// <summary>
-    ///     Migrates raw JSON before deserialization, for structural changes the C# model can't handle on its own.
+    ///     Loads a saved schema: the JSON pass, then every typed step after the version it was saved
+    ///     at. The typed steps read <c>schemaVersion</c>, so the JSON pass leaves it alone.
+    /// </summary>
+    public static (UISchema Schema, List<string> Changes) Migrate(JObject json, Version currentPluginVersion)
+    {
+        var migrated = MigrateJson(json, currentPluginVersion);
+        return MigrateWithTracking(migrated.ToObject<UISchema>(), currentPluginVersion);
+    }
+
+    /// <summary>
+    ///     Migrates raw JSON before deserialization, for structural changes the C# model can't handle
+    ///     on its own. Leaves <c>schemaVersion</c> as saved (a missing one becomes 1.0.0); call
+    ///     <see cref="Migrate" /> to load.
     /// </summary>
     /// <param name="currentPluginVersion">
     ///     When set, a schema whose <c>minPluginVersion</c> is newer is refused here, before typed
@@ -128,7 +144,6 @@ public static class SchemaMigrator
 
             RenameInputSourceKinds(json);
             UnifyInputSourceKey(json);
-            json["schemaVersion"] = SchemaVersion.CURRENT_STRING;
         }
 
         return json;
@@ -398,10 +413,50 @@ public static class SchemaMigrator
 
     private static UISchema MigrateTo_2_19_0(UISchema schema)
     {
-        schema.SchemaVersion = SchemaVersion.CURRENT_STRING;
+        schema.SchemaVersion = "2.19.0";
 
         // The schema gains an optional 'viewerOptions.look'. Absent means the viewer's default look,
         // as before, so nothing is rewritten.
+
+        return schema;
+    }
+
+    private static UISchema MigrateTo_2_20_0(UISchema schema)
+    {
+        schema.SchemaVersion = "2.20.0";
+
+        // The schema gains an optional 'previewSolves'. Absent means every solve makes every file,
+        // as before, so nothing is rewritten.
+
+        return schema;
+    }
+
+    private static UISchema MigrateTo_2_21_0(UISchema schema)
+    {
+        schema.SchemaVersion = "2.21.0";
+
+        // A number input's config gains an optional 'unit'. Absent shows no unit, as before.
+
+        return schema;
+    }
+
+    private static UISchema MigrateTo_2_22_0(UISchema schema)
+    {
+        schema.SchemaVersion = "2.22.0";
+
+        // A geometry input gains 'geometryTypes' and 'atMost', read from its param. This migrator
+        // has no document to read them from: they stay absent until the plugin next validates the
+        // schema against the canvas, and a host treats absent as "takes anything, any number".
+
+        return schema;
+    }
+
+    private static UISchema MigrateTo_2_23_0(UISchema schema)
+    {
+        schema.SchemaVersion = SchemaVersion.CURRENT_STRING;
+
+        // The schema gains an optional 'viewerOptions.camera'. Absent means the viewer's iso view;
+        // nothing is rewritten.
 
         return schema;
     }
@@ -482,7 +537,6 @@ public static class SchemaMigrator
         }
 
         migratedSchema.SchemaVersion = SchemaVersion.CURRENT.ToString();
-        migratedSchema.LastModified = DateTime.UtcNow;
 
         return (migratedSchema, changes);
     }

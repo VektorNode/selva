@@ -26,13 +26,18 @@ import {
 } from '@selvajs/server/api';
 import { isHttpError } from '@sveltejs/kit';
 import { ComputeError, ErrorCodes } from '@selvajs/compute/core';
+import type { SolveMode } from '@selvajs/compute/grasshopper';
 import type { ComputeServerConfig, RequestContext, SolveFailureKind } from '@selvajs/platform';
 import { ComputeServerUnconfiguredError } from '@selvajs/server/compute';
 import { serverResolver } from './serverResolver.server';
 import { engine, COMPUTE_DEBUG, COMPUTE_DEBUG_VERBOSE } from '#lib/server/compute/engine.server.js';
+import { solveSessionId } from '#lib/server/compute/sessionId.server.js';
 import { computeErrorLogFields } from '#lib/server/compute/errorLogFields.js';
 import { loadRemoteDefinition } from '#lib/server/compute/remoteDefinition.server.js';
 import {
+	COMPUTE_PROFILE_HEADER,
+	computeProfileHeader,
+	postedServerSourcedIds,
 	solveInputsFromSchema,
 	type ByteCacheRef,
 	type SolveDefinition,
@@ -80,6 +85,8 @@ export interface SolveParams {
 	/** Explicit version pick; editor-only, never share-token accessible. */
 	versionId: string | null;
 	request: Request;
+	/** Stops the solve. Default `request.signal`; a detached solve outlives its request, so it passes its own. */
+	signal?: AbortSignal;
 	/** Typed loosely: two route trees with different generated `$types` both call this. */
 	locals: App.Locals;
 	/** `performance.now()` at the very start of the request, before body parse. */
@@ -92,6 +99,8 @@ export interface SolveParams {
 	 * request carries a callback so the definition can emit mid-solve. Ignored otherwise.
 	 */
 	streamId?: string | null;
+	/** See `SolveBodySchema.mode`. */
+	solveMode?: SolveMode;
 	/**
 	 * Report an access refusal as 404 instead of 403.
 	 *
@@ -128,6 +137,23 @@ function readRemoteInputs(inputs: unknown): SolveInput[] {
 	return inputs as SolveInput[];
 }
 
+function admittedSolveInputs(
+	schema: UISchema | undefined,
+	inputs: unknown,
+	values: Record<string, unknown>
+): SolveInput[] {
+	const solveInputs = schema ? solveInputsFromSchema(schema) : readRemoteInputs(inputs);
+	const serverOnly = postedServerSourcedIds(solveInputs, values);
+	if (serverOnly.length > 0) {
+		apiError(
+			400,
+			ApiErrorCode.VALIDATION_FAILED,
+			`These inputs are filled on the server and may not be posted in values: ${serverOnly.join(', ')}.`
+		);
+	}
+	return solveInputs;
+}
+
 /**
  * Run a solve and return the HTTP response.
  *
@@ -144,11 +170,13 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 		channel,
 		versionId: explicitVersionId,
 		request,
+		signal = request.signal,
 		locals,
 		loadStart,
 		prepMarks,
 		concealAccessFailure = false,
 		streamId = null,
+		solveMode = 'full',
 		tokenCharged = false
 	} = params;
 	const storage = getStorageProvider();
@@ -352,6 +380,11 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 	// build and solve are measured inside the pipeline.
 	const defLoadMs = performance.now() - loadStart;
 
+	// Checked before the share cap, so a request refused for its values spends no
+	// solve. A version without a stored schema is checked after the backfill below.
+	let solveInputs =
+		storedSchema || !isLocal ? admittedSolveInputs(storedSchema, inputs, values) : null;
+
 	// Atomic check-and-increment; runs before solve to avoid wasting compute.
 	if (sharedAccess) {
 		const next = await providers.data.shareLinks.tryIncrementSolveCount(
@@ -401,7 +434,7 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 			"This version's inputs could not be read. Retry shortly."
 		);
 	}
-	const solveInputs = storedSchema ? solveInputsFromSchema(storedSchema) : readRemoteInputs(inputs);
+	solveInputs ??= admittedSolveInputs(storedSchema, inputs, values);
 
 	// `SolveEngine.solve` owns warm-client lookup, input-tree build, single-flight
 	// coalescing (a coalesced solve aborts only when its last caller leaves), and
@@ -425,13 +458,16 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 			definitionKey: isLocal ? undefined : definitionUrl,
 			inputs: solveInputs,
 			values,
-			signal: request.signal,
+			signal,
+			accept: request.headers.get('accept') ?? '',
 			acceptEncoding: request.headers.get('accept-encoding') ?? '',
 			definitionGuid: guid ?? undefined,
 			loadStartMs: loadStart,
 			defLoadMs,
 			prepMarks,
-			selvaEvents: live.selvaEvents
+			selvaEvents: live.selvaEvents,
+			sessionId: solveSessionId(access, guid),
+			solveMode
 		});
 	} finally {
 		live.end(outcome ? solveEndedKind(outcome) : 'error');
@@ -446,6 +482,8 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 		recordMetric('client_abort', { durationMs: outcome.durationMs });
 	} else if (outcome.kind === 'too_large') {
 		recordMetric('too_large');
+	} else if (outcome.kind === 'request_too_large') {
+		recordMetric('request_too_large', { durationMs: outcome.durationMs });
 	} else if (outcome.kind === 'shed') {
 		recordMetric('shed', { durationMs: outcome.durationMs });
 	} else if (outcome.kind === 'compute_error') {
@@ -467,6 +505,12 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 					err: renderThrown(err)
 				})
 			);
+		}
+
+		// Component names describe the definition's insides: a share-link viewer only runs it.
+		const profile = outcome.envelope.metrics.rhino?.profile;
+		if (profile && access.kind === 'user') {
+			outcome.envelope.headers[COMPUTE_PROFILE_HEADER] = computeProfileHeader(profile);
 		}
 
 		if (COMPUTE_DEBUG) logDebugBreakdown(locals, request, outcome, defLoadMs, prepMarks);
@@ -565,10 +609,12 @@ function logDebugBreakdown(
 		serializeMs: Math.round(metrics.serializeMs),
 		gzipMs: Math.round(metrics.gzipMs),
 		serverTotalMs: Math.round(metrics.serverTotalMs),
-		serializedBytes: metrics.serializedBytes
+		serializedBytes: metrics.serializedBytes,
+		// Component names and times only: the profile carries no values.
+		slowestObjects: metrics.rhino?.profile?.map(({ name, nick, ms }) => `${name} "${nick}" ${ms}ms`)
 	});
 	if (metrics.compressedBytes !== null) {
-		locals.log.debug('Response gzipped', {
+		locals.log.debug(`Response encoded (${outcome.envelope.variant})`, {
 			component: 'Compute/server',
 			serializedBytes: metrics.serializedBytes,
 			compressedBytes: metrics.compressedBytes,

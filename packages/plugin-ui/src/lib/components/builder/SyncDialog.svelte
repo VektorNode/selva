@@ -153,10 +153,10 @@
 						>
 							<div class="flex items-center gap-2">
 								<Badge class="bg-blue-600 text-white hover:bg-blue-600">GH → SCHEMA</Badge>
-								<span
-									>{syncDiff.fromGH.length}
-									{syncDiff.fromGH.length === 1 ? 'change' : 'changes'}</span
-								>
+								<span>
+									{syncDiff.fromGH.length}
+									{syncDiff.fromGH.length === 1 ? 'change' : 'changes'}
+								</span>
 							</div>
 							{#if expandedSections.fromGH}
 								<ChevronUp class="h-5 w-5" />
@@ -224,14 +224,15 @@
 													<td class="text-muted-foreground px-3 py-2">{change.Field}</td>
 													<td
 														class="px-3 py-2 font-mono text-xs font-semibold text-blue-700 dark:text-blue-300"
-														>{formatValue(change.GHValue)}</td
 													>
+														{formatValue(change.GHValue)}
+													</td>
 													<td class="px-2">
 														<ArrowRight class="h-4 w-4 text-blue-500" />
 													</td>
-													<td class="px-3 py-2 font-mono text-xs text-gray-500 dark:text-gray-400"
-														>{formatValue(change.SchemaValue)}</td
-													>
+													<td class="px-3 py-2 font-mono text-xs text-gray-500 dark:text-gray-400">
+														{formatValue(change.SchemaValue)}
+													</td>
 												</tr>
 											{/each}
 										</tbody>
@@ -251,9 +252,10 @@
 						>
 							<div class="flex items-center gap-2">
 								<Badge class="bg-green-600 text-white hover:bg-green-600">SCHEMA → GH</Badge>
-								<span
-									>{syncDiff.toGH.length} {syncDiff.toGH.length === 1 ? 'change' : 'changes'}</span
-								>
+								<span>
+									{syncDiff.toGH.length}
+									{syncDiff.toGH.length === 1 ? 'change' : 'changes'}
+								</span>
 							</div>
 							{#if expandedSections.toGH}
 								<ChevronUp class="h-5 w-5" />
@@ -321,14 +323,15 @@
 													<td class="text-muted-foreground px-3 py-2">{change.Field}</td>
 													<td
 														class="px-3 py-2 font-mono text-xs font-semibold text-green-700 dark:text-green-300"
-														>{formatValue(change.SchemaValue)}</td
 													>
+														{formatValue(change.SchemaValue)}
+													</td>
 													<td class="px-2">
 														<ArrowRight class="h-4 w-4 text-green-500" />
 													</td>
-													<td class="px-3 py-2 font-mono text-xs text-gray-500 dark:text-gray-400"
-														>{formatValue(change.GHValue)}</td
-													>
+													<td class="px-3 py-2 font-mono text-xs text-gray-500 dark:text-gray-400">
+														{formatValue(change.GHValue)}
+													</td>
 												</tr>
 											{/each}
 										</tbody>

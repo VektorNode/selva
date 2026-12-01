@@ -1,15 +1,15 @@
 import type {
 	IDataProvider,
 	IEventSink,
-	IPlatformProjectGrantStore,
+	PurgeResult,
 	RequestContext,
+	RetentionCutoffs,
 	SchemaVersionReport,
 	UserErasureOptions
 } from '@selvajs/platform';
 import { ERASED_ACTOR_ID, NoopLogger, ProviderError, type ILogger } from '@selvajs/platform';
-import { decodeSecretKey } from '@selvajs/platform/computeServer';
-import { previousKey } from '@selvajs/platform/config';
-import { EXPECTED_MIGRATION_HEAD } from './migrationHead.js';
+import { readAtRestKeys } from '@selvajs/platform/computeServer';
+import { EXPECTED_MIGRATION_HEAD, REQUIRED_MIGRATION_HEAD } from './migrationHead.js';
 import type { ClientBundle, BuildClientOptions } from './client.js';
 import { buildClientBundle, clientBundleFromEnv } from './client.js';
 import { SupabaseEventSink } from './SupabaseEventSink.js';
@@ -24,33 +24,7 @@ import { SupabaseShareLinkStore } from './SupabaseShareLinkStore.js';
 import { SupabaseApiTokenStore } from './SupabaseApiTokenStore.js';
 import { SupabaseUserProfileProvider } from '../userProfile/SupabaseUserProfileProvider.js';
 import { SupabasePlatformPermissionStore } from '../permissions/SupabasePlatformPermissionStore.js';
-
-/**
- * Stub until the Supabase implementation lands. Reads and mutations throw a
- * 501; cascade hooks are silent no-ops so deleting an org or project doesn't
- * blow up on a deployment without the feature wired.
- */
-const NOT_IMPLEMENTED_MSG = 'Platform projects are not supported on this deployment yet.';
-const notImplementedGrantStore: IPlatformProjectGrantStore = {
-	listByProject: async () => {
-		throw new ProviderError(NOT_IMPLEMENTED_MSG, 501);
-	},
-	listByProjects: async () => {
-		throw new ProviderError(NOT_IMPLEMENTED_MSG, 501);
-	},
-	create: async () => {
-		throw new ProviderError(NOT_IMPLEMENTED_MSG, 501);
-	},
-	delete: async () => {
-		throw new ProviderError(NOT_IMPLEMENTED_MSG, 501);
-	},
-	deleteByProject: async () => {
-		// No-op: nothing to clean up on a deployment that never accepted grants.
-	},
-	deleteByGranteeOrg: async () => {
-		// No-op: same reasoning.
-	}
-};
+import { SupabasePlatformProjectGrantStore } from './SupabasePlatformProjectGrantStore.js';
 
 /**
  * Composition of every data store for the Supabase backend. Builds one
@@ -67,7 +41,7 @@ export class SupabaseDataProvider implements IDataProvider {
 	readonly apiTokens: SupabaseApiTokenStore;
 	readonly userProfile: SupabaseUserProfileProvider;
 	readonly permissions: SupabasePlatformPermissionStore;
-	readonly platformProjectGrants: IPlatformProjectGrantStore;
+	readonly platformProjectGrants: SupabasePlatformProjectGrantStore;
 	readonly auditQuery: SupabaseAuditQuery;
 	readonly events: IEventSink;
 	/** Built from the same client bundle so wiring `SelvaConfig.solveMetrics` doesn't need a second Supabase client. */
@@ -96,7 +70,7 @@ export class SupabaseDataProvider implements IDataProvider {
 		this.apiTokens = new SupabaseApiTokenStore(clients, events);
 		this.userProfile = new SupabaseUserProfileProvider(clients);
 		this.permissions = new SupabasePlatformPermissionStore(clients);
-		this.platformProjectGrants = notImplementedGrantStore;
+		this.platformProjectGrants = new SupabasePlatformProjectGrantStore(clients);
 		this.auditQuery = new SupabaseAuditQuery(clients);
 	}
 
@@ -107,21 +81,13 @@ export class SupabaseDataProvider implements IDataProvider {
 	): SupabaseDataProvider {
 		const bundle = clientBundleFromEnv(env);
 		// Same encryption-at-rest guarantee as the local provider's on-disk envelope.
-		if (!env.SELVA_AT_REST_KEY) {
-			throw new Error(
-				'Missing required env var: SELVA_AT_REST_KEY (32-byte hex or base64). ' +
-					'Required to encrypt compute-server API keys at rest. ' +
-					"Generate one with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\""
-			);
-		}
-		const secretKey = decodeSecretKey(env.SELVA_AT_REST_KEY);
-		const previous = previousKey(env, 'SELVA_AT_REST_KEY').key;
+		const keys = readAtRestKeys(env);
 		return new SupabaseDataProvider(
 			bundle,
 			events ?? new SupabaseEventSink(bundle, { logger }),
-			secretKey,
+			keys.current,
 			logger,
-			previous ? decodeSecretKey(previous) : undefined
+			keys.previous
 		);
 	}
 
@@ -170,8 +136,10 @@ export class SupabaseDataProvider implements IDataProvider {
 	 * package's migrations) and compares it to the head this build expects.
 	 * Three failure shapes: the RPC is missing (handshake migration never
 	 * applied), the head is empty (no migrations pushed), or the head is
-	 * lexicographically behind (operator upgraded the app but skipped
-	 * `supabase db push`). Never throws — boot health consumes the report.
+	 * lexicographically behind {@link REQUIRED_MIGRATION_HEAD} (operator upgraded
+	 * the app but skipped `supabase db push`). A head between that and the newest
+	 * is ok, with a message naming what is pending. Never throws — boot health
+	 * consumes the report.
 	 */
 	async verifySchemaVersion(): Promise<SchemaVersionReport> {
 		const expected = EXPECTED_MIGRATION_HEAD;
@@ -202,14 +170,24 @@ export class SupabaseDataProvider implements IDataProvider {
 			// Timestamp prefixes are fixed-width, so string comparison is chronological.
 			// A head ahead of the app (rolled-back app, newer DB) is tolerated — schema
 			// changes are append-only by convention.
-			const ok = actual >= expected;
+			if (actual < REQUIRED_MIGRATION_HEAD) {
+				return {
+					ok: false,
+					expected,
+					actual,
+					message:
+						`Database migration head ${actual} is behind ${REQUIRED_MIGRATION_HEAD}, ` +
+						`the oldest this app runs on. ${pushHint}`
+				};
+			}
 			return {
-				ok,
+				ok: true,
 				expected,
 				actual,
-				message: ok
-					? undefined
-					: `Database migration head ${actual} is behind the app's expected ${expected}. ${pushHint}`
+				message:
+					actual < expected
+						? `Migrations after ${actual} are pending; the app runs without them. ${pushHint}`
+						: undefined
 			};
 		} catch (err) {
 			return {
@@ -228,7 +206,7 @@ export class SupabaseDataProvider implements IDataProvider {
 
 	/**
 	 * FK cascade against `auth.users` already removes the profile, memberships,
-	 * and owned rows. Three classes of personal data aren't reachable by those
+	 * and owned rows. Four classes of personal data aren't reachable by those
 	 * FKs and get scrubbed here explicitly, with the RLS-bypassing service client:
 	 *
 	 *  1. `audit_events` keyed by a plain-text `actor_id` (no FK) — deleted.
@@ -239,6 +217,8 @@ export class SupabaseDataProvider implements IDataProvider {
 	 *  3. `solve_metrics.actor_id`, deliberately not FK-cascaded (retention
 	 *     telemetry) — tombstoned to {@link ERASED_ACTOR_ID} so the row's
 	 *     aggregate value survives without identifying the person.
+	 *  4. `platform_project_grants`, whose grantee has no FK: grants to the user
+	 *     are deleted, and those they created lose `created_by`.
 	 *
 	 * Each step tolerates missing rows, so retrying is safe. Email scrubs are
 	 * skipped when `opts.email` is absent — the caller must capture it before
@@ -250,7 +230,8 @@ export class SupabaseDataProvider implements IDataProvider {
 		opts?: UserErasureOptions
 	): Promise<void> {
 		const client = this.clients.serviceClient;
-		const email = opts?.email;
+		// Invites, and the `invite.created` payloads that copy them, hold the address lowercased.
+		const email = opts?.email?.trim().toLowerCase();
 
 		const deletedActions = await client.from('audit_events').delete().eq('actor_id', userId);
 		if (deletedActions.error) {
@@ -271,6 +252,8 @@ export class SupabaseDataProvider implements IDataProvider {
 			);
 		}
 
+		await this.platformProjectGrants.eraseUser(userId);
+
 		if (!email) return;
 
 		// `invited_by` FK cascade only removes invites this user SENT, not ones addressed to them.
@@ -289,5 +272,23 @@ export class SupabaseDataProvider implements IDataProvider {
 				500
 			);
 		}
+	}
+
+	async purgeExpired(_ctx: RequestContext, cutoffs: RetentionCutoffs): Promise<PurgeResult> {
+		const client = this.clients.serviceClient;
+		const purge = async (table: 'audit_events' | 'solve_metrics', before?: Date) => {
+			if (!before) return 0;
+			// Both tables carry an `occurred_at` index, so this is a range delete, not a scan.
+			const { error, count } = await client
+				.from(table)
+				.delete({ count: 'exact' })
+				.lt('occurred_at', before.toISOString());
+			if (error) throw new ProviderError(`Failed to purge ${table}: ${error.message}`, 500);
+			return count ?? 0;
+		};
+		return {
+			auditEvents: await purge('audit_events', cutoffs.auditEventsBefore),
+			solveMetrics: await purge('solve_metrics', cutoffs.solveMetricsBefore)
+		};
 	}
 }

@@ -32,6 +32,10 @@ updates:
       # in the manifest anyway so the dependency graph feeds Dependabot
       # ALERTS (advisories), which ignores here don't suppress.
       - dependency-name: 'pm2'
+      # From 5.59.0, svelte-dnd-action sets no role or drag handlers on items rendered at mount,
+      # which breaks the plugin builder. Drop once its e2e a11y tests pass on a newer svelte.
+      - dependency-name: 'svelte'
+        versions: ['>=5.59.0']
 
   # '/' only covers .github/workflows/. Composite actions live outside that
   # scope and silently lag behind (pnpm/setup-node sat at v4 while every

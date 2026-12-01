@@ -19,7 +19,12 @@ import {
 	type DefinitionRef,
 	type SolveDefinition
 } from '@selvajs/compute/core';
-import { stableStringify, type SelvaEventTarget } from '@selvajs/compute/grasshopper';
+import {
+	stableStringify,
+	withSolveMode,
+	type SelvaEventTarget,
+	type SolveMode
+} from '@selvajs/compute/grasshopper';
 import {
 	createClientCache,
 	type CachedClient,
@@ -35,7 +40,7 @@ import {
 	type ByteCacheStats,
 	type DefinitionByteCache
 } from './definition-byte-cache.js';
-import { buildEnvelope } from './response-encoding.js';
+import { buildEnvelope, responseVariant } from './response-encoding.js';
 import { buildServerTiming, type PrepMark } from './server-timing.js';
 import {
 	createSolveCacheSingleFlight,
@@ -108,18 +113,31 @@ export interface SolveEngineSolveArgs {
 	 */
 	inputs: SolveInput[];
 	values: Record<string, unknown>;
+	/**
+	 * Values for server-sourced inputs, by input id, that the host resolved itself (e.g. with
+	 * `resolveBoundValues` from `@selvajs/server/compute`). Never fill it from the request. An
+	 * input missing here solves on its schema default. Ignored for every other input.
+	 */
+	boundValues?: Record<string, unknown>;
 	signal: AbortSignal;
 	acceptEncoding?: string;
-	/**
-	 * Stamped as `X-Selva-Definition` when this solve builds the server's warm client. The header
-	 * is fixed per client, so later solves on that server carry the first definition's guid.
-	 */
+	/** The request's `Accept`. Only one naming the binary solve media type gets a binary body. */
+	accept?: string;
+	/** Sent as `X-Selva-Definition`, a key a router can keep one definition's solves together on. */
 	definitionGuid?: string;
 	loadStartMs?: number;
 	defLoadMs?: number;
 	prepMarks?: PrepMark[];
 	/** Per-solve live-event callback. A solve carrying one runs its own compute call, never a shared one. */
 	selvaEvents?: SelvaEventTarget;
+	/**
+	 * Sent as `X-Session-Id` so the compute fork routes the solve to the child holding this
+	 * session's warm document. Not part of the coalesce key: a joined flight routes on the id of
+	 * the caller that started it.
+	 */
+	sessionId?: string;
+	/** Part of the coalesce key, so a download never joins a preview's flight. Omitted means full. */
+	solveMode?: SolveMode;
 }
 
 export interface SolveEngineStats {
@@ -158,8 +176,8 @@ export class SolveEngine {
 		});
 	}
 
-	getClient(server: ResolvedServer, opts?: { definitionGuid?: string }): Promise<CachedClient> {
-		return this.clientCache.getClient(server, opts);
+	getClient(server: ResolvedServer): Promise<CachedClient> {
+		return this.clientCache.getClient(server);
 	}
 
 	definitionRef(
@@ -179,6 +197,14 @@ export class SolveEngine {
 
 	clearSolveCaches(): void {
 		this.clientCache.clearSolveCaches();
+	}
+
+	/**
+	 * The largest request body a warm client's server reports accepting
+	 * (`RHINO_COMPUTE_MAX_REQUEST_SIZE`). Null until a server that reports one has been reached.
+	 */
+	largestReportedRequestBytes(): number | null {
+		return this.clientCache.largestReportedRequestBytes();
 	}
 
 	/**
@@ -208,9 +234,7 @@ export class SolveEngine {
 
 		let client: CachedClient;
 		try {
-			client = await this.clientCache.getClient(args.server, {
-				definitionGuid: args.definitionGuid
-			});
+			client = await this.clientCache.getClient(args.server);
 		} catch (error) {
 			if (args.signal.aborted) return { kind: 'client_abort', durationMs: elapsed() };
 			if (error instanceof ComputeError && error.code === ErrorCodes.ABORTED) {
@@ -223,7 +247,7 @@ export class SolveEngine {
 		const treeBuildStart = performance.now();
 		let inputTree;
 		try {
-			inputTree = buildSolveInputTree(args.inputs, args.values);
+			inputTree = buildSolveInputTree(args.inputs, args.values, args.boundValues);
 		} catch (error) {
 			return { kind: 'compute_error', durationMs: elapsed(), error };
 		}
@@ -234,7 +258,7 @@ export class SolveEngine {
 		// who joined, and the joiners would get no progress events.
 		const live = args.selvaEvents ? `:live:${args.selvaEvents.solveId}` : '';
 		const flight = await this.singleFlight.run(
-			`${identity}:${args.server.id}:${this.clientGeneration(client)}:${stableStringify(inputTree)}${live}`,
+			`${identity}:${args.server.id}:${this.clientGeneration(client)}:${withSolveMode(stableStringify(inputTree), args.solveMode)}${live}`,
 			(signal) =>
 				runSolvePipeline({
 					definitionSource,
@@ -242,6 +266,11 @@ export class SolveEngine {
 					client,
 					responseMaxBytes: this.limits.computeResponseMaxBytes,
 					selvaEvents: args.selvaEvents,
+					sessionId: args.sessionId,
+					solveMode: args.solveMode,
+					...(args.definitionGuid && {
+						headers: { 'X-Selva-Definition': args.definitionGuid }
+					}),
 					signal
 				}),
 			args.signal
@@ -253,7 +282,9 @@ export class SolveEngine {
 
 		let encoded;
 		try {
-			encoded = await flight.encoder.encode(args.acceptEncoding ?? '');
+			encoded = await flight.encoder.encode(
+				responseVariant({ accept: args.accept, acceptEncoding: args.acceptEncoding })
+			);
 		} catch (error) {
 			return { kind: 'compute_error', durationMs: elapsed(), error };
 		}
@@ -280,7 +311,7 @@ export class SolveEngine {
 			envelope: buildEnvelope(encoded, response, serverTiming, {
 				...timing,
 				serializedBytes,
-				compressedBytes: encoded.encoding === 'gzip' ? (body as Uint8Array).byteLength : null
+				compressedBytes: encoded.variant === 'identity' ? null : (body as Uint8Array).byteLength
 			}),
 			solveMs,
 			errorCount: response.errors?.length ?? 0,

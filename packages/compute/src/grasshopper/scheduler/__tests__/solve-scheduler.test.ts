@@ -594,6 +594,30 @@ describe('SolveScheduler', () => {
 			});
 		});
 
+		it('never serves a preview to a full solve of the same inputs', async () => {
+			const { executor, queue } = deferredExecutor();
+			const scheduler = new SolveScheduler(executor, baseConfig, {
+				mode: 'queue',
+				cache: { maxBytes: 100_000 }
+			});
+			const inputs = [tree('x')];
+
+			const preview = scheduler.solve('def', inputs, { solveMode: 'preview' });
+			await vi.waitFor(() => expect(queue.length).toBe(1));
+			queue[0].release(makeResponse('preview'));
+			await preview;
+
+			const full = scheduler.solve('def', inputs);
+			await vi.waitFor(() => expect(queue.length).toBe(2));
+			queue[1].release(makeResponse('full'));
+			expect((await full).filename).toBe('full');
+
+			expect((await scheduler.solve('def', inputs, { solveMode: 'preview' })).filename).toBe(
+				'preview'
+			);
+			expect(queue).toHaveLength(2);
+		});
+
 		it('latest-wins: a cache hit supersedes the older in-flight solve', async () => {
 			const { executor, queue } = deferredExecutor();
 			const onSettle = vi.fn();
@@ -894,6 +918,69 @@ describe('SolveScheduler', () => {
 		});
 	});
 
+	describe('sessionId', () => {
+		it('hands each solve its own id, and a cache hit, which sends nothing, ignores it', async () => {
+			const sent: (string | undefined)[] = [];
+			const executor: SolveExecutor = async (_def, _tree, _key, config) => {
+				sent.push(config.sessionId);
+				return { response: makeResponse('r'), cacheKey: null, missed: false };
+			};
+			const scheduler = new SolveScheduler(executor, baseConfig, {
+				mode: 'queue',
+				maxConcurrent: 2,
+				cache: { maxBytes: 1024 * 1024 }
+			});
+
+			await scheduler.solveDetailed('def', [tree('a')], { sessionId: 'alice' });
+			await scheduler.solveDetailed('def', [tree('b')], { sessionId: 'bob' });
+			await scheduler.solveDetailed('def', [tree('c')]);
+			const hit = await scheduler.solveDetailed('def', [tree('a')], { sessionId: 'carol' });
+
+			expect(sent).toEqual(['alice', 'bob', undefined]);
+			expect(hit.fromCache).toBe(true);
+		});
+
+		it('rejects a malformed id before the solve takes a slot', async () => {
+			const executor = vi.fn<SolveExecutor>();
+			const onStart = vi.fn();
+			const scheduler = new SolveScheduler(executor, baseConfig, { mode: 'queue', onStart });
+
+			await expect(
+				scheduler.solveDetailed('def', [tree('a')], { sessionId: 'has space' })
+			).rejects.toMatchObject({ code: ErrorCodes.INVALID_CONFIG });
+			expect(() => new SolveScheduler(executor, { ...baseConfig, sessionId: '' })).toThrow(
+				expect.objectContaining({ code: ErrorCodes.INVALID_CONFIG })
+			);
+			expect(onStart).not.toHaveBeenCalled();
+			expect(executor).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('per-solve headers', () => {
+		it("replace the client config's of any casing, for that solve only", async () => {
+			const sent: (Record<string, string> | undefined)[] = [];
+			const executor: SolveExecutor = async (_def, _tree, _key, config) => {
+				sent.push(config.headers);
+				return { response: makeResponse('r'), cacheKey: null, missed: false };
+			};
+			const scheduler = new SolveScheduler(
+				executor,
+				{ ...baseConfig, headers: { 'X-Proxy': 'p', 'X-Selva-Definition': 'old' } },
+				{ mode: 'queue' }
+			);
+
+			await scheduler.solveDetailed('def', [tree('a')], {
+				headers: { 'x-selva-definition': 'new' }
+			});
+			await scheduler.solveDetailed('def', [tree('b')]);
+
+			expect(sent).toEqual([
+				{ 'X-Proxy': 'p', 'x-selva-definition': 'new' },
+				{ 'X-Proxy': 'p', 'X-Selva-Definition': 'old' }
+			]);
+		});
+	});
+
 	describe('dispose', () => {
 		it('cancels everything and rejects new calls', async () => {
 			const { executor } = deferredExecutor();
@@ -941,11 +1028,12 @@ describe('SolveScheduler — concurrency limit', () => {
 				release.push(() => resolve({ response: makeResponse('r'), cacheKey: null, missed: false }));
 			});
 		const scheduler = new SolveScheduler(executor, baseConfig, { mode: 'queue' });
-		const solves = [scheduler.solve('a', []), scheduler.solve('b', [])];
+		const solves = ['a', 'b', 'c', 'd'].map((d) => scheduler.solve(d, []));
 		expect(scheduler.inFlightCount).toBe(1);
 
-		scheduler.setMaxConcurrent(2);
-		expect(scheduler.inFlightCount).toBe(2);
+		// Raising by more than one with several queued must start all of them at once.
+		scheduler.setMaxConcurrent(4);
+		expect(scheduler.inFlightCount).toBe(4);
 
 		scheduler.setMaxConcurrent(0);
 		release.splice(0).forEach((settle) => settle());

@@ -19,14 +19,17 @@ export type UIHost = 'rhino' | 'selva';
 
 /**
  * - `value`: an input or output every host renders.
- * - `geometry`: a Rhino Get Geometry/Point/Line/Plane input, filled by picking in the viewport.
+ * - `sketch`: a Rhino Get Line, a Get Point, or a Get Geometry that takes curves or points.
+ *   Rhino fills it by picking in the viewport, Selva by drawing in the viewer or importing a file.
+ * - `geometry`: any other Rhino Get Geometry, or a Get Plane, filled by picking in the viewport.
  * - `trigger`: a boolean input shown as a button; a press solves once with `true`.
  * - `unknown`: a layout item from a newer schema than this build knows.
  */
-export type ElementKind = 'value' | 'geometry' | 'trigger' | 'unknown';
+export type ElementKind = 'value' | 'sketch' | 'geometry' | 'trigger' | 'unknown';
 
 const SUPPORT: Record<ElementKind, readonly UIHost[]> = {
 	value: ['rhino', 'selva'],
+	sketch: ['rhino', 'selva'],
 	geometry: ['rhino'],
 	trigger: ['rhino'],
 	unknown: []
@@ -68,6 +71,27 @@ export function isGeometryParamType(paramType: string | undefined): boolean {
 	return paramType !== undefined && GEOMETRY_PARAM_TYPES.has(paramType);
 }
 
+/** What can be drawn into an input: `curve` covers lines, polylines and free curves. */
+export type DrawableKind = 'line' | 'curve' | 'point';
+
+const DRAWABLE: Record<string, readonly DrawableKind[]> = { line: ['line'], point: ['point'] };
+const ANY_GEOMETRY: readonly DrawableKind[] = ['curve', 'point'];
+
+/**
+ * What a person can draw into the input, empty when nothing: a Get Line takes lines, a Get Point
+ * points, and a Get Geometry what its type filter lets through. An empty `geometryTypes` is a
+ * filter that allows everything. An absent one is a schema saved before 2.22.0, where the filter
+ * is unknown, and the input is offered rather than hidden.
+ */
+export function drawableKinds(
+	input: Pick<SchemaInput, 'paramType' | 'geometryTypes'> | undefined
+): readonly DrawableKind[] {
+	if (input?.paramType !== 'geometry') return DRAWABLE[input?.paramType ?? ''] ?? [];
+	const allowed = input.geometryTypes;
+	if (!allowed?.length) return ANY_GEOMETRY;
+	return ANY_GEOMETRY.filter((kind) => allowed.includes(kind as 'curve' | 'point'));
+}
+
 export function isTriggerItem(item: LayoutItem): boolean {
 	return (
 		item.type === 'input' &&
@@ -80,8 +104,9 @@ export function layoutItemKind(item: LayoutItem, inputs: readonly SchemaInput[])
 	if (item.type === 'linebreak') return 'value';
 	if (item.type !== 'input' && item.type !== 'output') return 'unknown';
 	if (item.type === 'input') {
-		const paramType = inputs.find((i) => i.id === item.paramId)?.paramType;
-		if (isGeometryParamType(paramType)) return 'geometry';
+		const input = inputs.find((i) => i.id === item.paramId);
+		if (drawableKinds(input).length > 0) return 'sketch';
+		if (isGeometryParamType(input?.paramType)) return 'geometry';
 	}
 	if (!KNOWN_WIDGETS[item.type].has(item.widgetType)) return 'unknown';
 	return isTriggerItem(item) ? 'trigger' : 'value';

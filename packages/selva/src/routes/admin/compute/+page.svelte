@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import {
 		Button,
 		Card,
@@ -380,7 +381,7 @@
 </script>
 
 <svelte:head>
-	<title>Admin · Compute</title>
+	<title>{areaLabel('admin')} · Compute</title>
 </svelte:head>
 
 {#snippet cachePanel(
@@ -392,6 +393,7 @@
 	clearAction: LocalCacheAction
 )}
 	{@const rate = hitRate(c)}
+	{@const full = c.budgetBytes > 0 ? Math.min(100, Math.round((c.bytes / c.budgetBytes) * 100)) : 0}
 	<div class="space-y-2 rounded-lg border p-4">
 		<div class="flex items-baseline justify-between gap-3">
 			<div>
@@ -431,6 +433,34 @@
 				)}
 			</span>
 			<code class="font-mono text-[10px]">{envVar}</code>
+		</div>
+
+		<div class="space-y-1">
+			<div class="text-muted-foreground flex justify-between text-xs">
+				<span>{full}% full</span>
+				{#if full >= 90}
+					<span class="text-destructive">
+						Nearly full: oldest entries get evicted, raise {envVar}
+					</span>
+				{/if}
+			</div>
+			<div
+				class="bg-muted h-2 overflow-hidden rounded-full"
+				role="progressbar"
+				aria-label="{label} fill"
+				aria-valuemin={0}
+				aria-valuemax={100}
+				aria-valuenow={full}
+			>
+				<div
+					class="h-full rounded-full {full >= 90
+						? 'bg-destructive'
+						: full >= 70
+							? 'bg-warning'
+							: 'bg-primary'}"
+					style="width: {full}%"
+				></div>
+			</div>
 		</div>
 
 		{#if note}
@@ -557,7 +587,9 @@
 			</div>
 		{/if}
 		<div
-			class="flex items-center justify-between {isRemoved ? 'pointer-events-none opacity-50' : ''}"
+			class="flex flex-wrap items-center justify-between gap-2 {isRemoved
+				? 'pointer-events-none opacity-50'
+				: ''}"
 		>
 			<div class="flex items-center gap-2">
 				<Input
@@ -589,7 +621,7 @@
 					</button>
 				{/if}
 			</div>
-			<div class="flex items-center gap-3">
+			<div class="flex flex-wrap items-center gap-3">
 				<div class="flex items-center gap-1.5" title={health?.failureSummary ?? undefined}>
 					<Circle class="h-2.5 w-2.5 shrink-0 fill-current {sc.color}" />
 					<span class="text-xs font-medium {sc.color}">{sc.label}</span>
@@ -726,7 +758,7 @@
 			{/if}
 		{/if}
 
-		<div class="grid gap-2 sm:grid-cols-2 {isRemoved ? 'pointer-events-none opacity-50' : ''}">
+		<div class="grid gap-2 lg:grid-cols-2 {isRemoved ? 'pointer-events-none opacity-50' : ''}">
 			<div class="space-y-1">
 				<p class="text-muted-foreground text-xs">Server URL</p>
 				<Input
@@ -810,7 +842,7 @@
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Admin"
+		eyebrow={areaLabel('admin')}
 		title="Compute"
 		description="Manage compute servers. Share servers with specific orgs to expose them in pickers. When ALLOW_ORG_COMPUTE_OVERRIDE is on, org owners can configure their own servers."
 	/>
@@ -857,8 +889,9 @@
 				{/if}
 			</p>
 			<div class="flex items-center gap-2">
-				<Button variant="ghost" size="sm" onclick={discardAll} disabled={saving}>Discard all</Button
-				>
+				<Button variant="ghost" size="sm" onclick={discardAll} disabled={saving}>
+					Discard all
+				</Button>
 				<Button size="sm" onclick={save} disabled={saving}>
 					{saving ? 'Saving…' : 'Save changes'}
 				</Button>
@@ -872,23 +905,25 @@
 	/>
 
 	<Card.Root>
-		<Card.Content class="grid gap-3 pt-6 sm:grid-cols-2">
-			{@render cachePanel(
-				'Solve cache',
-				'Results, so identical inputs skip Rhino entirely',
-				'COMPUTE_SOLVE_CACHE_MB',
-				data.caches.solve,
-				`Budget is per compute server — ${data.caches.solve.warmClients} warm, so up to ${formatCacheBytes(data.caches.solve.budgetTotalBytes)} total right now.`,
-				'clear-solve-cache'
-			)}
-			{@render cachePanel(
-				'Definition cache',
-				'.gh bytes, so a solve skips the storage read',
-				'COMPUTE_DEFINITION_CACHE_MB',
-				data.caches.definition,
-				null,
-				'clear-definition-cache'
-			)}
+		<Card.Content class="@container pt-6">
+			<div class="grid gap-3 @xl:grid-cols-2">
+				{@render cachePanel(
+					'Solve cache',
+					'Results, so identical inputs skip Rhino entirely',
+					'COMPUTE_SOLVE_CACHE_MB',
+					data.caches.solve,
+					`Budget is per compute server — ${data.caches.solve.warmClients} warm, so up to ${formatCacheBytes(data.caches.solve.budgetTotalBytes)} total right now.`,
+					'clear-solve-cache'
+				)}
+				{@render cachePanel(
+					'Definition cache',
+					'.gh bytes, so a solve skips the storage read',
+					'COMPUTE_DEFINITION_CACHE_MB',
+					data.caches.definition,
+					null,
+					'clear-definition-cache'
+				)}
+			</div>
 		</Card.Content>
 	</Card.Root>
 </div>

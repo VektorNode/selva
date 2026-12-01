@@ -32,6 +32,11 @@ On every provider:
 Login IPs go through the rate limiter but stay in memory, expire within the rate-limit window, and are
 never persisted.
 
+An MCP solve's output files, its geometry and rendered previews are kept in the storage provider
+under `mcp-stash/`, by a random token, so the agent can hand out a download link or set a cover.
+They expire after an hour and are deleted within the next two, or when the server next starts if it
+was down then. Erasure does not track them.
+
 ## Who owns the identity data
 
 - **Supabase**: credentials, email and sign-in time live in Supabase `auth.users`. Selva holds only the
@@ -54,6 +59,7 @@ handler captures the email before `deleteUser` and passes it through.
 - deletes `invites` addressed to their email
 - redacts that email from surviving `invite.created` payloads (`redact_audit_event_email`)
 - sets `solve_metrics.actor_id` to `'deleted'`, so capacity aggregates survive without the person
+- deletes platform-project grants made to them, and nulls `created_by` on grants they made
 
 **Local** (`LocalDataProvider`, `packages/providers/local/src/data/LocalDataProvider.ts`) has no FK
 cascade, so it removes the rows itself:
@@ -71,8 +77,22 @@ Erasure removes the person, not what they made. Orgs, projects, definitions and 
 stores read as `'deleted'`). The delete route refuses the only owner of an org: make someone else an
 owner, or delete the org, first.
 
-**Open gap:** on Supabase, `audit_events` and `solve_metrics` have no time-based retention. Rows live
-until a subject is erased.
+## Retention
+
+On Supabase, `SELVA_AUDIT_RETENTION_DAYS` and `SELVA_SOLVE_METRICS_RETENTION_DAYS` set how long
+`audit_events` and `solve_metrics` rows are kept. A purge runs at start and then daily, deleting
+older rows (`purgeExpired` on the data provider). Both default to 0, which keeps rows until a subject
+is erased: the controller picks the periods, and an upgrade deletes nothing on its own. See
+[packages/selva/.env.example](../../../packages/selva/.env.example).
+
+## What compute servers receive
+
+A signed-in user's solve of a stored definition carries `X-Session-Id`, an HMAC of the user id and
+definition id under `SELVA_HMAC_KEY`, so the compute fork can route it to a warm child. It names no
+one, but it links that user's solves of that definition on the server, which for a BYO server may
+belong to a third party. A compute build with session affinity keeps it in memory for
+`RHINO_COMPUTE_SESSION_TIMEOUT` after the last solve (an hour by default) and logs only an
+8-character hash of it; other builds drop it at the proxy.
 
 ## Logs are where erasure stops
 
@@ -80,7 +100,7 @@ until a subject is erased.
 a collector and may be indexed by a third party. Personal data in a log line outlives every guarantee
 above, so never log whole domain objects.
 
-The pino redaction list (`packages/server/src/logging/PinoLogger.ts`) matches **credential field
+The log redaction list (`packages/server/src/logging/PinoLogger.ts`) matches **credential field
 names** (`token`, `apiKey`, ...). It won't catch an email nested in a payload. See
 [security & limits § Logging and personal data](../deployment/security-and-limits.md#logging-and-personal-data)
 for the matched names and depth.

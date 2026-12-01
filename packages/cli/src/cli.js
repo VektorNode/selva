@@ -16,6 +16,7 @@ const COMMANDS = {
 	update: () => import('./commands/pm2.js').then((m) => m.runUpdate),
 	migrate: () => import('./commands/migrate.js').then((m) => m.runMigrate),
 	'setup-proxy': () => import('./commands/proxy.js').then((m) => m.runSetupProxy),
+	'setup-url': () => import('./commands/setup-url.js').then((m) => m.runSetupUrl),
 	keys: () => import('./commands/keys.js').then((m) => keysDispatch(m)),
 	config: () => import('./commands/config.js').then((m) => m.runConfig)
 };
@@ -37,13 +38,13 @@ const USAGE = {
 		flags: [['--fix', 'Apply the repairs doctor reports as automatic. Prompts before each.']]
 	},
 	start: { usage: 'selva start', blurb: 'pm2 start ecosystem.config.cjs' },
-	stop: { usage: 'selva stop', blurb: 'pm2 stop selva-compute' },
+	stop: { usage: 'selva stop', blurb: "pm2 stop on this install's app" },
 	restart: {
 		usage: 'selva restart',
 		blurb:
-			'pm2 restart selva-compute --update-env. The --update-env is why this\nexists: without it a pm2 restart keeps the old .env in memory.'
+			"pm2 restart --update-env on this install's app. The --update-env is why this\nexists: without it a pm2 restart keeps the old .env in memory."
 	},
-	logs: { usage: 'selva logs', blurb: 'pm2 logs selva-compute' },
+	logs: { usage: 'selva logs', blurb: "pm2 logs for this install's app" },
 	update: {
 		usage: 'selva update',
 		blurb:
@@ -66,6 +67,11 @@ const USAGE = {
 			['--domain', 'Domain to serve. Prompts (defaulting to ORIGIN) when omitted.'],
 			['--acme-email', "Address Let's Encrypt sends expiry notices to."]
 		]
+	},
+	'setup-url': {
+		usage: 'selva setup-url',
+		blurb:
+			'Print the link that opens /setup with its token. The password form needs it\nto create the first admin; it stops working once an admin exists.'
 	},
 	config: {
 		usage: 'selva config <show [--all] | set KEY=VALUE | unset KEY>',
@@ -149,12 +155,13 @@ function printHelp() {
 			'  init                    Reconfigure this deployment (prompts again)',
 			'  doctor [--fix]          Validate env, providers, Node engine, and packages',
 			'  start                   pm2 start ecosystem.config.cjs',
-			'  stop                    pm2 stop selva-compute',
-			'  restart                 pm2 restart selva-compute --update-env',
-			'  logs                    pm2 logs selva-compute',
+			'  stop                    pm2 stop',
+			'  restart                 pm2 restart --update-env',
+			'  logs                    pm2 logs',
 			'  update                  npm update @selvajs/cli + @selvajs/selva, then restart',
 			'  migrate                 Bring package.json onto the current layout',
 			'  setup-proxy             Install + configure Caddy with TLS for this deployment',
+			'  setup-url               Print the link that creates the first admin',
 			'  config show|set|unset   What .env sets; change one key safely',
 			'  keys rotate <hmac|at-rest>   Rotate a secret; the old one keeps working',
 			'',
@@ -166,7 +173,8 @@ function printHelp() {
 			'',
 			pc.dim('`npx selva` works in a deployment directory because @selvajs/cli is one of'),
 			pc.dim('its dependencies. The package.json scripts (`npm run doctor`, `npm start`)'),
-			pc.dim('are thin aliases for the same commands.')
+			pc.dim('are thin aliases for the same commands. Outside a deployment directory, npx'),
+			pc.dim('resolves `selva` to an unrelated npm package: do not let it install one.')
 		].join('\n')
 	);
 }

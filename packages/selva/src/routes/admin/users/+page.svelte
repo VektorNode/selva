@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import {
 		Button,
 		Card,
@@ -7,69 +8,80 @@
 		toast,
 		SectionHeader,
 		Pagination,
-		Callout,
-		ConfirmDialog,
 		FilterableDropdown
 	} from '@selvajs/ui';
-	import { Plus, ShieldCheck, X, Search, Users } from '@lucide/svelte';
+	import { Mail, Plus, ShieldCheck, X, Search } from '@lucide/svelte';
 	import { refreshAll } from '$app/navigation';
-	import type { OrgRole, PlatformPermission } from '@selvajs/platform';
+	import type { PlatformPermission, TenancyMode } from '@selvajs/platform';
 	import { ALL_PLATFORM_PERMISSIONS } from '@selvajs/platform';
 	import type { UserRow } from './+page.server';
 	import UserListItem from './UserListItem.svelte';
-	import { PERMISSION_LABELS, ORG_ROLES } from '#lib/permission-labels.js';
+	import InvitesPanel from '#lib/components/people/InvitesPanel.svelte';
+	import type { EditableOrg } from '#lib/server/admin/orgPeople.server.js';
+	import { PERMISSION_LABELS } from '#lib/permission-labels.js';
 
 	interface PageData {
 		users: UserRow[] | null;
 		provider: {
 			name: string;
-			userCreation: 'email-password' | 'email-only' | 'none';
+			userCreation: 'email-only' | 'none';
 		};
 		isPlatformAdmin: boolean;
-		/** Instance-wide, not page-derived. `null` when the count failed. */
-		enabledInstanceAdminCount: number | null;
+		tenancy: TenancyMode;
+		editableOrg: EditableOrg | null;
 	}
 	interface Props {
 		data: PageData;
 	}
 	let { data }: Props = $props();
 
-	// Platform scope only — org role and permissions are edited at /team/members,
-	// which gates on manage_org_members. This page holds manage_instance_users,
-	// which says nothing about any one org.
+	// One org on the instance: an org filter or org name on every row says nothing.
+	const singleOrg = $derived(data.tenancy === 'single');
+
 	const assignablePermissions = $derived<PlatformPermission[]>(
 		data.isPlatformAdmin ? [...ALL_PLATFORM_PERMISSIONS] : []
 	);
 
-	// Allowlist-user form state
 	let showAddForm = $state(false);
+	let showInviteForm = $state(false);
 	let newEmail = $state('');
 	let newPermissions = $state<PlatformPermission[]>([]);
 	let adding = $state(false);
 
-	// Per-user loading state
-	let deletingId = $state<string | null>(null);
-	let disablingId = $state<string | null>(null);
-	let updatingId = $state<string | null>(null);
-	let expandedUserId = $state<string | null>(null);
-
-	// Filter state — client-side over the loaded page (listUsers caps at 200).
+	// Client-side over the loaded page (listUsers caps at 200).
 	let query = $state('');
-	let roleFilter = $state<OrgRole | 'all'>('all');
+	let orgFilter = $state<string>('all');
 	let permissionFilter = $state<PlatformPermission | 'all'>('all');
 	let statusFilter = $state<'all' | 'enabled' | 'disabled' | 'never-signed-in'>('all');
 
+	const orgOptions = $derived.by(() => {
+		const all = (data.users ?? []).flatMap((u) => u.memberships.map((m) => m.org));
+		return all
+			.filter((org, i) => all.findIndex((o) => o.id === org.id) === i)
+			.sort((a, b) => a.name.localeCompare(b.name));
+	});
+
 	const filtersActive = $derived(
 		query.trim() !== '' ||
-			roleFilter !== 'all' ||
+			orgFilter !== 'all' ||
 			permissionFilter !== 'all' ||
 			statusFilter !== 'all'
 	);
 
 	function matchesQuery(user: UserRow, needle: string) {
-		return [user.displayName, user.email, user.id].some((field) =>
-			field?.toLowerCase().includes(needle)
-		);
+		return [
+			user.displayName,
+			user.email,
+			user.id,
+			...user.memberships.map((m) => m.org.name),
+			...user.projects.projects.map((p) => p.name)
+		].some((field) => field?.toLowerCase().includes(needle));
+	}
+
+	function matchesOrg(user: UserRow) {
+		if (orgFilter === 'all') return true;
+		if (orgFilter === 'none') return user.memberships.length === 0;
+		return user.memberships.some((m) => m.org.id === orgFilter);
 	}
 
 	function matchesStatus(user: UserRow) {
@@ -90,7 +102,7 @@
 		return (data.users ?? []).filter(
 			(user) =>
 				(needle === '' || matchesQuery(user, needle)) &&
-				(roleFilter === 'all' || user.orgRole === roleFilter) &&
+				matchesOrg(user) &&
 				(permissionFilter === 'all' || user.platformPermissions.includes(permissionFilter)) &&
 				matchesStatus(user)
 		);
@@ -98,42 +110,24 @@
 
 	const PER_PAGE = 25;
 	let page = $state(1);
-
 	// Changing a filter re-slices from the top: staying on page 4 after a search
 	// that matches three people shows an empty list.
-	const filterKey = $derived(`${query} ${roleFilter} ${permissionFilter} ${statusFilter}`);
+	const filterKey = $derived(`${query} ${orgFilter} ${permissionFilter} ${statusFilter}`);
 	$effect(() => {
 		void filterKey;
 		page = 1;
 	});
-
 	const pagedUsers = $derived(visibleUsers.slice((page - 1) * PER_PAGE, page * PER_PAGE));
 
 	function clearFilters() {
 		query = '';
-		roleFilter = 'all';
+		orgFilter = 'all';
 		permissionFilter = 'all';
 		statusFilter = 'all';
 	}
 
-	// docs/contributing/permissions.md §2 invariant mirror: if only one enabled user holds
-	// instance_admin, lock the checkbox and destructive buttons on that row. The
-	// server enforces the same; this is the UX nudge.
-	//
-	// The count comes from the loader, which asks the permission store over every
-	// row. Counting the loaded page instead would lock the wrong rows once an
-	// instance outgrows 200 users.
-	const isSoleInstanceAdmin = (user: UserRow) =>
-		data.enabledInstanceAdminCount === 1 &&
-		!user.disabled &&
-		user.platformPermissions.includes('instance_admin');
-
 	function toggleNewPermission(p: PlatformPermission, checked: boolean) {
-		if (checked) {
-			newPermissions = [...newPermissions, p];
-		} else {
-			newPermissions = newPermissions.filter((x) => x !== p);
-		}
+		newPermissions = checked ? [...newPermissions, p] : newPermissions.filter((x) => x !== p);
 	}
 
 	async function addUser() {
@@ -142,10 +136,7 @@
 			const res = await fetch('/api/admin/users', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					email: newEmail,
-					permissions: newPermissions
-				})
+				body: JSON.stringify({ email: newEmail, permissions: newPermissions })
 			});
 			if (res.ok) {
 				toast.success(`${newEmail} can now sign in via ${data.provider.name}`);
@@ -163,140 +154,66 @@
 			adding = false;
 		}
 	}
-
-	async function updatePermissions(id: string, permissions: PlatformPermission[]) {
-		updatingId = id;
-		try {
-			const res = await fetch(`/api/admin/users/${id}`, {
-				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ permissions })
-			});
-			if (res.ok) {
-				toast.success('Permissions updated');
-				await refreshAll();
-			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Failed to update permissions');
-				await refreshAll();
-			}
-		} catch {
-			toast.error('Failed to update permissions');
-		} finally {
-			updatingId = null;
-		}
-	}
-
-	let confirmingDisable = $state<{ id: string; email: string } | null>(null);
-	let confirmingDelete = $state<{ id: string; email: string } | null>(null);
-	let showDisableConfirm = $state(false);
-	let showDeleteConfirm = $state(false);
-
-	// One-way door: there is no enable endpoint, so the confirmation says so
-	// rather than letting an admin discover it afterwards.
-	async function disableUser(id: string, email: string) {
-		disablingId = id;
-		try {
-			const res = await fetch(`/api/admin/users/${id}/disable`, { method: 'POST' });
-			if (res.ok) {
-				toast.success(`User "${email}" disabled`);
-				showDisableConfirm = false;
-				await refreshAll();
-			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Failed to disable user');
-			}
-		} catch {
-			toast.error('Failed to disable user');
-		} finally {
-			disablingId = null;
-		}
-	}
-
-	async function deleteUser(id: string, email: string) {
-		deletingId = id;
-		try {
-			const res = await fetch(`/api/admin/users/${id}`, { method: 'DELETE' });
-			if (res.ok) {
-				toast.success(`User "${email}" deleted`);
-				showDeleteConfirm = false;
-				await refreshAll();
-			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Failed to delete user');
-			}
-		} catch {
-			toast.error('Failed to delete user');
-		} finally {
-			deletingId = null;
-		}
-	}
 </script>
 
 <svelte:head>
-	<title>Admin · Users</title>
+	<title>{areaLabel('admin')} · People</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Admin"
-		title="Users"
+		eyebrow={areaLabel('admin')}
+		title="People"
 		description={data.users === null
 			? 'The current auth provider does not expose a user store. Configure DATA_PATH (local provider) or check your provider wiring.'
-			: `${data.users.length} user${data.users.length === 1 ? '' : 's'} on this instance. Org roles live in Members & roles.`}
+			: `${data.users.length} ${data.users.length === 1 ? 'person' : 'people'} on this instance. Open someone to see every org, project and grant they hold.`}
 	>
 		{#snippet actions()}
 			{#if data.users !== null}
-				{#if data.provider.userCreation === 'email-only'}
+				{#if data.editableOrg}
 					<Button
-						onclick={() => (showAddForm = !showAddForm)}
-						variant={showAddForm ? 'outline' : 'default'}
+						onclick={() => (showInviteForm = !showInviteForm)}
+						variant={showInviteForm ? 'outline' : 'default'}
 					>
+						<Mail class="mr-2 h-4 w-4" />
+						Invite
+					</Button>
+				{/if}
+				{#if data.provider.userCreation === 'email-only'}
+					<Button onclick={() => (showAddForm = !showAddForm)} variant="outline">
 						<Plus class="mr-2 h-4 w-4" />
 						Allowlist user
-					</Button>
-				{:else}
-					<Button href="/team/members" variant="outline">
-						<Users class="mr-2 h-4 w-4" />
-						Members &amp; roles
 					</Button>
 				{/if}
 			{/if}
 		{/snippet}
 	</SectionHeader>
 
-	{#if data.users !== null}
-		<Callout tone="info" title="Two kinds of permission">
-			<p>
-				<strong>Instance permissions</strong> (the badges below) apply to the whole server and are what
-				gets you into this admin area. Edit them here.
-			</p>
-			<p class="mt-1.5">
-				<strong>Org roles</strong> apply inside one organization: owners and admins can do
-				everything in theirs, members can do nothing until you grant them a permission. Edit them at
-				<a href="/team/members">Members &amp; roles</a>.
-			</p>
-		</Callout>
+	{#if data.editableOrg}
+		<InvitesPanel
+			orgId={data.editableOrg.orgId}
+			orgName={data.editableOrg.orgName}
+			invites={data.editableOrg.invites}
+			actorRole={data.editableOrg.actorRole}
+			mailConfigured={data.editableOrg.mailConfigured}
+			inviteeSetsCredentials={data.editableOrg.inviteeSetsCredentials}
+			bind:showForm={showInviteForm}
+		/>
 	{/if}
 
 	<Card.Root>
 		<Card.Content class="space-y-4 pt-6">
-			<!-- Add user form -->
 			{#if showAddForm}
 				<div class="bg-raised shadow-raised space-y-3 rounded-lg border p-4">
-					<p class="text-sm font-medium">New User</p>
+					<p class="text-sm font-medium">New user</p>
 					<Input type="email" placeholder="Email" bind:value={newEmail} />
 					<p class="text-muted-foreground text-xs">
-						This user will authenticate via {data.provider.name}. No password is stored.
+						This user will authenticate via {data.provider.name}. No password is stored. They join
+						the active organization as a <span class="font-mono">member</span>.
 					</p>
 					{#if data.isPlatformAdmin}
 						<div>
 							<p class="mb-2 text-xs font-medium">Instance permissions</p>
-							<p class="text-muted-foreground mb-2 text-xs">
-								Apply across the whole instance. The user joins the active organization as a
-								<span class="font-mono">member</span>; grant them access there from
-								<a href="/team/members" class="underline">Members &amp; roles</a>.
-							</p>
 							<div class="flex flex-wrap gap-3">
 								{#each assignablePermissions as p (p)}
 									<label class="flex cursor-pointer items-center gap-1.5 text-xs">
@@ -311,12 +228,6 @@
 								{/each}
 							</div>
 						</div>
-					{:else}
-						<p class="text-muted-foreground text-xs">
-							The user joins the active organization as a <span class="font-mono">member</span>.
-							Grant them access from
-							<a href="/team/members" class="underline">Members &amp; roles</a>.
-						</p>
 					{/if}
 					<div class="flex gap-2">
 						<Button onclick={addUser} disabled={adding || !newEmail}>
@@ -327,7 +238,6 @@
 				</div>
 			{/if}
 
-			<!-- User list -->
 			{#if data.users === null}
 				<EmptyState icon={ShieldCheck} title="User store unavailable">
 					{#snippet body()}
@@ -338,34 +248,39 @@
 			{:else if data.users.length === 0}
 				<EmptyState title="No users yet" description="Add your first user above." />
 			{:else}
-				<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-					<div class="relative flex-1">
+				<div class="flex flex-wrap items-center gap-2">
+					<div class="relative min-w-60 flex-1">
 						<Search
 							class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
 						/>
 						<Input
 							type="search"
-							placeholder="Search name, email, or ID"
+							placeholder={singleOrg
+								? 'Search name, email, ID or project'
+								: 'Search name, email, ID, org or project'}
 							bind:value={query}
 							class="pl-9"
 						/>
 					</div>
-					<FilterableDropdown
-						aria-label="Filter by role in the active organization"
-						items={[
-							{ id: 'all', label: 'All org roles' },
-							...ORG_ROLES.map((r) => ({ id: r, label: r }))
-						]}
-						value={roleFilter}
-						onChange={(v) => (roleFilter = v as OrgRole | 'all')}
-						size="sm"
-						class="w-40"
-					/>
+					{#if !singleOrg}
+						<FilterableDropdown
+							aria-label="Filter by organization"
+							items={[
+								{ id: 'all', label: 'All organizations' },
+								...orgOptions.map((o) => ({ id: o.id, label: o.name })),
+								{ id: 'none', label: 'No organization' }
+							]}
+							value={orgFilter}
+							onChange={(v) => (orgFilter = v)}
+							size="sm"
+							class="w-48"
+						/>
+					{/if}
 					<FilterableDropdown
 						aria-label="Filter by instance permission"
 						items={[
 							{ id: 'all', label: 'All instance permissions' },
-							...assignablePermissions.map((p) => ({ id: p, label: PERMISSION_LABELS[p] }))
+							...ALL_PLATFORM_PERMISSIONS.map((p) => ({ id: p, label: PERMISSION_LABELS[p] }))
 						]}
 						value={permissionFilter}
 						onChange={(v) => (permissionFilter = v as PlatformPermission | 'all')}
@@ -395,73 +310,34 @@
 
 				{#if filtersActive}
 					<p class="text-muted-foreground text-xs">
-						{visibleUsers.length} of {data.users.length} users match
+						{visibleUsers.length} of {data.users.length} people match
 					</p>
 				{/if}
 
 				{#if visibleUsers.length === 0}
-					<EmptyState title="No matching users" description="Adjust or clear the filters above." />
+					<EmptyState title="No matching people" description="Adjust or clear the filters above." />
 				{:else}
-					<div class="divide-y rounded-lg border">
+					<div class="@container/people divide-y overflow-hidden rounded-lg border">
+						<!-- The spacers match each row's avatar and chevron so the columns line up. -->
+						<div
+							class="bg-muted text-muted-foreground hidden gap-3 px-4 py-2 text-xs @xl/people:flex"
+						>
+							<span class="w-9 shrink-0"></span>
+							<div class="grid flex-1 grid-cols-12 gap-x-4">
+								<span class="col-span-4">Person</span>
+								<span class="col-span-3">Access</span>
+								<span class="col-span-3">Projects</span>
+								<span class="col-span-2 text-right">Last sign-in</span>
+							</div>
+							<span class="w-4 shrink-0"></span>
+						</div>
 						{#each pagedUsers as user (user.id)}
-							<UserListItem
-								{user}
-								expanded={expandedUserId === user.id}
-								isPlatformAdmin={data.isPlatformAdmin}
-								soleInstanceAdmin={isSoleInstanceAdmin(user)}
-								updating={updatingId === user.id}
-								deleting={deletingId === user.id}
-								disabling={disablingId === user.id}
-								onToggleExpand={() =>
-									(expandedUserId = expandedUserId === user.id ? null : user.id)}
-								onTogglePermission={async (perm, checked) => {
-									const next = checked
-										? [...user.platformPermissions, perm]
-										: user.platformPermissions.filter((x) => x !== perm);
-									await updatePermissions(user.id, next);
-								}}
-								onDelete={() => {
-									confirmingDelete = { id: user.id, email: user.email ?? user.id };
-									showDeleteConfirm = true;
-								}}
-								onDisable={() => {
-									confirmingDisable = { id: user.id, email: user.email ?? user.id };
-									showDisableConfirm = true;
-								}}
-							/>
+							<UserListItem {user} {singleOrg} />
 						{/each}
 					</div>
-					<Pagination bind:page total={visibleUsers.length} perPage={PER_PAGE} label="users" />
+					<Pagination bind:page total={visibleUsers.length} perPage={PER_PAGE} label="people" />
 				{/if}
 			{/if}
 		</Card.Content>
 	</Card.Root>
 </div>
-
-<ConfirmDialog
-	bind:open={showDisableConfirm}
-	title="Disable user?"
-	description={confirmingDisable
-		? `Disable "${confirmingDisable.email}"? They keep their identity and history but cannot sign in. There is no way to re-enable them from this page.`
-		: undefined}
-	confirmLabel="Disable"
-	pendingLabel="Disabling…"
-	variant="destructive"
-	onConfirm={() => {
-		if (confirmingDisable) return disableUser(confirmingDisable.id, confirmingDisable.email);
-	}}
-/>
-
-<ConfirmDialog
-	bind:open={showDeleteConfirm}
-	title="Delete user?"
-	description={confirmingDelete
-		? `Delete user "${confirmingDelete.email}"? This cannot be undone.`
-		: undefined}
-	confirmLabel="Delete"
-	pendingLabel="Deleting…"
-	variant="destructive"
-	onConfirm={() => {
-		if (confirmingDelete) return deleteUser(confirmingDelete.id, confirmingDelete.email);
-	}}
-/>

@@ -34,8 +34,12 @@ internal static class BridgeAccess
     ///     It carries the session's role, read when the socket authenticates, so a page reloaded
     ///     after Edit in Grasshopper learns it is now an author.
     /// </summary>
-    public static string AuthenticatedMessage(BridgeRole role) =>
-        "{\"type\":\"authenticated\",\"role\":\"" + RoleName(role) + "\"}";
+    /// <param name="appExport">
+    ///     The bridge answers `exportApp`, so the builder offers Export as app. Left out when false.
+    /// </param>
+    public static string AuthenticatedMessage(BridgeRole role, bool appExport = false) =>
+        "{\"type\":\"authenticated\",\"role\":\"" + RoleName(role) + "\"" +
+        (appExport ? ",\"appExport\":true" : "") + "}";
 
     public static string RoleName(BridgeRole role) => role == BridgeRole.Player ? "player" : "author";
 
@@ -167,7 +171,8 @@ internal static class BridgeAccess
     /// <summary>
     ///     The messages a role may not send. Only these write the schema (`requestSyncPreview` and
     ///     `readLayout` only read), `draftLayout` speaks for the builder's draft, and the Selva
-    ///     commands upload it.
+    ///     commands upload it. `exportApp` hands out the whole definition, which a player may have
+    ///     opened from a protected app file.
     ///     The player commands mean nothing to an author.
     /// </summary>
     public static bool IsRefused(InboundKind kind, BridgeRole role)
@@ -186,6 +191,7 @@ internal static class BridgeAccess
             case InboundKind.SelvaListTargets:
             case InboundKind.SelvaUpload:
             case InboundKind.SelvaCancel:
+            case InboundKind.ExportApp:
                 return role == BridgeRole.Player;
             case InboundKind.CloseDefinition:
             case InboundKind.EditInGrasshopper:
@@ -212,6 +218,35 @@ internal static class BridgeAccess
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    ///     Both gates a text frame passes before the transport acts on it. Kept here rather than in
+    ///     WebSocketTransport, which needs Rhino, so the decision is tested where it is made.
+    /// </summary>
+    /// <param name="host">What the socket declared when it authenticated; null for a browser tab.</param>
+    public static InboundRoute Route(InboundKind kind, BridgeRole role, string? host)
+    {
+        if (IsRefused(kind, role))
+        {
+            return InboundRoute.RefusedForRole;
+        }
+
+        return IsRefusedFrom(kind, host) ? InboundRoute.RefusedFromBrowserTab : InboundRoute.Dispatch;
+    }
+
+    /// <summary>
+    ///     The only binary frame a page sends is a file to save, so a browser tab is refused before
+    ///     its header counts for anything.
+    /// </summary>
+    public static InboundRoute RouteHostFile(InboundKind kind, string? host)
+    {
+        if (IsRefusedFrom(InboundKind.HostSaveFile, host))
+        {
+            return InboundRoute.RefusedFromBrowserTab;
+        }
+
+        return kind == InboundKind.HostSaveFile ? InboundRoute.Dispatch : InboundRoute.NotAHostFile;
     }
 
     // CryptographicOperations.FixedTimeEquals isn't in net48.

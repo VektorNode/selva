@@ -152,8 +152,9 @@
 						<span class="font-semibold">{r.mbps.toFixed(1)} MB/s</span>
 						<span class="text-muted-foreground">({(r.ms / 1000).toFixed(1)}s)</span>
 						{#if r.serverMbps != null}
-							<span class="text-muted-foreground">· server-side {r.serverMbps.toFixed(1)} MB/s</span
-							>
+							<span class="text-muted-foreground">
+								· server-side {r.serverMbps.toFixed(1)} MB/s
+							</span>
 						{/if}
 					</li>
 				{/each}

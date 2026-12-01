@@ -106,7 +106,7 @@
 	);
 </script>
 
-<div class={rootClass}>
+<div class={rootClass} data-scroll-shell={_mode === 'scroll' ? '' : undefined}>
 	{#if showHeader}
 		{#if header}
 			<header

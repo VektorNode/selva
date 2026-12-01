@@ -51,11 +51,21 @@ public class DynamicValueListGoo : GH_Goo<DynamicValueListGoo>, ISelvaSerializab
 
     public override IGH_Goo Duplicate()
     {
-        return new DynamicValueListGoo(TargetInputId, Options);
+        return new DynamicValueListGoo(Payload.Clone());
     }
 
     public override string ToString()
     {
+        if (Payload.Rows != null)
+        {
+            return $"Repeat: {Payload.Rows.Count} row(s), {Payload.Members?.Count ?? 0} control(s)";
+        }
+
+        if (Payload.PickTable != null)
+        {
+            return $"Options table: {Payload.PickTable.Rows.Count} combination(s), {Payload.PickTable.Inputs.Count} input(s)";
+        }
+
         return $"Dynamic Value List: {Options?.Count ?? 0} option(s)";
     }
 

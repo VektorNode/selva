@@ -23,7 +23,7 @@ const MIGRATIONS_DIR = join(
 const SUPABASE_STUBS = `
 	create role anon nologin;
 	create role authenticated nologin;
-	create role service_role nologin;
+	create role service_role nologin bypassrls;
 	create role authenticator nologin;
 	create role supabase_auth_admin nologin;
 
@@ -31,7 +31,9 @@ const SUPABASE_STUBS = `
 	create table auth.users (
 		id uuid primary key default gen_random_uuid(),
 		email text,
-		raw_user_meta_data jsonb not null default '{}'
+		raw_user_meta_data jsonb not null default '{}',
+		raw_app_meta_data jsonb not null default '{}',
+		banned_until timestamptz
 	);
 	create function auth.jwt() returns jsonb language sql stable as $$
 		select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb;
@@ -166,8 +168,8 @@ export async function seedDefinition(
 		await db.query(
 			`insert into selva.definition_versions
 				(id, definition_guid, version_number, file_ext, file_key, original_filename, uploaded_by)
-			 values ($1, $2, 1, 'gh', 'k', 'd.gh', $3)`,
-			[version, guid, owner]
+			 values ($1, $2, 1, 'gh', $4, 'd.gh', $3)`,
+			[version, guid, owner, `definitions/${guid}/versions/v1.gh`]
 		);
 		await db.query(`update selva.definitions set live_version_id = $1 where guid = $2`, [
 			version,

@@ -46,7 +46,7 @@ pnpm dev:selva
 # http://localhost:5199
 ```
 
-On first boot, visit `/setup` to create the platform admin. Then register your Compute server at `/admin/compute`; nothing solves until you do.
+On first boot, visit `/setup` to create the platform admin. The dev server offers a link past the setup token; a deployment needs the link from `npx selva setup-url`. Then register your Compute server at `/admin/compute`; nothing solves until you do.
 
 ## Plugin UI (optional)
 
@@ -71,7 +71,7 @@ pnpm dev:supabase    # starts the Supabase CLI stack first
 pnpm dev:header      # local Caddy fakes the SSO headers
 ```
 
-Details in [scripts/develop/DEV-PROVIDERS.md](https://github.com/VektorNode/selva/blob/main/scripts/DEV-PROVIDERS.md). Provider concepts: [Providers](../providers/overview.md).
+Details in [scripts/develop/LOCAL.md](https://github.com/VektorNode/selva/blob/main/scripts/develop/LOCAL.md). Provider concepts: [Providers](../providers/overview.md).
 
 ## Troubleshooting
 

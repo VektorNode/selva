@@ -37,9 +37,12 @@
 			<img src={logo} alt="" aria-hidden="true" class="h-7 w-7" />
 			<!-- On a phone the page title needs the room more than the brand does. -->
 			<span
-				class="font-semibold text-sm tracking-tight {title !== undefined ? 'sm:inline hidden' : ''}"
-				>{brandName}</span
+				class="font-semibold text-base tracking-tight {title !== undefined
+					? 'lg:inline hidden'
+					: ''}"
 			>
+				{brandName}
+			</span>
 		</a>
 
 		{#if title !== undefined}
@@ -49,7 +52,7 @@
 
 		<!-- Primary nav next to logo -->
 		{#if navItems}
-			<nav class="sm:ml-5 gap-1 flex shrink-0">
+			<nav class="gap-1 sm:border-l sm:border-border-strong sm:pl-2 flex shrink-0 empty:hidden">
 				{@render navItems()}
 			</nav>
 		{/if}

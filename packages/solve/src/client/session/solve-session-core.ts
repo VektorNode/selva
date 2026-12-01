@@ -9,6 +9,8 @@
 import type { UISchema } from '@selvajs/schemas';
 import { getDefaultValue } from '@selvajs/schemas';
 import { getExternalInputs, type ExternalValueRef } from '../external-storage.js';
+import { serverSourcedInputIds } from '../../shared/server-sourced.js';
+import { stableInputKey } from '../solve-memo.js';
 import type { SolveDiagnostic, SolveResult } from '../../shared/solve-fn.js';
 
 /**
@@ -127,10 +129,20 @@ export function applyValueChange(
 	instanceSolve: boolean | undefined,
 	force = false
 ): boolean {
+	// Auto mode keeps an unchanged value: it retries after a failure, and `isRepeatOfLastSolve`
+	// already drops a true repeat. Manual mode must not call a result stale for a no-op commit.
+	if (instanceSolve === false && !force && sameValue(state.values[id], value)) return false;
 	state.values[id] = value;
 	if (instanceSolve !== false) return true;
 	state.hasPendingChanges = !force;
 	return force;
+}
+
+// By the key the memo uses: a widget may hand back an equal array or object, never the same one.
+function sameValue(a: unknown, b: unknown): boolean {
+	if (Object.is(a, b)) return true;
+	if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+	return stableInputKey(a) === stableInputKey(b);
 }
 
 /** Same rule as `applyValueChange`, for a whole set. Whether it should dispatch. */
@@ -173,13 +185,17 @@ export function isRepeatOfLastSolve(
  * Solve outputs live in the same `values` map as inputs (so widgets like dynamic value
  * lists can read them) but must not be echoed back to the driver: a measured 6.4 MB
  * options-list output showed this can re-upload a multi-MB payload no backend reads.
+ *
+ * Server-sourced inputs stay out too: the server refuses a solve that sets one.
  */
 export function pickInputValues(
 	schema: UISchema,
 	values: Record<string, unknown>
 ): Record<string, unknown> {
+	const serverSourced = serverSourcedInputIds(schema);
 	const picked: Record<string, unknown> = {};
 	for (const input of schema.inputs) {
+		if (serverSourced.has(input.id)) continue;
 		if (Object.hasOwn(values, input.id)) picked[input.id] = values[input.id];
 	}
 	return picked;
@@ -234,10 +250,15 @@ export function applySolveResult(
 /**
  * Every schema output set to null. A blocked solve reports `outputs: {}`, and merging that into
  * `values` would leave the previous solve's outputs behind.
+ *
+ * Dynamic value list outputs stay: they hold the options and rows the form is drawn from, not a
+ * result. Blanked, a repeated block disappears and every list empties until the next good solve.
  */
 export function blankOutputs(schema: UISchema): Record<string, null> {
 	const blank: Record<string, null> = {};
-	for (const output of schema.outputs) blank[output.id] = null;
+	for (const output of schema.outputs) {
+		if (output.type !== 'dynamicValueList') blank[output.id] = null;
+	}
 	return blank;
 }
 

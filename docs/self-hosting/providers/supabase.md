@@ -9,6 +9,8 @@ description: 'Auth, Postgres, and Storage on Supabase, with identity living in t
 
 `@selvajs/supabase-provider`: Auth + Postgres + Storage in one. Reach for it in production, with more than one app instance, and for deployments serving several tenants: the database itself enforces who can see which rows, so one tenant's query cannot return another's data even if the app asks for it. Postgres calls this row-level security, or RLS.
 
+Platform projects need migration `20261117200000` or later. RLS opens a platform project to its grantees only; the app also hides it while `ENABLE_PLATFORM_PROJECTS` is off, which Postgres cannot read.
+
 ## Setting up a hosted project
 
 Applying the migrations (step 3) is manual, and the step that catches people out. The CLI scaffolds the deployment and writes your credentials to `.env`; it never creates tables and doesn't start the app. An app pointed at an empty database connects fine, then fails its health check, because it compares the database's migration head against the version it ships with and refuses to serve on a mismatch.
@@ -142,7 +144,7 @@ npm run doctor
 npm start
 ```
 
-`doctor` checks the credentials and compares migration heads, so a green run confirms the keys work and the schema from step 3 is at the expected head. Then open `/setup`: the first user through becomes instance admin.
+`doctor` checks the credentials and compares migration heads, so a green run confirms the keys work and the schema from step 3 is at the expected head. Then open the setup link that `npx selva setup-url` prints to create the instance admin.
 
 Three things `doctor` can't see: the buckets from step 4; the email setup in step 6 (a broken template only shows up when someone clicks a link); and `ORIGIN`, which must match the URL you serve on, or form posts get a 403 and email callbacks point at the wrong host.
 
@@ -169,6 +171,8 @@ Skipping the first line is the trap: `selva-supabase` copies from whatever provi
 `db push` applies only what the database hasn't recorded yet, and `npm run doctor` tells you an upgrade is pending: it reports the expected head against the actual one.
 
 The migrations are not all additive. The `20261101*` set revokes `EXECUTE` on `selva` functions, revokes `UPDATE` on `invites` and `SELECT` on `compute_servers` (re-granting only some columns), replaces RLS policies, and makes the owner column on `orgs`, `projects` and `definitions`, and the uploader column on `definition_versions`, nullable with `ON DELETE SET NULL`. An older app that relies on a privilege or policy this removes fails until it is updated. Run `db push` right before the app update, or schedule a short window.
+
+**`20261113120000` goes the other way round: update the app first, then `db push`.** It takes every write on `selva` tables away from signed-in sessions; from 4.21 the app writes with the secret key instead. The new app runs on the old schema and reports the two migrations as pending on `/admin/system` until you push them. An older app on the new schema has each of its writes refused, which is why the updater will not install a release below this one afterwards.
 
 A sync may report `conflict` on a file you already have. It is refusing to overwrite an already-applied migration, which is correct: rewriting one would break the history it is recorded under. Diff the two copies before reaching for `--force`; a difference that is only comments or whitespace is harmless.
 
@@ -199,7 +203,7 @@ A project that never moved to signing keys can set `SUPABASE_JWT_SECRET` to its 
 
 ## Local development stack
 
-For contributors: `npx supabase start` in `packages/providers/supabase` (Docker required). `pnpm dev:supabase` and the ports are in [DEV-PROVIDERS.md](https://github.com/VektorNode/selva/blob/main/scripts/develop/DEV-PROVIDERS.md). The API is on `http://127.0.0.1:54421`, not Supabase's default 54321.
+For contributors: `npx supabase start` in `packages/providers/supabase` (Docker required). `pnpm dev:supabase` and the ports are in [LOCAL.md](https://github.com/VektorNode/selva/blob/main/scripts/develop/LOCAL.md). The API is on `http://127.0.0.1:54421`, not Supabase's default 54321.
 
 Auth emails go to Mailpit (port 54424) instead of a real inbox. `config.toml` ships no template overrides, so the template traps from step 6 still apply: a link clicked out of Mailpit fails exactly as it would in production. To exercise the real flow, add the template under `[auth.email.template.magic_link]` and the callback URL under `additional_redirect_urls` in `config.toml`, then `npx supabase stop && npx supabase start` to reload it.
 

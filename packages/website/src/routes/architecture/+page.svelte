@@ -113,8 +113,9 @@
 									{#each step.gates as gate (gate)}
 										<span
 											class="bg-warning/10 text-warning rounded-sm px-1.5 py-0.5 font-mono text-xs"
-											>{gate}</span
 										>
+											{gate}
+										</span>
 									{/each}
 								{/if}
 							</div>
@@ -139,9 +140,9 @@
 								<DetailBlocks blocks={step.detail} />
 								<div class="mt-3 flex flex-wrap gap-2">
 									{#each step.files as file (file)}
-										<code class="bg-muted text-muted-foreground rounded-sm px-2 py-0.5 text-xs"
-											>{file}</code
-										>
+										<code class="bg-muted text-muted-foreground rounded-sm px-2 py-0.5 text-xs">
+											{file}
+										</code>
 									{/each}
 								</div>
 							</div>
@@ -219,9 +220,11 @@
 		</h2>
 		<p class="text-muted-foreground mt-3 max-w-2xl text-sm leading-relaxed">
 			Each one is an environment variable read once at boot — the limits through <code
-				class="bg-muted rounded-sm px-1 py-0.5 text-xs">resolveComputeLimits</code
-			>, the debug flag alongside the solve engine. Unset, every knob falls back to the default
-			below — nothing here is required to run Selva.
+				class="bg-muted rounded-sm px-1 py-0.5 text-xs"
+			>
+				resolveComputeLimits
+			</code>, the debug flag alongside the solve engine. Unset, every knob falls back to the
+			default below — nothing here is required to run Selva.
 		</p>
 
 		{#if configOpen}
@@ -236,8 +239,9 @@
 										<code class="font-mono text-xs font-semibold">{v.name}</code>
 										<span
 											class="bg-chart-3/10 text-chart-3 rounded-sm px-1.5 py-0.5 font-mono text-xs"
-											>{v.default}</span
 										>
+											{v.default}
+										</span>
 									</div>
 									<p class="text-muted-foreground mt-1 text-xs leading-relaxed">{v.text}</p>
 								</div>

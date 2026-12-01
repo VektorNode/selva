@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { areaLabel } from '#lib/settings-area.js';
 	import { Card, DataTable, EmptyState, SectionHeader } from '@selvajs/ui';
 	import { Building2 } from '@lucide/svelte';
 	import type { OrgRow } from './+page.server';
@@ -10,12 +11,12 @@
 </script>
 
 <svelte:head>
-	<title>Admin · Organizations</title>
+	<title>{areaLabel('admin')} · Organizations</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<SectionHeader
-		eyebrow="Admin"
+		eyebrow={areaLabel('admin')}
 		title="Organizations"
 		description="Every organization on this instance — members, slug, and creation date."
 	/>

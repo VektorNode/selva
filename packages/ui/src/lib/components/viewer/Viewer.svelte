@@ -10,12 +10,14 @@
 		type ThreeInitializerOptions,
 		type CameraController,
 		type CameraProjection,
+		type CameraView,
 		type MeasureTool,
 		type ViewPreset,
 		type Grid,
 		type ThreeViewer
 	} from '@selvajs/visualization/render';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { Box3 } from 'three';
 	import type * as THREE from 'three';
 	import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 	import { createSceneOutliner, type SceneOutliner } from '@selvajs/visualization/scene';
@@ -41,6 +43,8 @@
 		look?: Look;
 		/** Initial state of the edge overlay and its display-menu checkmark. Default false. */
 		showEdges?: boolean;
+		/** The view the first solve opens in. Default: the iso view, framed to the model. */
+		camera?: CameraView;
 	}
 
 	interface Props {
@@ -69,7 +73,7 @@
 		lang?: Locale;
 	}
 
-	const defaultViewerConfig: Required<ViewerConfig> = {
+	const defaultViewerConfig: Required<Omit<ViewerConfig, 'camera'>> = {
 		showScreenshotButton: true,
 		showFullscreenButton: true,
 		showSceneManager: true,
@@ -392,9 +396,20 @@
 
 			if (!viewerInitialized && meshes.length > 0) {
 				viewerInitialized = true;
+				const saved = untrack(() => config.camera);
+				if (saved) cameraController?.setCameraView(saved);
+				// The same fit again through the controller, which redoes it when the canvas changes
+				// shape before anyone moves the camera (a dialog still opening).
+				else cameraController?.frameBounds(boundsOf(meshes), false);
 			}
 		}
 	});
+
+	function boundsOf(objects: THREE.Object3D[]): THREE.Box3 {
+		const box = new Box3();
+		for (const object of objects) box.expandByObject(object);
+		return box;
+	}
 
 	function closeMetadata() {
 		selectedMeshMetadata = null;
@@ -416,7 +431,7 @@
 		}
 		const chosen = outliner?.entries().filter((entry) => selectedObjects.has(entry.key)) ?? [];
 		closeMetadata();
-		selectEntries?.(chosen);
+		selectEntries?.(chosen.flatMap((entry) => entry.parts));
 	});
 
 	function dismissMetadata() {
@@ -590,7 +605,7 @@
 					{outliner}
 					{sceneVersion}
 					onVisibilityChange={() => syncEmissiveLights?.()}
-					onHover={(entry) => setHover?.(entry?.object ?? null, entry?.memberIndex ?? null)}
+					onHover={(entry) => setHover?.(entry?.parts ?? null)}
 				/>
 			</Resizable.Pane>
 		{/if}

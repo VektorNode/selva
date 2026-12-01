@@ -13,6 +13,7 @@
 		KeyRound
 	} from '@lucide/svelte';
 	import AppHeader from '#lib/components/AppHeader.svelte';
+	import { isSingleOrg, singleOrgNavItems } from '#lib/settings-area.js';
 	import type { Organization, OrgPermission } from '@selvajs/platform';
 
 	interface LayoutProps {
@@ -28,7 +29,7 @@
 	const can = (p: OrgPermission) => orgPerms.includes(p);
 	const enableSharing = $derived(!!page.data.flags?.enableSharing);
 
-	const items = $derived(
+	const teamItems = () =>
 		[
 			{ href: '/team', label: 'General', icon: Gauge, show: true },
 			{
@@ -92,8 +93,9 @@
 				match: 'prefix' as const,
 				show: can('manage_org_members')
 			}
-		].filter((i) => i.show) satisfies (SideNavItem & { show: boolean })[]
-	);
+		].filter((i) => i.show) satisfies (SideNavItem & { show: boolean })[];
+
+	const items = $derived<SideNavItem[]>(isSingleOrg() ? singleOrgNavItems() : teamItems());
 
 	const showSlug = $derived(
 		!!data.org && data.org.slug !== data.org.name.toLowerCase().replace(/\s+/g, '-')
@@ -109,29 +111,34 @@
 	}
 </script>
 
+<!-- Declared outside <SideNav> so it can be left out: SideNav pads around any header it gets,
+     so an empty one pushes this menu 12px below the one on `/admin`. -->
+{#snippet orgChip()}
+	{#if data.org}
+		<div class="border-border bg-selected flex items-center gap-2 rounded-md border px-2.5 py-2">
+			<span
+				class="bg-primary/15 text-primary flex h-6 w-6 shrink-0 items-center justify-center rounded-sm font-mono text-[11px] font-semibold"
+			>
+				{orgInitials(data.org.name)}
+			</span>
+			<div class="min-w-0 flex-1">
+				<p class="truncate text-sm leading-tight font-medium">{data.org.name}</p>
+				{#if showSlug}
+					<p class="text-muted-foreground truncate font-mono text-[10px]">{data.org.slug}</p>
+				{/if}
+			</div>
+		</div>
+	{/if}
+{/snippet}
+
 <AppHeader>
 	{#snippet sidenav()}
-		<SideNav {items} eyebrow="Organization" border={false}>
-			{#snippet header()}
-				{#if data.org}
-					<div
-						class="border-border bg-selected flex items-center gap-2 rounded-md border px-2.5 py-2"
-					>
-						<span
-							class="bg-primary/15 text-primary flex h-6 w-6 shrink-0 items-center justify-center rounded-sm font-mono text-[11px] font-semibold"
-						>
-							{orgInitials(data.org.name)}
-						</span>
-						<div class="min-w-0 flex-1">
-							<p class="truncate text-sm leading-tight font-medium">{data.org.name}</p>
-							{#if showSlug}
-								<p class="text-muted-foreground truncate font-mono text-[10px]">{data.org.slug}</p>
-							{/if}
-						</div>
-					</div>
-				{/if}
-			{/snippet}
-		</SideNav>
+		<SideNav
+			{items}
+			eyebrow={isSingleOrg() ? 'Settings' : 'Organization'}
+			header={data.org && !isSingleOrg() ? orgChip : undefined}
+			border={false}
+		/>
 	{/snippet}
 
 	<PageContent>

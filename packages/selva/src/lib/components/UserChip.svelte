@@ -25,9 +25,9 @@
 			>
 				{initial}
 			</div>
-			<span class="text-foreground hidden max-w-32 truncate text-sm font-medium sm:block"
-				>{label}</span
-			>
+			<span class="text-foreground hidden max-w-32 truncate text-sm font-medium lg:block">
+				{label}
+			</span>
 		</div>
 		{#if showLogout}
 			<div class="bg-border w-px self-stretch"></div>

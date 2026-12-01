@@ -27,6 +27,7 @@ namespace Selva.Schema.Models
 
     // String-enum types are represented as 'string' in C# for compatibility
     // ParamType valid values: "number", "integer", "boolean", "text", "valueList", "dynamicValueList", "file", "color", "generic", "geometry", "point", "line", "plane"
+    // GeometryKind valid values: "point", "pointCloud", "curve", "surface", "polysurface", "extrusion", "mesh", "subd", "block"
     // InputStructure valid values: "item", "list", "tree"
 
 // ============================================================================
@@ -124,6 +125,12 @@ namespace Selva.Schema.Models
         [JsonProperty("instanceSolve", DefaultValueHandling = DefaultValueHandling.Ignore)]
         public bool? InstanceSolve { get; set; } = true;
 
+/// <summary>
+/// If true, edits solve as previews: file components that only feed a Download output are skipped, and a click on Download runs one full solve. If false or absent, every solve makes every file.
+/// </summary>
+        [JsonProperty("previewSolves")]
+        public bool? PreviewSolves { get; set; }
+
         [JsonProperty("inputs")]
         public List<SchemaInput> Inputs { get; set; } = new List<SchemaInput>();
 
@@ -164,6 +171,12 @@ namespace Selva.Schema.Models
 
         [JsonProperty("renderAsSlider")]
         public bool? RenderAsSlider { get; set; }
+
+/// <summary>
+/// Unit shown after the value, e.g. "mm". Display only: the solve gets the bare number.
+/// </summary>
+        [JsonProperty("unit")]
+        public string Unit { get; set; }
 
 /// <summary>
 /// Never show the min/max hint. Without it, a number box shows the hint beside its label while focused; sliders never show it.
@@ -538,13 +551,13 @@ namespace Selva.Schema.Models
     {
 
 /// <summary>
-/// Which data provider supplies the value. 'user' = the person types it into the form. 'client' = a browser app (e.g. a measurement/producer tool) fills it in before the form runs, not the person. 'server' = looked up on the server from your data when the definition solves; never shown in the form.
+/// Which data provider supplies the value. 'user' = the person types it into the form. 'client' = a browser app (e.g. a measurement/producer tool) fills it in before the form runs, not the person. 'server' = reserved for a server-side lookup that no host performs yet: the input solves with its default, a solve that posts a value for it is refused, and it is never shown in the form.
 /// </summary>
         [JsonProperty("kind")]
         public string Kind { get; set; }
 
 /// <summary>
-/// The address the host resolves to fill this input — opaque to Selva, interpreted by the host per 'kind'. For 'client' it names WHICH producer app supplies the value (e.g. 'line-app', 'file-upload') so the host pre-routes to it; for 'server' it names WHAT to fetch (e.g. 'capture.geometry') for the host's resolver. Keys need not be unique: the same producer/fetch may fill several inputs. Ignored for kind='user'.
+/// The address the host resolves to fill this input — opaque to Selva, interpreted by the host per 'kind'. For 'client' it names WHICH producer app supplies the value (e.g. 'line-app', 'file-upload') so the host pre-routes to it; for 'server' it names WHAT a resolver would fetch (e.g. 'capture.geometry'). Keys need not be unique: the same producer/fetch may fill several inputs. Ignored for kind='user'.
 /// </summary>
         [JsonProperty("key")]
         public string Key { get; set; }
@@ -583,6 +596,18 @@ namespace Selva.Schema.Models
 /// </summary>
         [JsonProperty("inputStructure", DefaultValueHandling = DefaultValueHandling.Ignore)]
         public string InputStructure { get; set; } = "item";
+
+/// <summary>
+/// For a 'geometry' input: what the Get Geometry's type filter allows, re-read from the param whenever the plugin validates the schema against the document. Empty or absent means the filter allows everything, or is unknown: a schema saved before 2.22.0 never has it, and other inputs carry none. A host without the document (Selva) reads it to decide whether the input takes curves.
+/// </summary>
+        [JsonProperty("geometryTypes")]
+        public List<string> GeometryTypes { get; set; } = new List<string>();
+
+/// <summary>
+/// For a geometry, point, line or plane input: the most objects the param takes, re-read from it like geometryTypes; 2147483647 is no limit. Absent on other inputs and on a schema saved before 2.22.0.
+/// </summary>
+        [JsonProperty("atMost")]
+        public int? AtMost { get; set; }
     }
 
     public class SchemaOutput
@@ -641,6 +666,31 @@ namespace Selva.Schema.Models
 /// </summary>
         [JsonProperty("look", DefaultValueHandling = DefaultValueHandling.Ignore)]
         public string Look { get; set; } = "technical";
+
+        [JsonProperty("camera", NullValueHandling = NullValueHandling.Ignore)]
+        public ViewerCamera Camera { get; set; }
+    }
+
+    public class ViewerCamera
+    {
+
+/// <summary>
+/// From the target towards the camera, as x, y, z. Without position and target, the viewer looks along it and zooms to fit the model, so the view keeps its angle when the model changes size.
+/// </summary>
+        [JsonProperty("direction")]
+        public List<double> Direction { get; set; } = new List<double>();
+
+/// <summary>
+/// The exact camera position, as x, y, z. Only used together with target. The plugin writes an absent one as an empty list, which means the same.
+/// </summary>
+        [JsonProperty("position")]
+        public List<double> Position { get; set; } = new List<double>();
+
+/// <summary>
+/// The exact point the camera looks at, as x, y, z. Only used together with position. Empty means absent, like position.
+/// </summary>
+        [JsonProperty("target")]
+        public List<double> Target { get; set; } = new List<double>();
     }
 
     public class LocalOptions

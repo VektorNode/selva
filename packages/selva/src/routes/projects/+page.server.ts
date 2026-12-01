@@ -122,6 +122,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			)
 		);
 		const accessibleProjects = visibleProjects;
+		visibleProjects.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
 		// Only show definitions belonging to accessible projects
 		const projectIds = new Set(accessibleProjects.map((p) => p.id));

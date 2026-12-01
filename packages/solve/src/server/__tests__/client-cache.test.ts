@@ -5,7 +5,7 @@
  * so we mock the module: `create` records the config it was called with and
  * returns a fake client whose `createScheduler` returns a disposable stub. That
  * lets us assert the cache's own behavior (id-keying, LRU eviction, evict,
- * disposeAll, the `X-Selva-Definition` header) without a live compute server.
+ * disposeAll) without a live compute server.
  */
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
@@ -93,7 +93,8 @@ vi.mock('@selvajs/compute/grasshopper', () => {
 	return { GrasshopperClient };
 });
 
-vi.mock('@selvajs/compute/core', () => {
+vi.mock('@selvajs/compute/core', async (importOriginal) => {
+	const { ErrorCodes } = await importOriginal<typeof import('@selvajs/compute/core')>();
 	class MockComputeError extends Error {
 		constructor(
 			message: string,
@@ -105,7 +106,7 @@ vi.mock('@selvajs/compute/core', () => {
 	return {
 		enableDebugLogging: vi.fn(),
 		ComputeError: MockComputeError,
-		ErrorCodes: { ABORTED: 'ABORTED' }
+		ErrorCodes
 	};
 });
 
@@ -183,15 +184,23 @@ describe('createClientCache — limits from the server', () => {
 		const cache = createClientCache(baseConfig());
 		const entry = await cache.getClient(server('a'));
 		expect(createdSchedulerOptions[0]).toMatchObject({
-			timeoutMs: 1_805_000,
+			timeoutMs: 1_860_000,
 			reuseServerDefinitionCache: true
 		});
 		expect(entry.limits).toEqual({
-			solveDeadlineMs: 1_805_000,
+			solveDeadlineMs: 1_860_000,
 			maxRequestBytes: 1024,
 			reuseDefinitionCache: true,
 			deploymentId: null
 		});
+	});
+
+	it('sends the whole definition to a server that answers a stale pointer with empty geometry', async () => {
+		reportedLimits = { timeoutSeconds: 100, maxRequestBytes: 1, signalsStaleDefinition: false };
+		const cache = createClientCache(baseConfig());
+		const entry = await cache.getClient(server('a'));
+		expect(createdSchedulerOptions[0]).toMatchObject({ reuseServerDefinitionCache: false });
+		expect(entry.limits.reuseDefinitionCache).toBe(false);
 	});
 
 	it('caps the deadline at an hour', async () => {
@@ -226,7 +235,7 @@ describe('createClientCache — limits from the server', () => {
 			await vi.waitFor(async () => {
 				expect(await cache.getClient(server('a'))).not.toBe(first);
 			});
-			expect(createdSchedulerOptions.at(-1)?.timeoutMs).toBe(605_000);
+			expect(createdSchedulerOptions.at(-1)?.timeoutMs).toBe(660_000);
 		} finally {
 			vi.useRealTimers();
 		}
@@ -653,28 +662,6 @@ describe('createClientCache — evict during a build', () => {
 	});
 });
 
-describe('createClientCache — X-Selva-Definition', () => {
-	it('stamps the definition guid on the client headers when provided', async () => {
-		const cache = createClientCache(baseConfig());
-		await cache.getClient(server('s1'), { definitionGuid: 'guid-123' });
-		expect(createdConfigs[0].headers).toEqual({ 'X-Selva-Definition': 'guid-123' });
-	});
-
-	it('omits the header entirely when no guid is given', async () => {
-		const cache = createClientCache(baseConfig());
-		await cache.getClient(server('s1'));
-		expect(createdConfigs[0].headers).toBeUndefined();
-	});
-
-	it('stays the first definition on a warm client, since the header is fixed per client', async () => {
-		const cache = createClientCache(baseConfig());
-		await cache.getClient(server('s1'), { definitionGuid: 'first' });
-		await cache.getClient(server('s1'), { definitionGuid: 'second' });
-		expect(createdConfigs).toHaveLength(1);
-		expect(createdConfigs[0].headers).toEqual({ 'X-Selva-Definition': 'first' });
-	});
-});
-
 describe('createClientCache — scheduler backpressure', () => {
 	it('forwards non-zero queue bounds to the scheduler', async () => {
 		const cache = createClientCache({ ...baseConfig(), maxQueueDepth: 12, queueWaitMs: 90_000 });
@@ -741,10 +728,18 @@ describe('createClientCache — client-level Server-Timing', () => {
 		expect(lines.at(-1)).toContain('miss');
 	});
 
-	it("logs a compute result-cache hit from the server's own verdict", async () => {
+	it("logs a compute result-cache hit from the server's own verdict, with its routing", async () => {
 		const { lines, timing } = await debugClient();
-		timing({ cacheHit: true });
+		timing({ cacheHit: true, affinity: 'spilled' });
 		expect(lines.at(-1)).toContain('HIT');
+		expect(lines.at(-1)).toContain('session spilled');
+	});
+
+	it('logs routing alone, without made-up cache verdicts, when compute sent no timing', async () => {
+		const { lines, timing } = await debugClient();
+		timing({ affinity: 'hit' });
+		expect(lines.at(-1)).toContain('session hit');
+		expect(lines.at(-1)).not.toContain('definition-cache');
 	});
 
 	it('names a scheduler cache hit and a miss on settle', async () => {
