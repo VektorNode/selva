@@ -20,14 +20,15 @@ That design is specified in [entra-tokens](entra-tokens.md).
 
 ## Where the code goes
 
-| Package                                  | New or changed                                                                                                                                                             |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@selvajs/platform`                      | `auth/interface.ts`: `IOAuthAuth` options, `enableUser`, `IDirectory`, `IProvisioning`. New `groups/` and `provenance/` folders. Event types. Conformance suites.          |
-| `@selvajs/local-provider`                | `importUser` on the user store, `enableUser`, `LocalGroupStore`, `LocalProvenanceStore`, export of `CachedJsonFile`, erasure and org-delete cascade into both new files.   |
-| `@selvajs/header-auth-provider`          | `enableUser`.                                                                                                                                                              |
-| `@selvajs/entra-provider` (new, private) | `packages/providers/entra`: `EntraAuthProvider`, its link and config stores, the Graph client, `./config` settings export.                                                 |
-| `@selvajs/server`                        | New `users/` (disable and enable core), new `provisioning/` (reconcile, membership core, sign-in completion, directory refresh, header-auth import). Changes listed below. |
-| `@selvajs/selva`                         | `/auth/oauth/*`, `/api/admin/directory/*`, group routes, enable route, hook change, UI.                                                                                    |
+| Package                                  | New or changed                                                                                                                                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@selvajs/platform`                      | `auth/interface.ts`: `IOAuthAuth` options, `enableUser`, `IDirectory`, `IProvisioning`. New `groups/` and `provenance/` folders. Event types. Conformance suites.                          |
+| `@selvajs/local-provider`                | `importUser` and `setEmail` on the user store, `enableUser`, `LocalGroupStore`, `LocalProvenanceStore`, export of `CachedJsonFile`, erasure and org-delete cascade into both new files.    |
+| `@selvajs/header-auth-provider`          | `enableUser`.                                                                                                                                                                              |
+| `@selvajs/entra-provider` (new, private) | `packages/providers/entra`: `EntraAuthProvider`, its link and config stores, the Graph client, `./config` settings export.                                                                 |
+| `@selvajs/server`                        | New `users/` (disable and enable core), new `provisioning/` (reconcile, membership core, sign-in completion, directory refresh, header-auth import, password admin). Changes listed below. |
+| `@selvajs/selva`                         | `/auth/oauth/*`, `/api/admin/directory/*`, group routes, enable route, hook change, UI.                                                                                                    |
+| `@selvajs/cli`                           | `selva entra import-header-auth` and `selva entra add-password-admin` (§6.8).                                                                                                              |
 
 `@selvajs/server` gets two subpath exports, `./users` and `./provisioning`, next to the existing
 ones (`packages/server/package.json` exports `./handlers`, `./projects`, …).
@@ -106,7 +107,7 @@ export interface IOAuthAuth {
 - Entra lists `'azure'`, the id the login page already labels "Microsoft"
   (`packages/selva/src/routes/login/+page.svelte:62`), so the provider union does not grow.
 - `refreshToken` becomes optional. The one caller that sets it unconditionally,
-  `packages/selva/src/routes/auth/supabase/callback/+server.ts:106`, guards with `if`.
+  `packages/selva/src/routes/auth/supabase/callback/+server.ts:47`, guards with `if`.
 - An `'oidc'` adapter returns `null` from `exchangeOAuthCode` when `exchange` is missing. A code
   without its verifier and nonce is never redeemed.
 
@@ -151,7 +152,6 @@ export interface DirectoryUser {
 	email?: string;
 	/** Sign-in name (Entra UPN). */
 	username?: string;
-	kind: 'member' | 'guest';
 	/** The Selva user it is linked to, if any. */
 	linkedUserId?: string;
 }
@@ -159,11 +159,19 @@ export interface DirectoryUser {
 export interface DirectoryLink {
 	userId: string;
 	externalId: string;
-	kind: 'member' | 'guest';
+	/** `unknown` until the first sign-in: the picker and the refresh can't read it (§5.4). */
+	kind: 'member' | 'guest' | 'unknown';
 	/** Seen in a linked group at least once: only such users are disabled by a refresh. */
 	managed: boolean;
 	/** Set when the directory refresh disabled this user. An admin's disable clears it. */
 	disabledByDirectory: boolean;
+}
+
+/** A direct member of a directory group that is a user. */
+export interface DirectoryMember {
+	externalId: string;
+	/** Sign-in name (Entra UPN), for the address sync. */
+	username?: string;
 }
 
 export interface LinkedDirectoryGroup {
@@ -192,12 +200,16 @@ export interface IDirectory {
 
 	searchUsers(actorId: string, query: string): Promise<DirectoryResult<DirectoryUser[]>>;
 
-	/** Direct members that are users, as external ids. Not transitive. */
-	listGroupMembers(actorId: string, groupExternalId: string): Promise<DirectoryResult<string[]>>;
+	/** Direct members that are users. Not transitive. */
+	listGroupMembers(
+		actorId: string,
+		groupExternalId: string
+	): Promise<DirectoryResult<DirectoryMember[]>>;
 
 	/**
-	 * Which of `groupExternalIds` the user is a direct member of. Only valid in the request
-	 * that signed the user in: it uses that sign-in's token, then drops it.
+	 * Which of `groupExternalIds` the user is a direct member of. Valid once, in the request
+	 * that signed the user in or renewed their API token: it uses that request's token, then
+	 * drops it. A caller that needs the answer twice keeps it.
 	 */
 	memberOf(userId: string, groupExternalIds: readonly string[]): Promise<DirectoryResult<string[]>>;
 
@@ -209,13 +221,6 @@ export interface IDirectory {
 
 	getLink(userId: string): Promise<DirectoryLink | null>;
 	findUserId(externalId: string): Promise<string | null>;
-	/** 409-shaped failure when either side is already linked. */
-	linkUser(
-		actorId: string,
-		userId: string,
-		externalId: string
-	): Promise<DirectoryResult<DirectoryLink>>;
-	unlinkUser(userId: string): Promise<void>;
 	updateLink(
 		userId: string,
 		patch: Partial<Pick<DirectoryLink, 'managed' | 'disabledByDirectory'>>
@@ -239,8 +244,9 @@ export interface IDirectory {
 }
 ```
 
-The plan names four methods; the rest are the bookkeeping the routes need (person-page link,
-refresh, the "who did this disable" record). The linked groups live with the provider because they
+The plan names four methods; the rest are the bookkeeping the routes need (the refresh,
+the "who did this disable" record). Nothing links a user by hand: a link is made by a sign-in, the
+picker, the refresh or the import, and only `deleteUser` removes one. The linked groups live with the provider because they
 are an instance-level fact (who may use Selva at all, §2.1), while Selva groups are org-scoped and
 point at them.
 
@@ -287,6 +293,10 @@ export interface IDataProvider {
 
 Both or neither: a provider with `groups` and no `provenance` fails a boot check with a message
 naming the missing store.
+
+A data provider with neither (Supabase today) still pairs with `entra`: sign-in, the picker and the
+directory disable work. The reconcile is off, though, so no app role grants anything there,
+`Selva.Admin` included, and there are no groups.
 
 ### 2.1 `IGroupStore` (`platform/src/groups/`)
 
@@ -427,12 +437,23 @@ Added to the `DomainEvent` union (`packages/platform/src/events/interface.ts`), 
 		actorId: string;
   }
 | { type: 'directory.refreshed'; actorId: string; scope: 'all' | 'group'; created: number; disabled: number; enabled: number; heldBack: number }
-| { type: 'directory.header_import'; actorId: string; imported: number; conflicts: number }
+| { type: 'directory.group_linked' | 'directory.group_unlinked'; externalId: string; actorId: string }
+| { type: 'directory.role_mappings_changed'; roles: string[]; actorId: string }
+| { type: 'directory.defaults_changed'; actorId: string }
 ```
 
 `user.disabled_by_directory` is emitted in addition to `user.disabled`, so existing consumers keep
 seeing every disable. A reconcile's actor is `'system'` (`actorFrom` returns it for an empty
 `userId`, `events/interface.ts:184`); the human who triggered it is in the event that started it.
+The header-auth import runs from the command line with no event sink; its record is `lastImport`
+(§5.6).
+
+The audit page lists event types exhaustively in three places, and each needs the new ones:
+`EVENT_TYPE_ALLOWLIST` and the `targetFor` switch
+(`packages/selva/src/routes/admin/audit/+page.server.ts:28`, `:309`), and `TYPE_LABELS`
+(`+page.svelte:15`). The membership stores emit their own `org_member.*` and `project_member.*`
+events on every write, so a reconcile write shows up twice: once as the row change, once as
+`provisioned_access.changed` with its sources.
 
 ---
 
@@ -457,6 +478,9 @@ export interface LocalAuthUserStore {
 		lastLoginAt?: string;
 		disabled?: boolean;
 	}): Promise<StoredAuthUser>;
+
+	/** Changes a user's address. 409 when another user holds it (case-insensitive). */
+	setEmail(id: string, email: string): Promise<void>;
 }
 ```
 
@@ -522,7 +546,8 @@ Under `DATA_PATH`, one file, written through `CachedJsonFile`:
 ### 3.4 Cascades
 
 - `LocalDataProvider.onUserDeleted` (`LocalDataProvider.ts:111-127`) adds
-  `groups.eraseUser` and `provenance.eraseUser`.
+  `groups.eraseUser` and `provenance.eraseUser`. `groups.eraseUser` also writes `deleted` over the
+  user's id in `createdBy` and `updatedBy`, as the local stores do for owner and creator fields.
 - `LocalOrgStore.deleteOrg` already cascades into invites, tokens, compute and grants through
   constructor deps (`LocalDataProvider.ts:148-155`); groups and provenance join that list, so an org
   deleted by any path loses its groups and records.
@@ -574,7 +599,7 @@ export class EntraAuthProvider implements IAuthProvider {
 	createUser(email: string): Promise<AuthUser>; // passwordless local user, no link
 	disableUser(id: string): Promise<UserManagementResult>; // delegates
 	enableUser(id: string): Promise<UserManagementResult>; // delegates
-	deleteUser(id: string): Promise<UserManagementResult>; // delegates, then removes the link
+	deleteUser(id: string): Promise<UserManagementResult>; // delegates, then erases the provider's own files (§5.5)
 	touchLastLogin(id: string): Promise<void>; // delegates
 }
 ```
@@ -610,18 +635,24 @@ catalog and referenced as `catalog:`. Checks: signature against
 2. Redeem the code at `/<tid>/oauth2/v2.0/token` with client secret, `code_verifier` and
    `redirect_uri`. Error: log `error` and `error_codes`, return `null`.
 3. Validate the ID token (§5.1). Failure: return `null`.
-4. Resolve the user:
+4. Resolve the user, one exchange at a time per `(tid, oid)`, so two first sign-ins of one person
+   don't both create:
    - a link for `(tid, oid)` exists: that user;
-   - else a pending import entry whose UPN equals `preferred_username`: link to it;
-   - else, member only (`acct` = 0): a local user with no password and no link whose email equals
-     the UPN case-insensitively: link to it;
+   - else, member only (`acct` = 0): a pending import entry whose UPN equals
+     `preferred_username`: link to it;
+   - else, member only: a local user with no password and no link whose email equals the UPN
+     case-insensitively: link to it;
    - else create a passwordless local user (`createUser(email, null)`, `users.ts:117`), email =
      UPN for members, `email` claim or UPN for guests, and link it. `created: true`.
    - `createUser` 409 (the address belongs to a password account or an already linked user):
-     return `null` and log `{ tid, oid, reason: 'email_taken' }`. The admin links by hand.
-5. Store `roles` and `rolesAt` on the link.
-6. Keep the access token in memory, keyed by user id, for 2 minutes and one use:
-   - plain sign-in: for `directory.memberOf`;
+     return `null` and log `{ tid, oid, reason: 'email_taken' }`. Nothing links by hand: the
+     sign-in works once the address is free, which the address sync (step 5, §6.7) or deleting
+     the stale account brings about.
+5. Store `roles` and `rolesAt` on the link, and `kind` from `acct`. For a member whose UPN differs
+   from the stored address: `setEmail(userId, upn)`. A 409 keeps the old address and logs
+   `{ userId, reason: 'address_conflict' }`.
+6. Keep the access token in memory, keyed by user id:
+   - plain sign-in: for one `directory.memberOf` call within 2 minutes;
    - `extraScopes` present: as the admin's directory token, until its `exp` (about an hour).
 7. `touchLastLogin` (debounced 60 s, `users.ts:29`), mint the session, return
    `{ user, sessionToken, created, emailVerified: kind === 'member' }`.
@@ -631,15 +662,25 @@ useless (`verifyToken` refuses it, `LocalAuthProvider.ts:168`). The callback dec
 
 ### 5.4 Graph calls
 
-| Method             | Request                                                                                                                                                                    | Scope (delegated)                                  |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `memberOf`         | `GET /me/memberOf/microsoft.graph.group?$select=id`, paged, intersected with the input                                                                                     | `User.Read`                                        |
-| `listGroupMembers` | `GET /groups/{id}/members/microsoft.graph.user?$select=id`, paged                                                                                                          | `GroupMember.ReadBasic.All`                        |
-| `searchUsers`      | `GET /users?$search="displayName:q" OR "userPrincipalName:q"`, `ConsistencyLevel: eventual`, top 25                                                                        | `User.ReadBasic.All`                               |
-| `provisionUser`    | `GET /users/{id}?$select=id,displayName,mail,userPrincipalName,userType`                                                                                                   | `User.ReadBasic.All`                               |
-| `searchGroups`     | `GET /groups?$search="displayName:q"&$select=id,displayName,visibility`, `ConsistencyLevel: eventual`, top 25                                                              | `Group.ReadBasic.All`                              |
-| `linkGroup`        | `GET /groups/{id}?$select=id,displayName,visibility`; `visibility` = `HiddenMembership` → `forbidden`; then `listGroupMembers` with `$top=1`, any failure refuses the link | `Group.ReadBasic.All`, `GroupMember.ReadBasic.All` |
-| name sync          | the same `GET /groups/{id}` for every linked group, at the start of each refresh                                                                                           | `Group.ReadBasic.All`                              |
+| Method             | Request                                                                                                                                                                        | Scope (delegated)                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| `memberOf`         | `GET /me/memberOf/microsoft.graph.group?$select=id&$count=true`, paged, intersected with the input                                                                             | `User.Read`                                        |
+| `listGroupMembers` | `GET /groups/{id}/members/microsoft.graph.user?$select=id,userPrincipalName&$count=true`, paged                                                                                | `GroupMember.ReadBasic.All`                        |
+| `searchUsers`      | `GET /users?$search="displayName:q" OR "userPrincipalName:q"`, `ConsistencyLevel: eventual`, top 25                                                                            | `User.ReadBasic.All`                               |
+| `provisionUser`    | `GET /users/{id}?$select=id,displayName,mail,userPrincipalName`                                                                                                                | `User.ReadBasic.All`                               |
+| `searchGroups`     | `GET /groups?$search="displayName:q"&$select=id,displayName,visibility`, `ConsistencyLevel: eventual`, top 25                                                                  | `Group.ReadBasic.All`                              |
+| `linkGroup`        | `GET /groups/{id}?$select=id,displayName,visibility`; `visibility` = `HiddenMembership` → `forbidden`; then the first page of `listGroupMembers`, any failure refuses the link | `Group.ReadBasic.All`, `GroupMember.ReadBasic.All` |
+| name sync          | the same `GET /groups/{id}` for every linked group, at the start of each refresh                                                                                               | `Group.ReadBasic.All`                              |
+
+Both casts (`/microsoft.graph.group`, `/microsoft.graph.user`) are advanced queries: they need
+`ConsistencyLevel: eventual` and `$count=true`, like the `$search` calls. The members read asks for
+`userPrincipalName` as well, which `User.ReadBasic.All` covers, for the address sync (§6.7).
+
+`userType` is outside what `User.ReadBasic.All` can read, so `provisionUser` doesn't ask for it. A
+UPN containing `#EXT#` is a guest's, and that user's address is `mail`; everyone else gets the UPN.
+The link's `kind` stays `unknown` until the `acct` claim of the first sign-in. In `searchUsers`
+only the `displayName` clause is a real search; the `userPrincipalName` clause matches from the
+start of the name.
 
 `memberOf` uses `/me/memberOf` (direct) rather than `/me/checkMemberGroups`, which is transitive:
 the refresh reads direct members only, and a sign-in that counted nested membership would grant
@@ -671,7 +712,10 @@ memory → `token_required`. Retries: one, on 429 and 503, honouring `Retry-Afte
 }
 ```
 
-- `linkedVia`: `signin` | `auto` | `picker` | `refresh` | `import` | `admin`.
+- `linkedVia`: `signin` | `auto` | `picker` | `refresh` | `import`.
+- `kind`: `member` | `guest` | `unknown` (§1.3).
+- `deleteUser` removes the user's link and pending entry here, and in `entra-config.json` writes
+  `deleted` over their id in `linkedBy` and `lastRefresh.by` and drops their conflict rows.
 - `pending` holds header-auth imports not yet signed in; the UPN is lower-cased. A pending entry
   goes once it is linked.
 - A file whose `tenantId` differs from `ENTRA_TENANT_ID` fails startup: links from another tenant
@@ -703,11 +747,11 @@ memory → `token_required`. Retries: one, on 429 and 503, honouring `Retry-Afte
 		"disabled": 1,
 		"enabled": 0,
 		"heldBack": 0,
-		"failed": 0
+		"failed": 0,
+		"addressConflicts": 0
 	},
 	"lastImport": {
 		"at": "…",
-		"by": "0b6e…",
 		"imported": 14,
 		"conflicts": [{ "userId": "9a1c…", "reason": "email_taken" }]
 	}
@@ -715,14 +759,19 @@ memory → `token_required`. Retries: one, on 429 and 503, honouring `Retry-Afte
 ```
 
 - `roleMappings[].org`: `null` or `{ "orgId": "…", "role": "admin" | "member" }`. Never `owner`.
-- Missing file: `roleMappings` defaults to the one row above; `newUserDefaults` is `null`.
+- `roleMappings` absent (no file, or no admin has saved the mapping): the default is the one row
+  above. A read never writes it back, so a changed default applies until an admin saves.
+  `newUserDefaults` absent is `null`.
 - `newUserDefaults: null` under single tenancy is filled on first read with the only org and its
   project whose slug is `default` (the project the setup bootstrap seeds,
   `packages/selva/src/lib/server/auth-bootstrap.server.ts:157-171`), as `viewer`, and written back.
-  If that project is gone, it stays `null` and `/admin/directory` warns.
+  If no project has that slug any more (deleted, or renamed: a rename re-derives the slug), it
+  stays `null` and `/admin/directory` warns.
 - Conflicts carry user ids and a reason, no addresses.
 
-Both files are written through `CachedJsonFile`. No tokens, no claims beyond `roles`.
+Both files are written through `CachedJsonFile`. No tokens, no claims beyond `roles`. The cache
+loads a file once, so the provider is for one process, like `local`: a second replica would work
+on its own copy.
 
 ### 5.7 Registration
 
@@ -733,7 +782,7 @@ Both files are written through `CachedJsonFile`. No tokens, no claims beyond `ro
 | `packages/server/src/config/settings.ts:153`              | description of `SELVA_AUTH_PROVIDER` names `entra`             |
 | `packages/config/vite.config.js:32`                       | `@selvajs/entra-provider` in `noExternal`                      |
 | `package.json:79`, `packages/selva/package.json:78`       | workspace dependency                                           |
-| CLI `prompts`, `create`, `doctor`, generated `config.js`  | as listed in the plan                                          |
+| CLI `prompts`, `create`, `doctor`, generated `config.js`  | as listed in the plan, plus `commands/entra.js` (§6.8)         |
 | `packages/selva/.env.example`                             | the three `ENTRA_*` variables                                  |
 
 `ENTRA_SETTINGS` marks `ORIGIN` required when `SELVA_AUTH_PROVIDER=entra`, and the client secret
@@ -745,8 +794,8 @@ as a secret (never printed by `doctor`).
 
 ### 6.1 Disable and enable (`@selvajs/server/users`)
 
-The disable route today holds the whole sequence (`disable/+server.ts:37-98`) and the sole-owner
-guard lives in the app (`packages/selva/src/lib/server/admin/instanceAdmins.server.ts:19-118`).
+The disable route today holds the whole sequence (`disable/+server.ts:37-99`) and the sole-owner
+guard lives in the app (`packages/selva/src/lib/server/admin/instanceAdmins.server.ts:82-118`).
 Both move into one core; the route, the directory refresh and DELETE call it.
 
 ```ts
@@ -778,7 +827,11 @@ export function disableUser(
 	opts: { origin: 'admin' | 'directory' }
 ): Promise<DisableOutcome>;
 
-export type EnableOutcome = { kind: 'ok' } | { kind: 'not_found' | 'not_supported' };
+export type EnableOutcome =
+	| { kind: 'ok' }
+	| { kind: 'not_found' | 'not_supported' }
+	/** The reconcile would grant a platform permission and the actor lacks instance_admin. */
+	| { kind: 'admin_target' };
 
 export function enableUser(
 	deps: UserStatusDeps,
@@ -808,11 +861,14 @@ export function withSoleOwnerGuard<T>(
 4. Emit `user.disabled`; for a directory disable also `user.disabled_by_directory`.
 5. `revokeUserApiTokens(..., { reason: 'user_disabled' })` (`handlers/apiTokens.ts:337`).
 
-`enableUser`: `auth.enableUser` (`not_supported` when absent), clear `disabledByDirectory`, emit
-`user.enabled`, then `reconcile(userId)` so role- and group-sourced grants come back. Revoked API
-tokens and a hand-set `instance_admin` stay gone, as the plan says.
+`enableUser` starts with the admin check: `auth.provisioning?.desiredGrants(userId)` holds a
+platform grant and the actor lacks `instance_admin` → `admin_target`. Disabling an admin needs
+`instance_admin`, and enabling must not be the cheaper way to make one. A sign-in's re-enable
+(§6.5) runs as system and passes. Then `auth.enableUser` (`not_supported` when absent), clear
+`disabledByDirectory`, emit `user.enabled`, then `reconcile(userId)` so role- and group-sourced
+grants come back. Revoked API tokens and a hand-set `instance_admin` stay gone, as the plan says.
 
-The route maps outcomes to today's responses: `admin_target` 403, `last_admin` and `sole_owner`
+The routes map outcomes to today's responses: `admin_target` 403, `last_admin` and `sole_owner`
 409 with today's messages, `not_found` 404, `not_supported` 501.
 
 ### 6.2 Reconcile (`@selvajs/server/provisioning`)
@@ -845,6 +901,17 @@ export function reconcileProvisionedAccess(
 	deps: ReconcileDeps,
 	userId: string
 ): Promise<ReconcileResult>;
+
+/** One org or project grant a source asks for. */
+export type DesiredMembership =
+	| { scope: 'org'; orgId: string; role: GroupOrgRole; source: GrantSource }
+	| {
+			scope: 'project';
+			orgId: string;
+			projectId: string;
+			role: GroupProjectRole;
+			source: GrantSource;
+	  };
 
 /** Desired grants from the user's groups, after dropping grants to deleted projects. */
 export function groupGrantsFor(deps: ReconcileDeps, userId: string): Promise<DesiredMembership[]>;
@@ -880,8 +947,7 @@ export function applyHandEdit(
 ): Promise<HandEditOutcome>;
 ```
 
-Called after the existing gates and inside the existing `serializeOwnerChanges` block, before the
-store write, by:
+Called after the existing gates, inside `serializeOwnerChanges` and before the store write, by:
 
 | Caller                                                                 | Edit                                                                          |
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -889,12 +955,25 @@ store write, by:
 | `updateProjectMemberRole` (`projectMembers.ts:117-138`)                | `set_role`                                                                    |
 | `removeProjectMember` (`projectMembers.ts:140-157`)                    | `remove`                                                                      |
 | `updateOrgMember`, role branch (`orgMembers.ts:110-131`, write at 160) | `set_role`                                                                    |
-| `removeOrgMember` (`orgMembers.ts:173-210`)                            | `remove`                                                                      |
+| `removeOrgMember` (`orgMembers.ts:173-256`)                            | `remove`                                                                      |
 | `reclaimProject` (`handlers/reclaim.ts:13-43`)                         | `set_role` to `owner`                                                         |
 
-`managed` becomes `409 CONFLICT` with code `MANAGED_MEMBERSHIP` and a message naming the sources
-("Granted by group F&E. Change the group to remove it."). The response body gains
-`details: { sources: [{ kind, groupId?, role?, label }] }`.
+`addProjectMember` and `reclaimProject` have no `serializeOwnerChanges` block today
+(`projectMembers.ts:76`, `reclaim.ts:28`). Both gain one, keyed by the project, around the hand
+edit and the write.
+
+`managed` becomes a 409 with code `MANAGED_MEMBERSHIP` and a message naming the sources
+("Granted by group F&E. Change the group to remove it."). `details` is `Record<string, string>`
+(`packages/server/src/api/errors.ts:40`), so the sources travel as one string:
+`details: { sources: 'group:<id>,idp_role:entra:Selva.Admin' }`.
+
+`ApiErrorCode` is a closed, append-only list (`errors.ts:12-30`). This spec appends
+`MANAGED_MEMBERSHIP`, `MANAGED_PERMISSION`, `DIRECTORY_CONSENT_REQUIRED`,
+`GROUP_HIDDEN_MEMBERSHIP`, `GROUP_UNREADABLE` and `DIRECTORY_GROUP`.
+
+`applied` can leave the row where it was: an admin sets `viewer` on a row a group holds at
+`editor`. The handler answers 200 with the effective role, and the UI names the source that holds
+it up.
 
 Callers that never touch a managed row stay as they are: invite acceptance skips an existing member
 (`packages/selva/src/routes/accept-invite/+page.server.ts:214`), and admin user creation adds a new
@@ -910,7 +989,7 @@ the group gains a grant.
 
 ### 6.4 Platform permission edits
 
-`PATCH /api/admin/users/[id]` (`packages/selva/src/routes/api/admin/users/[id]/+server.ts:33-69`)
+`PATCH /api/admin/users/[id]` (`packages/selva/src/routes/api/admin/users/[id]/+server.ts:33-65`)
 refuses with `409 MANAGED_PERMISSION` a new set that drops a permission recorded as role-sourced,
 naming the app role. Adding permissions by hand is unaffected; a permission already recorded stays
 recorded.
@@ -936,21 +1015,27 @@ export function completeOidcSignIn(
 ): Promise<SignInOutcome>;
 ```
 
-1. `user.disabled`:
-   - directory has `disabledByDirectory` for the user, and `memberOf(linked groups)` returns at
-     least one: `enableUser(..., { origin: 'directory' })` and continue;
+1. `memberOf(userId, linkedGroupIds)`, once. The sign-in's token is good for one call (§5.3), and
+   steps 2 and 5 both need the answer.
+2. `user.disabled`:
+   - directory has `disabledByDirectory` for the user, and step 1 returned at least one group:
+     `enableUser(..., { origin: 'directory' })` as system, and continue;
    - otherwise return `disabled`.
-2. `bootstrapUserSession(user, setupProven)`
+3. `bootstrapUserSession(user, setupProven)`
    (`packages/selva/src/lib/server/auth-bootstrap.server.ts:85`), with `user.email` cleared first
    when `emailVerified === false`, so a guest's address never satisfies
-   `shouldBootstrapAdmin` (line 187).
-3. `created`: apply new-user defaults (§7.5) and set the display name from
+   `shouldBootstrapAdmin` (line 187). With the variable unset the setup link decides, whoever
+   holds it.
+4. `created`: apply new-user defaults (§7.5) and set the display name from
    `metadata.displayName` through `userProfile.updateProfile` when the profile has none.
-4. Directory groups: `memberOf(userId, linkedGroupIds)`. On `ok`, for each Selva group linked to
-   one of the linked Entra groups, add or remove this user (`setMembers` with the one-user
-   difference) and mark the link `managed` when the user is in at least one. On a failure: log
-   and skip; a sign-in never removes anyone on a failed read.
-5. `reconcileProvisionedAccess(userId)`.
+5. Directory groups, `syncDirectoryGroups(deps, userId, groups)` with step 1's answer. On `ok`,
+   for each Selva group linked to one of the linked Entra groups, add or remove this user
+   (`setMembers` with the one-user difference) and mark the link `managed` when the user is in at
+   least one. On a failure: log and skip; a sign-in never removes anyone on a failed read.
+6. `reconcileProvisionedAccess(userId)`.
+
+`syncDirectoryGroups` is exported: the API-token broker runs the same step at every renewal
+(entra-tokens §4.2). `NewUserDefaults` is the `newUserDefaults` object of §5.6.
 
 `bootstrapUserSession` itself stays in the app: it is shared with the Supabase and email-link
 callbacks. The core receives it as a function in `deps`.
@@ -981,6 +1066,8 @@ export interface RefreshResult {
 	enabled: string[];
 	heldBack: { userId: string; reason: 'last_admin' | 'sole_owner' | 'admin_target' }[];
 	failedGroups: { externalId: string; reason: DirectoryFailure }[];
+	/** Users whose address in the directory is held by another account. */
+	addressConflicts: string[];
 }
 
 export function refreshFromDirectory(
@@ -995,9 +1082,12 @@ export function refreshFromDirectory(
    (step 6). Then read the members of every linked group (or the one) with the actor's token.
    `token_required` on the first call ends the run with that failure, before any write.
 2. For each external id not linked yet: `provisionUser` (applies new-user defaults when created).
-3. Mark every user seen `managed: true`.
+3. Mark every user seen `managed: true`. For a seen member whose UPN differs from the stored
+   address: `setEmail`. A 409 is tried once more after the loop, which settles a reused address
+   whichever order the two users were read in. What still conflicts goes to `addressConflicts`.
 4. Update the members of every Selva group linked to a read group; reconcile the differences.
-5. Re-enable: a seen user with `disabledByDirectory` → `enableUser(origin: 'directory')`.
+5. Re-enable: a seen user with `disabledByDirectory` → `enableUser(origin: 'directory')`;
+   `admin_target` lands in `heldBack`.
 6. Disable, **full refresh only, and only if every linked group was read**: a `managed` link whose
    user was in none of the groups and is not disabled → `disableUser(origin: 'directory')`.
    `admin_target`, `last_admin`, `sole_owner` land in `heldBack`. A refresh of one group, or one
@@ -1006,7 +1096,29 @@ export function refreshFromDirectory(
 
 One refresh at a time per process; a second request gets 409.
 
-### 6.8 Header-auth import
+`managed` is never cleared. A directly assigned user who was in a linked group once is disabled by
+the next full refresh after leaving it, and again after an admin enables them. Entra still lets
+them sign in; Selva doesn't. Putting them back in a linked group keeps them in.
+
+### 6.8 Header-auth import and the password admin
+
+Both run from the command line, with the instance stopped, before `SELVA_AUTH_PROVIDER` changes to
+`entra`. They can't be routes. After the switch `auth-users.json` is empty, so the hook sends every
+page to `/setup` (`packages/selva/src/hooks.server.ts:118-129`). `/setup` sends it on to `/login`,
+because the old `instance_admin` row still exists
+(`packages/selva/src/routes/setup/+page.server.ts:33-35`). And a Microsoft sign-in creates a user
+with a fresh id and no rights. Nobody could reach an admin page to press Import. Stopped, because
+the running process loads these files once and writes its own copy back.
+
+| Command                                  | Does                                                            |
+| ---------------------------------------- | --------------------------------------------------------------- |
+| `selva entra import-header-auth`         | `importHeaderAllowlist`, prints the result, writes `lastImport` |
+| `selva entra add-password-admin <email>` | asks for a password twice, then `createPasswordAdmin`           |
+
+The commands live in `packages/cli/src/commands/entra.js`. Their cores are exported from
+`packages/selva/src/lib/server/config/cli-entry.ts`, so `generate:cli-config` carries them into
+`packages/cli/src/generated/config.js`, like `setupUrl` today. Both refuse a deployment whose data
+provider isn't `local`.
 
 ```ts
 export interface HeaderImportResult {
@@ -1016,16 +1128,21 @@ export interface HeaderImportResult {
 }
 
 export function importHeaderAllowlist(
-	deps: { users: LocalAuthUserStore; directory: EntraDirectoryInternals; events: IEventSink },
-	ctx: RequestContext,
+	deps: { users: LocalAuthUserStore; links: EntraLinkStore; config: EntraConfigStore },
 	allowlistPath: string
 ): Promise<HeaderImportResult>;
+
+export function createPasswordAdmin(
+	deps: { users: LocalAuthUserStore; data: IDataProvider },
+	input: { email: string; password: string; orgId?: string }
+): Promise<{ userId: string; orgId: string }>;
 ```
 
 For each `AllowlistEntry` (`packages/providers/header-auth/src/users.ts:16-32`):
 
 - same id already in `auth-users.json` → `alreadyPresent` (makes the import repeatable);
-- no `upn` and no `email` → `no_identifier`;
+- an empty `upn` and no `email` → `no_identifier` (the type requires `upn`; a hand-edited file may
+  lack it);
 - `importUser({ id, email: email ?? upn, createdAt, lastLoginAt, disabled })`; 409 →
   `email_taken`;
 - add a pending UPN entry (`claimedByUpn ?? upn`, lower-cased);
@@ -1035,6 +1152,18 @@ For each `AllowlistEntry` (`packages/providers/header-auth/src/users.ts:16-32`):
 No defaults are applied and no memberships or permissions are touched: they already point at the
 same UUID. The file is read, never written.
 
+`EntraLinkStore` and `EntraConfigStore` are the provider's stores behind §5.5 and §5.6. The
+allowlist is `header-allowlist.json` in `HEADER_AUTH_DATA_DIR`, else `DATA_PATH`
+(`packages/providers/header-auth/src/HeaderAuthProvider.ts:370-378`). The result goes to
+`lastImport` in `entra-config.json`, which `/admin/directory` shows with its conflicts. A conflict
+is fixed in the allowlist or by deleting the stale account; then the command runs again.
+
+`createPasswordAdmin`: `createUser(email, password)` (409 when the address exists), `ensureUser`,
+`instance_admin` through `permissions.set` as system, and `addOrgMember` as `owner` with the
+owner's default permissions in `orgId`, or in the only org under single tenancy. With several orgs
+and no `orgId` it refuses. This is the account the plan requires before the switch. header-auth has
+no passwords, so it can't exist earlier.
+
 ---
 
 ## 7. Reconcile rules
@@ -1043,7 +1172,10 @@ same UUID. The file is read, never written.
 
 For user U:
 
-- `idp` = `auth.provisioning?.desiredGrants(U)` (platform permissions, org roles).
+- `idp` = `auth.provisioning?.desiredGrants(U)` (platform permissions, org roles). An auth provider
+  with no `provisioning` leaves `idp` unknown, not empty: records whose source is an IdP role, and
+  the grants they hold, stay as they are. An instance switched back to header-auth keeps what the
+  Entra roles had granted.
 - `grp` = for each group G with U as member:
   - `G.grants.orgRole` → org target `G.orgId`, that role, source `group:G`;
   - each project grant whose project still exists in `G.orgId` → project target, that role,
@@ -1073,7 +1205,9 @@ For each target T in (desired targets ∪ targets of U's records):
    `packages/platform/src/organizations/schemas.ts:114`, or `addProjectMember`), change role
    (`updateOrgMemberRole` / `updateProjectMemberRole`), or remove. An org removal reaches
    `removeOrgMember` only when step 5 found no project row, so its cascade
-   (`organizations/interface.ts:63-74`) has nothing left to take.
+   (`organizations/interface.ts:63-74`) has nothing left to take. It is followed by
+   `groups.removeUserFromOrgManualGroups`, as a removal by hand is (§6.3): a manual group never
+   keeps a non-member.
 8. `rec.sources` empty → delete `rec`; else `put`.
 9. Emit `provisioned_access.changed` for every written difference.
 
@@ -1122,21 +1256,23 @@ skipped, logged, and `/admin/directory` shows the warning. Never applied by the 
 
 ### 7.6 Lifecycle
 
-| Case                                    | Result                                                                                             |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Group deleted                           | its sources leave every record; rows fall to baseline or other sources (§6.6)                      |
-| Group grant to a project removed        | same, for that project and the implied org source                                                  |
-| Project deleted                         | its rows go with the project; records and grants are dropped; implied org sources re-evaluated     |
-| Org deleted                             | groups and records of the org deleted with it                                                      |
-| User deleted                            | records, group memberships, link deleted (§3.4, §5.1)                                              |
-| User removed from org by hand           | refused while a source manages the org row; else removed, and dropped from the org's manual groups |
-| User leaves a directory group           | next sign-in or refresh removes them from the Selva group; reconcile drops the grants              |
-| User in no linked group (full refresh)  | `managed` users disabled through the core; direct assignees never `managed`, never disabled        |
-| Last instance admin                     | removal held back as `pendingRemoval`                                                              |
-| Last org owner                          | out of reach: groups never grant or take `owner`; directory disable refuses (`sole_owner`)         |
-| Disabled user                           | no increases (rows or permissions), decreases apply; enable reconciles the rest                    |
-| Admin disables a directory-managed user | `disabledByDirectory: false`; refresh never re-enables                                             |
-| Admin enables a user not in any group   | allowed; the next full refresh disables them again                                                 |
+| Case                                    | Result                                                                                                                                          |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Group deleted                           | its sources leave every record; rows fall to baseline or other sources (§6.6)                                                                   |
+| Group grant to a project removed        | same, for that project and the implied org source                                                                                               |
+| Project deleted                         | its rows go with the project; records and grants are dropped; implied org sources re-evaluated                                                  |
+| Org deleted                             | groups and records of the org deleted with it                                                                                                   |
+| User deleted                            | records, group memberships, link deleted (§3.4, §5.5). Their next Entra sign-in creates a fresh user: disable keeps someone out, delete doesn't |
+| User removed from org by hand           | refused while a source manages the org row; else removed, and dropped from the org's manual groups                                              |
+| User leaves a directory group           | next sign-in or refresh removes them from the Selva group; reconcile drops the grants                                                           |
+| User in no linked group (full refresh)  | `managed` users disabled through the core; direct assignees never `managed`, never disabled                                                     |
+| Last instance admin                     | removal held back as `pendingRemoval`                                                                                                           |
+| Last org owner                          | out of reach: groups never grant or take `owner`; directory disable refuses (`sole_owner`)                                                      |
+| Disabled user                           | no increases (rows or permissions), decreases apply; enable reconciles the rest                                                                 |
+| Admin disables a directory-managed user | `disabledByDirectory: false`; refresh never re-enables                                                                                          |
+| Address changed in Entra                | copied at the user's next sign-in or the next refresh that reads them; the old one stays while another account holds the new one                |
+| Auth provider without `provisioning`    | IdP-role records and the grants they hold stay untouched                                                                                        |
+| Admin enables a user not in any group   | allowed; the next full refresh disables them again                                                                                              |
 
 ---
 
@@ -1144,18 +1280,32 @@ skipped, logged, and `/admin/directory` shows the warning. Never applied by the 
 
 Every new handler: parse, guard, delegate to the cores above, serialize. Admin routes deny with 403;
 `/api/admin/directory/*` answers 404 when `auth.directory` is absent; group routes answer 404 when
-`data.groups` is absent. All are listed in `openapi.ts` and in the route matrix of
-`docs/contributing/permissions.md` §8 when implemented.
+`data.groups` is absent.
+
+The `/api/v1` routes are declared in `V1_ENDPOINTS`
+(`packages/selva/src/lib/server/api/v1/registry.ts`), each with a scope; the OpenAPI document is
+built from that. The admin routes go into the `REQUIRED` map of
+`packages/selva/src/routes/api/admin/__tests__/admin-guards.test.ts`, which fails on any admin
+route it doesn't list. All of them go into the route matrix of `docs/contributing/permissions.md`
+§8 when implemented.
 
 ### 8.1 `/auth/oauth/start` and `/auth/oauth/callback`
+
+`/auth/` is a public prefix, and the hook attaches no session there
+(`packages/selva/src/hooks.server.ts:233`, `:535-536`). Where a rule below needs the signed-in user,
+the route resolves `admin_session` itself, through the same `verifyToken` and row reads the hook
+uses.
 
 `GET /auth/oauth/start?provider=azure&redirectTo=/library[&purpose=directory]`
 
 - 404 unless `auth.oauth?.flow === 'oidc'`; 400 for a provider not in `listProviders()`.
 - `purpose=directory`: needs a session with `manage_instance_users`, else 403. Adds
   `extraScopes: ['https://graph.microsoft.com/GroupMember.ReadBasic.All', 'https://graph.microsoft.com/User.ReadBasic.All', 'https://graph.microsoft.com/Group.ReadBasic.All']`.
-- Mints `state`, `nonce`, `codeVerifier` (32 random bytes each, base64url), challenge S256.
-- Sets `oauth_state` (httpOnly, `SameSite=Lax`, `Secure` per `cookiesAreSecure`, 10 minutes, the
+- Mints `state`, `nonce`, `codeVerifier` (32 random bytes each, base64url), challenge S256. `state`
+  starts with the purpose and a dot (`signin.`, `directory.`), which tells the callback which
+  cookie to read.
+- Sets `oauth_state_<purpose>`, one cookie per purpose, so a sign-in in one tab and a directory or
+  broker round trip in another don't overwrite each other (httpOnly, `SameSite=Lax`, `Secure` per `cookiesAreSecure`, 10 minutes, the
   same attributes as `packages/selva/src/lib/server/auth/oauthState.server.ts:31-41`) to
   `base64url(JSON)` plus an HMAC-SHA256 under a key derived from `SELVA_HMAC_KEY`:
 
@@ -1171,18 +1321,18 @@ Every new handler: parse, guard, delegate to the cores above, serialize. Admin r
 
 `GET /auth/oauth/callback?code=…&state=…` or `?error=…&error_description=…`
 
-| Condition                                  | Response                                                                     |
-| ------------------------------------------ | ---------------------------------------------------------------------------- |
-| cookie missing, bad HMAC, `state` mismatch | 400 "Sign-in session expired. Please try again." (cookie cleared either way) |
-| `error` present                            | log `error`; clear `admin_session`; 303 `/login?error=signin_refused`        |
-| exchange `null`                            | clear `admin_session`; 303 `/login?error=signin_failed`                      |
-| `p=directory`, user ≠ session user         | 403; no session change                                                       |
-| `p=directory`                              | 303 `r` (session unchanged; the token sits in provider memory)               |
-| `completeOidcSignIn` → `disabled`          | clear `admin_session`; 303 `/login?error=account_disabled`                   |
-| ok                                         | `setSessionCookie`; 303 `r`                                                  |
+| Condition                                  | Response                                                                                                                                                              |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| cookie missing, bad HMAC, `state` mismatch | 400 "Sign-in session expired. Please try again." (cookie cleared either way)                                                                                          |
+| `error` present                            | log `error`; `p=directory`: 303 `r` with `?directory=refused`, session untouched; else clear the marker (§8.2) and `admin_session`; 303 `/login?error=signin_refused` |
+| exchange `null`                            | the same split, with `directory=failed` and `signin_failed`                                                                                                           |
+| `p=directory`, user ≠ session user         | 403; no session change                                                                                                                                                |
+| `p=directory`                              | 303 `r` (session unchanged; the token sits in provider memory)                                                                                                        |
+| `completeOidcSignIn` → `disabled`          | clear the marker and `admin_session`; 303 `/login?error=account_disabled`                                                                                             |
+| ok                                         | `setSessionCookie`, set the marker; 303 `r`                                                                                                                           |
 
-Clearing `admin_session` on every failure is what stops a redirect loop: the hook sends an expired
-cookie through the start route (§8.2), and without a cookie the next request lands on `/login`.
+Clearing the marker on every failed sign-in is what stops a redirect loop: the hook restarts the
+sign-in only while the marker is there (§8.2), and without it the next request lands on `/login`.
 `error_description` is never logged: it can carry the UPN.
 
 The login and setup pages build the button href from a new `oauthFlow` field in their loaders
@@ -1192,39 +1342,56 @@ The login and setup pages build the button href from a new `oauthFlow` field in 
 
 ### 8.2 Hook: expired session
 
+The session cookie can't signal an expired session: its `maxAge` is the session's own 8 hours
+(`packages/selva/src/lib/server/admin-auth.server.ts:11`, `:94`), so the browser has dropped it by
+then. A marker cookie does: `selva_idp`, value `oidc`, httpOnly, `SameSite=Lax`, `Secure` per
+`cookiesAreSecure`, 30 days. The callback sets it on a completed sign-in.
+
 At `packages/selva/src/hooks.server.ts:523`, before the redirect to `/login`: when
-`providers.auth.oauth?.flow === 'oidc'`, the request is a `GET` page route, and it carried a
-non-empty `admin_session` cookie, redirect to
-`/auth/oauth/start?provider=<first listed>&redirectTo=<same value>` instead. JSON routes keep
-their 401 (lines 504-521). Sign-out deletes the cookie (`routes/logout/+page.server.ts:16`), so it lands
-on `/login` and waits for a click.
+`providers.auth.oauth?.flow === 'oidc'`, the request is a `GET` page route, and it carried the
+marker, redirect to `/auth/oauth/start?provider=<first listed>&redirectTo=<same value>` instead.
+Other methods keep the redirect to `/login`, JSON routes their 401 (lines 505-521).
+
+The marker is deleted by sign-out (`destroySession`, `routes/logout/+page.server.ts:16`), by every
+failed sign-in callback (§8.1), and by the `/login` loader. The last one is the way out when Entra
+is set up wrong: Microsoft then shows its own error page and never calls back, so nothing else
+would clear the marker, and the password admin opens `/login` by hand.
 
 ### 8.3 Admin directory API
 
-| Route                                      | Method | Gate                                                             | Body / response                                                                                                                                                               |
-| ------------------------------------------ | ------ | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/api/admin/directory`                     | GET    | `manage_instance_users`                                          | `{ provider, linkedGroups, roleMappings, newUserDefaults, lastRefresh, lastImport, hasDirectoryToken, warnings }`                                                             |
-| `/api/admin/directory/groups`              | POST   | `manage_instance_users`                                          | `{ externalId }` → 201 group (name read from Entra). 401 `DIRECTORY_CONSENT_REQUIRED` `{ startUrl }`; 422 `GROUP_HIDDEN_MEMBERSHIP` or `GROUP_UNREADABLE`; 409 already linked |
-| `/api/admin/directory/groups/search`       | GET    | `manage_instance_users`                                          | `?q=` (min 2 chars) → `[{ externalId, displayName, hiddenMembership, linked }]`                                                                                               |
-| `/api/admin/directory/groups/[externalId]` | DELETE | `manage_instance_users`                                          | 204; 409 while a Selva group points at it (names the count, not the groups' members)                                                                                          |
-| `/api/admin/directory/role-mappings`       | PUT    | `instance_admin`                                                 | `[{ appRole, platformPermissions, org }]` → 200; reconciles `usersWithRole` of every changed role                                                                             |
-| `/api/admin/directory/defaults`            | PUT    | `manage_instance_users`                                          | `{ orgId, projectId, projectRole: 'viewer' \| 'editor' } \| null`; 422 when the project isn't in the org                                                                      |
-| `/api/admin/directory/refresh`             | POST   | `manage_instance_users`                                          | `{ groupExternalId? }` → `RefreshResult`; 401 `DIRECTORY_CONSENT_REQUIRED`; 409 refresh running                                                                               |
-| `/api/admin/directory/import-header-auth`  | POST   | `instance_admin`                                                 | → `HeaderImportResult`; 404 when no allowlist file exists                                                                                                                     |
-| `/api/admin/directory/users`               | GET    | `manage_instance_users`                                          | `?q=` (min 2 chars) → `DirectoryUser[]`                                                                                                                                       |
-| `/api/admin/directory/users`               | POST   | `manage_instance_users`                                          | `{ externalId }` → 201 `{ user, created }`; emits `user.created` when created; applies defaults                                                                               |
-| `/api/admin/users/[id]/directory-link`     | POST   | `manage_instance_users`; `instance_admin` if the target holds it | `{ externalId }` → 200 link; 409 either side linked                                                                                                                           |
-| `/api/admin/users/[id]/directory-link`     | DELETE | same                                                             | 204                                                                                                                                                                           |
-| `/api/admin/users/[id]/enable`             | POST   | `manage_instance_users`                                          | 204; 404, 501 as disable                                                                                                                                                      |
+| Route                                      | Method | Gate                    | Body / response                                                                                                                                                               |
+| ------------------------------------------ | ------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/admin/directory`                     | GET    | `manage_instance_users` | `{ provider, linkedGroups, roleMappings, newUserDefaults, lastRefresh, lastImport, hasDirectoryToken, warnings }`                                                             |
+| `/api/admin/directory/groups`              | POST   | `manage_instance_users` | `{ externalId }` → 201 group (name read from Entra). 401 `DIRECTORY_CONSENT_REQUIRED` `{ startUrl }`; 422 `GROUP_HIDDEN_MEMBERSHIP` or `GROUP_UNREADABLE`; 409 already linked |
+| `/api/admin/directory/groups/search`       | GET    | `manage_instance_users` | `?q=` (min 2 chars) → `[{ externalId, displayName, hiddenMembership, linked }]`                                                                                               |
+| `/api/admin/directory/groups/[externalId]` | DELETE | `manage_instance_users` | 204; 409 while a Selva group points at it (names the count, not the groups' members)                                                                                          |
+| `/api/admin/directory/role-mappings`       | PUT    | `instance_admin`        | `[{ appRole, platformPermissions, org }]` → 200; reconciles `usersWithRole` of every changed role                                                                             |
+| `/api/admin/directory/defaults`            | PUT    | `instance_admin`        | `{ orgId, projectId, projectRole: 'viewer' \| 'editor' } \| null`; 422 when the project isn't in the org                                                                      |
+| `/api/admin/directory/refresh`             | POST   | `manage_instance_users` | `{ groupExternalId? }` → `RefreshResult`; 401 `DIRECTORY_CONSENT_REQUIRED`; 409 refresh running                                                                               |
+| `/api/admin/directory/users`               | GET    | `manage_instance_users` | `?q=` (min 2 chars) → `DirectoryUser[]`                                                                                                                                       |
+| `/api/admin/directory/users`               | POST   | `manage_instance_users` | `{ externalId }` → 201 `{ user, created }`; emits `user.created` when created; applies defaults                                                                               |
+| `/api/admin/users/[id]/enable`             | POST   | `manage_instance_users` | 204; 404, 501 as disable; 403 when enabling would bring back a platform permission and the caller lacks `instance_admin` (§6.1)                                               |
 
 - `role-mappings`: `platformPermissions` must be a subset of `ALL_PLATFORM_PERMISSIONS`; `org.role`
   `admin` or `member` (400 otherwise); `org.orgId` must exist.
+- `defaults` takes `instance_admin`, not `manage_instance_users`: the default hands every new user
+  a role in a project, and only `instance_admin` passes the management bypass for project members
+  (`permissions.md` §5). With the lower gate, someone who can't manage a private project could put
+  new users on it.
+- No route links a user to a directory account by hand, and none imports the header-auth
+  allowlist: the first doesn't exist (§1.3), the second is a command (§6.8).
+- Linking or unlinking a group, saving the role mappings and saving the defaults emit the
+  `directory.*` events of §2.3.
 - `warnings`: `no_password_admin` (no enabled user who has a local credential, holds
-  `instance_admin` and owns an org), `defaults_missing`, `group_referenced_by_none` (a linked Entra
+  `instance_admin` and owns an org), `defaults_missing`, `import_conflicts` (the last import left
+  some), `address_conflicts` (the last refresh left some), `group_referenced_by_none` (a linked Entra
   group that no Selva group uses: it still counts for access, but grants nothing).
 - `/api/admin/users/[id]/access` (`routes/api/admin/users/[id]/access/+server.ts`) gains
-  `groups: { id, name, orgId }[]`, `directoryLink: DirectoryLink | null`, and a `managed` field on
-  each org, project and platform entry it already returns. Same visibility rules as today.
+  `groups: { id, name, orgId }[]`, `directoryLink: DirectoryLink | null`, a `managed` field on each
+  org and project entry it already returns, and `platformPermissions: { permission, sources }[]`
+  for the role-sourced ones. `UserAccess` has no platform-permission entries today
+  (`packages/server/src/organizations/user-access.ts:122-125`): its `platformGrants` are
+  platform-project grants. Same visibility rules as today.
 
 ### 8.4 Group API (team shell)
 
@@ -1274,7 +1441,7 @@ Additive; clients that ignore it see today's shape.
   `error_codes`, counts. Never: tokens, codes, claims other than `tid`/`oid`, Graph payloads,
   `error_description`, UPNs, emails, display names, member lists.
 - `entra-links.json` (UPNs in `pending`), `entra-config.json` (user ids), `groups.json` (members)
-  and `provenance.json` are personal data. Erasure reaches all four (§3.4, §5.1). The inventory in
+  and `provenance.json` are personal data. Erasure reaches all four (§3.4, §5.5). The inventory in
   `docs/self-hosting/concepts/data-privacy.md` gets them when the code lands.
 - Directory tokens and sign-in tokens live in process memory only, per user, until expiry or first
   use; a restart drops them.
@@ -1284,7 +1451,7 @@ Additive; clients that ignore it see today's shape.
 ## 10. Tests
 
 Conformance suites live in `packages/platform/src/testing/suites/` and are exported from
-`testing/index.ts`, like the existing ones (`testing/index.ts:1-60`). Server cores are tested with
+`testing/index.ts`, like the existing ones (`testing/index.ts:1-71`). Server cores are tested with
 the harness in `packages/server/src/testing/`. Route tests follow the existing `__tests__` folders.
 
 ### 10.1 `runOAuthAuthConformance` (extended)
@@ -1311,16 +1478,17 @@ Run by local, header-auth and entra.
 Against a fake directory (the provider's `fetch` seam serving canned Graph responses):
 
 - `searchUsers` without a token → `token_required`.
-- `listGroupMembers` returns users only, direct only.
-- `provisionUser` twice for one external id: one user, `created` true then false.
-- `linkUser` refuses a second link for either side.
+- `listGroupMembers` returns users only, direct only, each with its sign-in name.
+- `provisionUser` twice for one external id: one user, `created` true then false; the link's `kind`
+  is `unknown`; a `#EXT#` UPN takes `mail` as the address.
 - `updateLink` round-trips `managed` and `disabledByDirectory`.
 - `memberOf` after the sign-in token was used once → `token_required`.
 - `linkGroup` on a group whose member read fails → failure, nothing stored.
 - `linkGroup` on a group with `visibility: HiddenMembership` → `forbidden`, nothing stored.
 - `linkGroup` stores Entra's `displayName`; a later refresh after a rename in Entra overwrites it.
 - `searchGroups` without a token → `token_required`.
-- `deleteUser` removes the link: `findUserId` returns `null`.
+- `deleteUser` removes the link and the pending entry: `findUserId` returns `null`, and no file of
+  the provider holds the user's id or UPN afterwards.
 
 ### 10.4 `runProvisioningConformance` (new)
 
@@ -1358,6 +1526,8 @@ Against a fake directory (the provider's `fetch` seam serving canned Graph respo
 - `last_admin` and `sole_owner` refuse without a write; a failed provider disable restores the
   permissions (today's `sole-admin-sequencing.test.ts` moves to the core).
 - enable reconciles: a role-sourced `instance_admin` comes back, a hand-set one does not.
+- enable by a `manage_instance_users` actor of a user whose roles map to a platform permission →
+  `admin_target`, nothing written; the same enable as system (a sign-in) passes.
 
 `provisioning/` reconcile, one test per row of §7.4, plus:
 
@@ -1368,6 +1538,8 @@ Against a fake directory (the provider's `fetch` seam serving canned Graph respo
 - `pendingRemoval` goes once a second admin exists.
 - a project grant to another org's project is ignored and logged.
 - no provenance store → no writes.
+- auth provider without `provisioning`: an `idp_role` record and its permission stay.
+- an org removal by the reconcile drops the user from the org's manual groups.
 - two reconciles of one user in parallel produce the result of running them in sequence.
 
 `applyHandEdit`:
@@ -1375,12 +1547,15 @@ Against a fake directory (the provider's `fetch` seam serving canned Graph respo
 - unmanaged row → `unmanaged`, the handler writes as before.
 - each caller of §6.3: managed removal → 409 `MANAGED_MEMBERSHIP` with sources; managed role change
   → baseline updated, effective written; reclaim on a managed row → `owner`.
+- `addProjectMember` and `reclaimProject` racing a reconcile of the same project: the result is one
+  of the two orders, never a mix.
 
 `completeOidcSignIn`:
 
 - new user gets the defaults once; second sign-in adds nothing.
 - guest with an email equal to `BOOTSTRAP_INSTANCE_ADMIN_EMAIL` does not become admin; a member does.
 - `memberOf` failure removes no one.
+- `memberOf` is called once per sign-in, for a directory-disabled user too.
 - directory-disabled user back in a linked group is re-enabled; admin-disabled user is refused.
 
 `refreshFromDirectory`:
@@ -1390,6 +1565,9 @@ Against a fake directory (the provider's `fetch` seam serving canned Graph respo
 - one-group refresh and a refresh with a failed group disable nobody.
 - `token_required` before any write.
 - last admin and sole owner end in `heldBack`.
+- a member renamed in Entra gets the new address; a reused address settles in either read order;
+  a real conflict lands in `addressConflicts` and changes nothing.
+- a user once `managed` and now in no group is disabled again after an admin enabled them.
 
 `importHeaderAllowlist`:
 
@@ -1397,7 +1575,13 @@ Against a fake directory (the provider's `fetch` seam serving canned Graph respo
 - second run: everything `alreadyPresent`.
 - email taken → conflict; no identifier → conflict; disabled entry imported disabled with
   `disabledByDirectory: false`.
-- first Entra sign-in of an imported user links through the pending UPN.
+- first Entra sign-in of an imported user links through the pending UPN; a guest with the same
+  sign-in name does not.
+
+`createPasswordAdmin`:
+
+- the user has a password, holds `instance_admin` and is `owner` of the org.
+- an address that exists → 409, nothing written; several orgs and no `orgId` → refused.
 
 ### 10.9 Entra provider
 
@@ -1405,6 +1589,9 @@ Against a fake directory (the provider's `fetch` seam serving canned Graph respo
   not created and exchange returns `null` (email taken); guest → never auto-linked.
 - ID token with wrong `tid`, `aud`, `nonce` or an expired `exp` → `null`.
 - `roles` missing → stored as `[]`.
+- a member whose UPN changed: the address follows; held by another account: it stays, and the
+  sign-in still succeeds.
+- two exchanges for one new `(tid, oid)` at once: one user, one link.
 - `entra-links.json` with another `tenantId` fails startup.
 - nothing written to either file contains a token (scan the files after a full flow).
 
@@ -1413,8 +1600,13 @@ Against a fake directory (the provider's `fetch` seam serving canned Graph respo
 - `/auth/oauth/callback`: state mismatch 400; `error` and failed exchange clear `admin_session`;
   `p=directory` with another user's account 403; open redirect in `redirectTo` falls back to
   `/library`.
-- hook: expired `admin_session` on a page GET under `oidc` → start route; JSON route → 401; no
-  cookie → `/login`.
+- hook: no session and the marker on a page GET under `oidc` → start route; without the marker →
+  `/login`; a POST → `/login`; a JSON route → 401. Sign-out and the `/login` loader delete the
+  marker; a failed callback does too.
+- `/auth/oauth/start?purpose=directory` and the callback resolve the session from the cookie
+  themselves: without one, 403.
+- a sign-in and a directory round trip started in two tabs both complete.
+- `PUT /api/admin/directory/defaults` by a `manage_instance_users` holder → 403.
 - every directory and group route: the gate in the tables of §8, 404 without the capability.
 - group PATCH by an org admin removing an `admin` grant → 403; adding a project grant for a private
   project the actor can't manage → 403.
@@ -1424,10 +1616,11 @@ Against a fake directory (the provider's `fetch` seam serving canned Graph respo
 
 ## Where the spec goes beyond the plans
 
-The plans stay as they are. Each point below was agreed with the owner on 2026-12-02.
+Each point below was agreed with the owner on 2026-12-02. The plans carry the decisions; this list
+keeps the reasons.
 
-1. **Direct members only, on both sides: `/me/memberOf` instead of `/me/checkMemberGroups`**
-   (both plans name the latter). Same scope, `User.Read`. `checkMemberGroups` counts nested
+1. **Direct members only, on both sides: `/me/memberOf` instead of `/me/checkMemberGroups`.**
+   Same scope, `User.Read`. `checkMemberGroups` counts nested
    groups, and so would `transitiveMembers` on the refresh side, but Entra's app assignment does
    not nest: someone only in a sub-group of an assigned group is refused at sign-in. Counting
    nesting would show people with grants who can never get in.
@@ -1446,3 +1639,16 @@ The plans stay as they are. Each point below was agreed with the owner on 2026-1
    members, which the same plan makes owner-only.
 5. **A manual group's members must already be org members.** The plan doesn't say. Without it, an
    org admin could pull any instance user into their org through a group, skipping the invite.
+6. **No link by hand.** The first draft let an admin hang an Entra account on any Selva user. That
+   is an account takeover for whoever holds the gate: unlink yourself, link your own account to
+   someone else, sign in as them. The cases it was for are covered by the pending match of the
+   import and by the address sync.
+7. **The import and the password admin are commands,** not buttons. After the switch nobody is
+   signed in as an admin who could press one (§6.8).
+8. **A marker cookie drives the silent re-sign-in.** The session cookie expires together with the
+   session, so the hook never sees an expired one (§8.2).
+9. **The address follows the UPN,** at sign-in and on refresh. Without it a renamed user keeps the
+   old address for good, and a reused address locks its new holder out.
+10. **Enabling a user whose Entra role maps to a platform permission, and setting the new-user
+    defaults, need `instance_admin`.** Both would otherwise hand out more than
+    `manage_instance_users` can hand out directly.

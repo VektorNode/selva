@@ -7,7 +7,7 @@ rule, this spec names the function that enforces it and does not repeat the reas
 
 It builds on [entra-and-groups](entra-and-groups.md) and does not repeat it: `IOAuthAuth` with its
 `state`/PKCE request objects (§1.1), `IProvisioning` (§1.4), `entra-links.json` (§5.5),
-`entra-config.json` and its role mappings (§5.6), the `oauth_state` cookie and the callback route
+`entra-config.json` and its role mappings (§5.6), the state cookie and the callback route
 (§8.1), and the reconcile (§6.2, §7.3).
 
 Line references point at the Entra branch as of 2026-12-02. When one stops resolving, the code
@@ -15,19 +15,19 @@ moved; the contract here still holds.
 
 ## Where the code goes
 
-| Package                                | New or changed                                                                                                                                                     |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@selvajs/platform`                    | `auth/interface.ts`: `IBearerAuth` and `bearer?` on `IAuthProvider`; `IProvisioning.recordRoles`. Two platform permissions. `apiScope.source`. One event type.     |
-| `@selvajs/entra-provider`              | `EntraBearerAuth`: token verification, broker authorize URL, code redemption, refresh. Default role mappings.                                                      |
-| `@selvajs/server/oauth`                | Brokered grant in the sealed code, refresh envelope, `refresh_token` grant, async `exchange`, discovery fields. New `broker.ts`: `createOAuthBroker`, `admitUser`. |
-| `@selvajs/server/http`                 | `resolveProviderBearer` beside `resolveApiToken`.                                                                                                                  |
-| `@selvajs/server/handlers`             | `brokerConsentOffer`; `revokeOwnApiToken` refuses a provider token; `getMe` reports `source`.                                                                      |
-| `@selvajs/server/tokens`               | `refuseAllApiTokens`.                                                                                                                                              |
-| `@selvajs/mcp`                         | `acceptsBearer` option on `refuseEarly` and `McpServerOptions`; `keyRequired` and `insufficientScope` exported.                                                    |
-| `@selvajs/selva`                       | Hook order; authorize page branch; callback branch; token route; host wiring; permission labels; audit label.                                                      |
-| `@selvajs/schemas`                     | `SelvaAccount.apiKeys` in `wire-schema.json`.                                                                                                                      |
-| `@selvajs/plugin-ui`                   | The key paste field follows `apiKeys`.                                                                                                                             |
-| `Plugin/Selva.GH/Features/SelvaUpload` | Token set and refresh, token source in `SelvaApiClient`, sign-in id, chunked Windows credentials, no key paste and no server sign-out under Entra.                 |
+| Package                                | New or changed                                                                                                                                                                            |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@selvajs/platform`                    | `auth/interface.ts`: `IBearerAuth` and `bearer?` on `IAuthProvider`; `IProvisioning.recordRoles`. Two platform permissions. `apiScope.source`. One event type.                            |
+| `@selvajs/entra-provider`              | `EntraBearerAuth`: token verification, broker authorize URL, code redemption, refresh. Default role mappings.                                                                             |
+| `@selvajs/server/oauth`                | Brokered grant in the sealed code, refresh envelope, `refresh_token` grant, async `exchange`, discovery fields. New `broker.ts`: `createOAuthBroker`, `admitUser`, the issued-token list. |
+| `@selvajs/server/http`                 | `resolveProviderBearer` beside `resolveApiToken`; the cross-site form check takes a bearer test.                                                                                          |
+| `@selvajs/server/handlers`             | `brokerConsentOffer`; `revokeOwnApiToken` refuses a provider token; `getMe` reports `source`.                                                                                             |
+| `@selvajs/server/tokens`               | `refuseAllApiTokens`.                                                                                                                                                                     |
+| `@selvajs/mcp`                         | `acceptsBearer` option on `refuseEarly` and `McpServerOptions`; `keyRequired` and `insufficientScope` exported.                                                                           |
+| `@selvajs/selva`                       | Hook order; authorize page branch; callback branch; token route; host wiring; permission labels; audit page lists.                                                                        |
+| `@selvajs/schemas`                     | `SelvaAccount.apiKeys` in `wire-schema.json`.                                                                                                                                             |
+| `@selvajs/plugin-ui`                   | The "Use an API key" button follows `apiKeys`.                                                                                                                                            |
+| `Plugin/Selva.GH/Features/SelvaUpload` | Token set and refresh, token source in `SelvaApiClient`, sign-in id, chunked Windows credentials, no key paste and no server sign-out under Entra.                                        |
 
 ---
 
@@ -45,7 +45,12 @@ export type BearerClientKind = 'mcp' | 'grasshopper';
 
 export interface VerifiedBearer {
 	userId: string;
-	kind: BearerClientKind;
+	/**
+	 * The kinds whose scope the token carries. Not which kind it is for: Entra puts every
+	 * consented scope into each token, so this is normally both. The server's issued-token
+	 * list (§3.6) knows the kind.
+	 */
+	kinds: readonly BearerClientKind[];
 	/** `<provider>:<the token's own id>`. Names no person; changes with every token. */
 	tokenId: string;
 	/** ISO time the token expires. */
@@ -99,6 +104,10 @@ export interface IBearerAuth {
 		redirectUri: string;
 	}): string;
 
+	/**
+	 * Redeems the IdP's code. Like `refresh`, it leaves a token for one
+	 * `directory.memberOf(userId)` call when the user got in through a directory group (§2.4).
+	 */
 	redeemCode(
 		code: string,
 		exchange: { kind: BearerClientKind; codeVerifier: string; redirectUri: string }
@@ -173,7 +182,7 @@ export const CLIENT_OPTION_PERMISSION = {
 The doc comment above the enum gains the two lines. `hasPermission`
 (`packages/platform/src/context.ts:59-71`) needs no change.
 
-`packages/selva/src/lib/permission-labels.ts:13-35` gains:
+`packages/selva/src/lib/permission-labels.ts:14-36` gains:
 
 | Key               | Label                 | Description                                         |
 | ----------------- | --------------------- | --------------------------------------------------- |
@@ -181,8 +190,9 @@ The doc comment above the enum gains the two lines. `hasPermission`
 | `use_grasshopper` | `Grasshopper allowed` | `Upload definitions from Grasshopper as this user.` |
 
 Granting either by hand goes through `PATCH /api/admin/users/[id]`
-(`packages/selva/src/routes/api/admin/users/[id]/+server.ts:33-69`) unchanged: `manage_instance_users`
-may grant them, as it may grant `manage_api_tokens`.
+(`packages/selva/src/routes/api/admin/users/[id]/+server.ts:33-65`) unchanged. That takes
+`instance_admin`: `assertCanGrantPlatformPermissions` refuses every change to platform permissions
+from anyone else (`packages/server/src/access/guards.ts:182-200`), `manage_api_tokens` included.
 
 ### 1.4 `apiScope.source`
 
@@ -201,6 +211,11 @@ apiScope?: {
 `narrowApiTokenContext` (`packages/platform/src/apiTokens/scope.ts:61-74`) takes it through: its
 token argument becomes `Pick<ApiToken, 'id' | 'orgId' | 'scopes' | 'expiresAt'> & { source?: 'provider' }`.
 
+For a provider token, `tokenId` is the connection id of §3.6, not the token's own id. The rate
+limit (`packages/server/src/api/rate-limit.ts:118-119`), idempotency keys
+(`packages/server/src/api/idempotency.ts:69`) and the compute-client cache key on it, and a
+Microsoft token's id changes every hour: keyed on that, each renewal would start a fresh bucket.
+
 ### 1.5 Event type
 
 Added to the `DomainEvent` union next to `api_token.created`
@@ -218,9 +233,10 @@ free text from an unknown registrant.
   }
 ```
 
-Emitted once per completed broker consent (§5.3). The audit page
-(`packages/selva/src/routes/admin/audit/+page.server.ts`) labels it "Connected an MCP client" or
-"Connected Grasshopper".
+Emitted once per completed broker consent (§5.3). The audit page lists event types exhaustively in
+three places, and each gets the new one: `EVENT_TYPE_ALLOWLIST` and the `targetFor` switch
+(`packages/selva/src/routes/admin/audit/+page.server.ts:28`, `:309`), and `TYPE_LABELS`
+(`+page.svelte:15`), where it reads "Connected an MCP client" or "Connected Grasshopper".
 
 ---
 
@@ -260,8 +276,16 @@ The scopes Selva asks Microsoft for:
 Application ID URI as a scope's resource, and a v2 token's `aud` is the client id either way.
 `ENTRA_API_IDENTIFIER` overrides it (for the test app registration that would be
 `https://selva.example.com`), so an instance whose tenant refuses the id form needs no code
-change. No `openid`, `profile` or Graph scope: one token request names one resource, and the
-identity is in the access token.
+change. No `openid` or `profile`: the identity is in the access token.
+
+A token request names one resource, so the token endpoint gets exactly the row above. The authorize
+request adds `https://graph.microsoft.com/User.Read`, which an authorize request may: it can cover
+several resources. The refresh token then covers Graph too, for the group read of §2.4.
+
+Asking for one scope doesn't narrow the token. Entra puts every scope the client has consent for
+into each token for that resource. Both scopes are consented for all users, in one grant, so every
+token's `scp` holds both. The scope in the request decides which resource the token is for and
+nothing else.
 
 ### 2.2 Verification, in order
 
@@ -278,12 +302,12 @@ identity is in the access token.
 5. `aud` = client id; `azp` = client id; `azpacr` ≠ `0`. Only Selva's confidential client, with
    its secret, can have asked for the token: a public client gets `azpacr` 0.
 6. `exp` and `nbf`, with 5 minutes of skew → `expired`.
-7. `scp`, split on spaces, holds exactly one of `Selva.Mcp`, `Selva.Grasshopper` → `kind`. No `scp`
-   (an app-only token), both, or neither → `invalid`.
+7. `scp`, split on spaces, holds at least one of `Selva.Mcp`, `Selva.Grasshopper` → `kinds`. No
+   `scp` (an app-only token) or neither → `invalid`. Both is the normal case (§2.1).
 8. `oid` and `uti` are non-empty strings.
 9. `entra-links.json` maps `(tid, oid)` to a user id → else `unlinked`.
 
-Value: `{ userId, kind, tokenId: 'entra:' + uti, expiresAt: exp as ISO, roles: roles ?? [] }`.
+Value: `{ userId, kinds, tokenId: 'entra:' + uti, expiresAt: exp as ISO, roles: roles ?? [] }`.
 
 Nothing is cached per token: steps 1-8 are local once the key set is warm, and step 9 reads the
 in-memory `CachedJsonFile`.
@@ -313,9 +337,15 @@ Then:
 2. `error` in the body → log `error` and `error_codes`, return `refused`.
 3. No `refresh_token` in the answer → `refused`, logged as `no_refresh_token` (the app lost
    `offline_access`).
-4. `verify(access_token)`; its failure is the result. A verified kind that differs from the
-   requested one → `invalid`.
-5. Value: `{ accessToken, expiresIn, refreshToken, bearer }`.
+4. `verify(access_token)`; its failure is the result. `kinds` without the requested one → `invalid`:
+   the app lost that scope.
+5. When the user's link is `managed` and a group is linked (entra-and-groups §5.5, §5.6): post once
+   more with `grant_type=refresh_token`, the refresh token just received and
+   `scope=https://graph.microsoft.com/User.Read`. Keep that Graph token in memory for one
+   `directory.memberOf(userId)` call within 2 minutes, as the sign-in exchange does
+   (entra-and-groups §5.3). The refresh token of this second answer is the one returned. A failure
+   here is logged and the first answer stands; `memberOf` then answers `token_required`.
+6. Value: `{ accessToken, expiresIn, refreshToken, bearer }`.
 
 Neither touches `lastLoginAt` or a session: the caller decides (§5.3).
 
@@ -346,7 +376,7 @@ recorded and never removed. `pendingRemoval` concerns `instance_admin` only.
 | `docs/self-hosting/providers/entra.md`                | exposed API, app roles, `offline_access`, token version 2 |
 
 The Azure side is already in place for the test app (2026-12-02): Application ID URI
-`https://selva.example.com`, `accessTokenAcceptedVersion: 2`, delegated scopes `Selva.Mcp` and
+`https://selva.example.com`, `api.requestedAccessTokenVersion: 2`, delegated scopes `Selva.Mcp` and
 `Selva.Grasshopper` (admin, consented), app roles `Selva.McpUser` and `Selva.GrasshopperUser`,
 `offline_access` requested and consented.
 
@@ -451,9 +481,13 @@ token through `broker.redeem` (§3.4). A code still lives `CODE_TTL_MS` (60 s) a
 
 - `c`: the client id it was issued to. Redeemed by any other client id → `invalid_grant`.
 - `u`: the user who consented. A refresh that comes back as someone else → `invalid_grant`.
-- `i`: issue time, for logs and a later lifetime cap. No expiry of its own: Microsoft's refresh
-  token lapses after 90 days unused, and every redeem runs the access checks.
+- `i`: when the person consented. Every rotation carries it over unchanged, so a later lifetime cap
+  has something to compare. No expiry of its own: Microsoft's refresh token lapses after 90 days,
+  and every redeem runs the access checks.
 - Rotated on every redeem: the answer carries a new envelope around Microsoft's new refresh token.
+  This is not reuse protection. Microsoft "doesn't revoke old refresh tokens when used to fetch new
+  access tokens", so an older envelope still redeems. What ends a copied envelope is a failed check
+  in `admitUser` (§4.2) or a rotated `SELVA_HMAC_KEY`.
 - `previousSecret` opens envelopes sealed before a key rotation, as it does codes (`:242`).
 
 The envelope has no `selva_` prefix, so nothing mistakes it for a key.
@@ -462,7 +496,8 @@ The envelope has no `selva_` prefix, so nothing mistakes it for a key.
 
 `exchange(form)` (`:398-444`) becomes `async` and returns `Promise<HttpResult>`. Its one caller,
 `packages/selva/src/routes/oauth/token/+server.ts`, awaits it; the tests in
-`packages/server/src/oauth/__tests__/oauth.test.ts` do the same.
+`packages/server/src/oauth/__tests__/oauth.test.ts` and
+`packages/server/src/handlers/__tests__/oauth-write-flow.test.ts` do the same.
 
 `grant_type=authorization_code`, after today's checks up to `markRedeemed` (`:404-428`):
 
@@ -470,11 +505,17 @@ The envelope has no `selva_` prefix, so nothing mistakes it for a key.
 - `g.kind === 'broker'` and no `broker` option → `invalid_grant`.
 - `g.kind === 'broker'`: `broker.redeem({ clientId: c, kind: clientKind(c), userId: g.userId, refreshToken: g.refreshToken })`, then the brokered answer below.
 
+`markRedeemed` has run by then, so a `temporarily_unavailable` from `broker.redeem` costs the code:
+the client starts the sign-in again. Marking after the redeem would let two requests race one code
+to Microsoft.
+
 `grant_type=refresh_token` (only with `broker`; else today's `unsupported_grant_type`):
 
 1. `open` the envelope with the refresh key, then the previous one. Fails → `invalid_grant`.
 2. `v` = 1 and `c` = the form's `client_id` → else `invalid_grant`.
-3. `resolveClient(c)`: a DCR id whose signing key has rotated out no longer verifies → `invalid_grant`.
+3. `resolveClient(c)`, which `exchange` doesn't call today. It throws `invalid_client` for a DCR id
+   whose signing key has rotated out, and for a URL client id it reads the cached metadata document
+   or fetches it (`:284-326`). Any `OAuthError` here answers `invalid_grant`.
 4. A `scope` parameter is ignored: a brokered token can't be narrowed.
 5. `broker.redeem({ clientId: c, kind: clientKind(c), userId: u, refreshToken: rt })`.
 
@@ -486,7 +527,7 @@ The brokered answer:
 | `invalid_grant`           | 400    | `{ error: 'invalid_grant', error_description }`: the client drops its envelope and signs in again    |
 | `temporarily_unavailable` | 503    | `{ error: 'temporarily_unavailable', error_description }`: the client keeps its envelope and retries |
 
-`scope` is `CLIENT_KIND_SCOPES[kind].join(' ')`. `Cache-Control: no-store` stays (route, line 13).
+`scope` is `CLIENT_KIND_SCOPES[kind].join(' ')`. `Cache-Control: no-store` stays (route, line 14).
 The per-IP limit (`packages/selva/src/lib/server/oauth/server.ts:103`) covers refreshes too: 30 a
 minute is far above one client's hourly refresh.
 
@@ -502,6 +543,54 @@ With `broker`, `authorizationServerMetadata` (`:191-212`) answers two things dif
 (`Plugin/Selva.GH/Features/SelvaUpload/Services/AuthServerMetadata.cs:64-68`). The protected
 resource metadata is unchanged.
 
+### 3.6 Issued-token list
+
+A token can't say which client kind it is for (§2.1). But every token reaches its client through
+`broker.redeem`, which knows the client. The broker notes it there, and the resolver (§4.1) reads
+the note.
+
+```ts
+export interface IssuedToken {
+	kind: ClientKind;
+	clientId: string;
+	userId: string;
+	/** Stable across renewals: becomes `apiScope.tokenId` (§1.4). */
+	connectionId: string;
+	/** Epoch ms: the token's own expiry. */
+	expiresAt: number;
+}
+
+export interface IssuedTokenList {
+	remember(tokenId: string, token: IssuedToken): void;
+	/** Null for an id never noted, or one whose token has expired. */
+	lookup(tokenId: string): IssuedToken | null;
+}
+
+export function createIssuedTokenList(options?: {
+	max?: number;
+	now?: () => number;
+}): IssuedTokenList;
+
+/** A UUID made from SHA-256 over provider id, user id and client id. */
+export function connectionIdFor(providerId: string, userId: string, clientId: string): string;
+```
+
+- In memory, one per process, built by the host next to `redeemedCodes`
+  (`packages/selva/src/lib/server/oauth/server.ts:24-25`) and handed to both the broker and the
+  hook. It holds ids, never a token.
+- Keyed by `VerifiedBearer.tokenId`. Expired entries are dropped on every `remember`; at `max`
+  (default 50,000) the oldest goes.
+- `connectionId` is UUID-shaped on purpose. `actorOf` copies `apiScope.tokenId` onto every event
+  (`packages/platform/src/events/interface.ts:188-196`), and the Supabase sink writes it to
+  `audit_events.token_id`, a `uuid` column. It names no person on its own, and it is the same for
+  every renewal of one user's connection to one client.
+- After a restart the list is empty. The next request of every client is a 401 `invalid_token`
+  (§4.1), which makes the client renew (§7.3 for the plugin), and the renewal notes the new token.
+  Nobody signs in again.
+- One process only. On several replicas a token is known to the one that issued it, and the others
+  would answer 401 to every request. `entra` wraps `local`, which is single-process already; a
+  shared store behind the same interface is the step if that changes.
+
 ---
 
 ## 4. Server cores
@@ -515,7 +604,7 @@ to the cookie.
 ```ts
 export type ProviderBearerResolution =
 	| { kind: 'none' }
-	| { kind: 'ok'; user: AuthUser; ctx: RequestContext; bearer: VerifiedBearer }
+	| { kind: 'ok'; user: AuthUser; ctx: RequestContext; bearer: VerifiedBearer; issued: IssuedToken }
 	| {
 			kind: 'rejected';
 			status: 401 | 403;
@@ -527,6 +616,8 @@ export type ProviderBearerResolution =
 
 export interface ResolveProviderBearerDeps {
 	bearer: IBearerAuth;
+	/** The process's issued-token list (§3.6). */
+	issued: IssuedTokenList;
 	auth: Pick<IAuthProvider, 'getUser'>;
 	data: Pick<IDataProvider, 'orgs' | 'permissions'>;
 	log?: ILogger;
@@ -548,17 +639,22 @@ In this order:
    verification.
 3. `bearer.verify(raw)`. Any failure → 401 `UNAUTHORIZED`, `challenge: 'invalid_token'`, one message
    for every reason ("This access token is invalid or expired."). The reason goes to the log.
-4. `kind` not in `kinds` → 403 `FORBIDDEN`, `challenge: 'insufficient_scope'`.
-5. `auth.getUser(userId)`: missing or `disabled` → 401 as step 3, logged as `user_disabled` or
+4. `issued.lookup(tokenId)`: null, or an entry for another `userId`, or `bearer.kinds` without the
+   entry's kind → 401 as step 3, logged as `unknown_token`. A client answers that by renewing,
+   which is all a restart costs (§3.6). `kind` and `connectionId` are the entry's from here on.
+5. `kind` not in `opts.kinds` → 403 `FORBIDDEN`, `challenge: 'insufficient_scope'`.
+6. `auth.getUser(userId)`: missing or `disabled` → 401 as step 3, logged as `user_disabled` or
    `user_missing`.
-6. `permissions.getFor` and `orgs.findUserMembership`, both as `SYSTEM_CONTEXT`, then
+7. `permissions.getFor` and `orgs.findUserMembership`, both as `SYSTEM_CONTEXT`, then
    `buildRequestContext({ user, platformPermissions, membership })` without `pinOrg`: the acting org
-   a browser session would get (`packages/selva/src/hooks.server.ts:158-187`).
-7. `hasPermission(live, CLIENT_OPTION_PERMISSION[kind])` → else 403 `BEARER_NOT_ALLOWED`, "MCP isn't
+   a browser session would get (`packages/selva/src/hooks.server.ts:158-187`). Which org that is
+   for a user in several is the adapter's choice
+   (`packages/platform/src/organizations/interface.ts:46-55`).
+8. `hasPermission(live, CLIENT_OPTION_PERMISSION[kind])` → else 403 `BEARER_NOT_ALLOWED`, "MCP isn't
    allowed for your account. Ask an admin." (or "Grasshopper uploads aren't allowed …").
-8. No `actingOrgId` → 403 `FORBIDDEN`, "Your account isn't in an organization yet."
-9. `narrowApiTokenContext(live, { id: tokenId, orgId: live.actingOrgId, scopes: apiScopesFor(CLIENT_KIND_SCOPES[kind]), expiresAt, source: 'provider' })`.
-   Platform permissions are dropped, so a token never reaches `/admin`.
+9. No `actingOrgId` → 403 `FORBIDDEN`, "Your account isn't in an organization yet."
+10. `narrowApiTokenContext(live, { id: connectionId, orgId: live.actingOrgId, scopes: apiScopesFor(CLIENT_KIND_SCOPES[kind]), expiresAt, source: 'provider' })`.
+    Platform permissions are dropped, so a token never reaches `/admin`.
 
 `BEARER_NOT_ALLOWED` joins `ApiErrorCode` (`packages/server/src/api/errors.ts:12`). It is distinct
 from `FORBIDDEN` so the plugin can say "ask an admin" rather than "sign in again".
@@ -572,19 +668,34 @@ No `holderVerdicts`, no resolution cache: the session path reads the same rows p
 ```ts
 export interface BrokerDeps {
 	bearer: IBearerAuth;
+	/** The process's issued-token list (§3.6). */
+	issued: IssuedTokenList;
 	auth: Pick<IAuthProvider, 'getUser' | 'touchLastLogin'>;
 	permissions: IPlatformPermissionStore;
 	provisioning?: IProvisioning;
+	/** With `linkedGroupIds` and `syncDirectoryGroups`: the group read of step 3. */
+	directory?: IDirectory;
+	linkedGroupIds: () => Promise<string[]>;
+	/** `syncDirectoryGroups` bound to its deps (entra-and-groups §6.5). */
+	syncDirectoryGroups: (userId: string, groups: DirectoryResult<string[]>) => Promise<void>;
 	/** `reconcileProvisionedAccess` bound to its deps (entra-and-groups §6.2). */
 	reconcile: (userId: string) => Promise<unknown>;
 	log: ILogger;
 }
 
 export type AdmitOutcome =
-	{ ok: true } | { ok: false; reason: 'user_missing' | 'user_disabled' | 'not_allowed' };
+	| { ok: true }
+	| {
+			ok: false;
+			reason: 'user_missing' | 'user_disabled' | 'not_in_directory' | 'not_allowed';
+	  };
 
-/** Roles in, reconcile if they changed, then the same user checks a request runs. */
-export function admitUser(deps: BrokerDeps, bearer: VerifiedBearer): Promise<AdmitOutcome>;
+/** Roles in, reconcile if they changed, the group read, then the user checks a request runs. */
+export function admitUser(
+	deps: BrokerDeps,
+	bearer: VerifiedBearer,
+	kind: ClientKind
+): Promise<AdmitOutcome>;
 
 export function createOAuthBroker(deps: BrokerDeps): OAuthBroker;
 ```
@@ -594,7 +705,18 @@ export function createOAuthBroker(deps: BrokerDeps): OAuthBroker;
 1. `provisioning?.recordRoles(userId, roles)`; on `true`, `reconcile(userId)`. A failed reconcile is
    logged and does not stop the admit: the stored permissions still decide below.
 2. `auth.getUser`: missing → `user_missing`; `disabled` → `user_disabled`.
-3. `permissions.getFor(SYSTEM_CONTEXT, userId)` holds `instance_admin` or
+3. The group read, when `directory.getLink(userId)` is `managed` and `linkedGroupIds()` is not
+   empty: `directory.memberOf(userId, ids)`, with the token step 5 of §2.4 left.
+   - `ok` and empty → `not_in_directory`. The person got in through a linked group and is in none
+     any more. Nobody is disabled here: that stays with the refresh, which has an admin as actor.
+   - `ok` and not empty → `syncDirectoryGroups(userId, groups)`, the step a browser sign-in runs,
+     so someone who only uses Claude or Grasshopper still has current Selva groups.
+   - a failure → logged, and the admit carries on. A Graph outage ends nobody's connection.
+
+   A user who was never `managed` (directly assigned, never seen in a linked group) is not read,
+   as the refresh doesn't disable them either.
+
+4. `permissions.getFor(SYSTEM_CONTEXT, userId)` holds `instance_admin` or
    `CLIENT_OPTION_PERMISSION[kind]` → else `not_allowed`.
 
 `createOAuthBroker(...).redeem`:
@@ -602,8 +724,9 @@ export function createOAuthBroker(deps: BrokerDeps): OAuthBroker;
 1. `bearer.refresh(refreshToken, kind)`. `refused`, `invalid`, `unlinked`, `expired` →
    `invalid_grant`, "Sign in again."; `unavailable` → `temporarily_unavailable`.
 2. `value.bearer.userId` ≠ `userId` → `invalid_grant`, logged as `user_mismatch`.
-3. `admitUser` → refusal → `invalid_grant`, the reason logged.
-4. `ok` with Microsoft's access token, `expiresIn`, and the new refresh token.
+3. `admitUser(deps, value.bearer, kind)` → refusal → `invalid_grant`, the reason logged.
+4. `issued.remember(value.bearer.tokenId, { kind, clientId, userId, connectionId: connectionIdFor(bearer.id, userId, clientId), expiresAt })`.
+5. `ok` with Microsoft's access token, `expiresIn`, and the new refresh token.
 
 No `touchLastLogin` here: a refresh is not a sign-in. The broker callback touches it (§5.3).
 
@@ -614,7 +737,7 @@ In `oauthConsent.ts`, next to `consentOffer` (`:90-104`), which keeps serving th
 ```ts
 export type BrokerConsentOffer =
 	| { ok: true; kind: ClientKind; org: ConsentOrg; scopes: readonly OAuthScope[] }
-	| { ok: false; reason: 'no_org' | 'not_allowed' };
+	| { ok: false; reason: 'no_org' | 'not_linked' | 'not_allowed' };
 
 export function brokerConsentOffer(
 	req: ApiRequest,
@@ -622,7 +745,10 @@ export function brokerConsentOffer(
 ): Promise<BrokerConsentOffer>;
 ```
 
-`actingOrg(req)` (`:46-58`, which already refuses an `apiScope` caller) → `no_org` when null; then
+`actingOrg(req)` (`:46-58`, which already refuses an `apiScope` caller) → `no_org` when null. Then
+`auth.directory?.getLink(userId)` → `not_linked` when null: an account that only has a password,
+like the password admin, has no Entra identity for Microsoft to issue a token to, and would
+otherwise fail after the round trip with no explanation. Then
 `hasPermission(acting.ctx, CLIENT_OPTION_PERMISSION[clientKind(client.clientId)])` → `not_allowed`.
 One level only: `CLIENT_KIND_SCOPES[kind]`, what the person may do. The client's requested scopes
 are not narrowed: the token Microsoft issues can't carry a narrower grant.
@@ -634,7 +760,8 @@ are not narrowed: the token Microsoft issues can't carry a narrower grant.
   → 400 `VALIDATION_FAILED`, "This token comes from Microsoft Entra ID and can't be revoked here.
   Sign out in the app." Before the store call, which would look up `entra:…` as a key id.
 - `getMe` (`packages/server/src/handlers/me.ts:26-30`) adds `source: 'provider'` to `apiToken` when
-  set. Additive; `openapi.ts` documents it.
+  set. Additive; the `apiToken` text in `packages/selva/src/lib/server/api/v1/registry.ts:56`
+  documents it.
 
 ---
 
@@ -648,13 +775,20 @@ are not narrowed: the token Microsoft issues can't carry a narrower grant.
 registeredClientScopes: ['read', 'solve', 'write'],
 broker: createOAuthBroker({
 	bearer: providers.auth.bearer,
+	issued: issuedTokens,
 	auth: providers.auth,
 	permissions: providers.data.permissions,
 	provisioning: providers.auth.provisioning,
+	directory: providers.auth.directory,
+	linkedGroupIds: linkedGroupIdsFor(providers),
+	syncDirectoryGroups: syncDirectoryGroupsFor(providers),
 	reconcile: reconcileFor(providers),
 	log: getLogger()
 })
 ```
+
+`issuedTokens` is one `createIssuedTokenList()` per process, a module-level value beside
+`redeemedCodes` (`:24-25`). The hook hands the same one to `resolveProviderBearer` (§6.1).
 
 The cache key (`:64`) gains whether a broker is wired, so a provider switch in tests rebuilds it.
 Other providers get neither, and keep the narrower default (`index.ts:47-51`).
@@ -663,7 +797,12 @@ Other providers get neither, and keep the narrower default (`index.ts:47-51`).
 `tokens.mayHoldApiTokens: providers.auth.bearer ? refuseAllApiTokens : undefined`; the hook passes
 the same value to `resolveApiToken` (§6). That one policy hides Team → API tokens
 (`routes/+layout.server.ts:40`), refuses minting (`handlers/apiTokens.ts:242`) and refuses existing
-keys with 403 `API_TOKEN_HOLDER_REFUSED` (`http/api-token.ts:189-200`). Keys are not revoked.
+keys with 403 `API_TOKEN_HOLDER_REFUSED` (`http/api-token.ts:189-200`). The policy revokes nothing.
+
+One older rule does revoke, under any provider: with `SIGN_IN_MAX_AGE_DAYS` set, `resolveApiToken`
+revokes a key whose owner's last sign-in is older than that, before it reaches the holder check
+(`http/api-token.ts:167-178`). And the 403 is the answer only for a key that is otherwise good: an
+unknown key, a disabled owner or a lost membership answer 401 first.
 
 ### 5.2 `/oauth/authorize`
 
@@ -675,6 +814,7 @@ keys with 403 `API_TOKEN_HOLDER_REFUSED` (`http/api-token.ts:189-200`). Keys are
 | Offer         | Page                                                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `no_org`      | today's problem text (`:59`)                                                                                                    |
+| `not_linked`  | "This account signs in with a password. Connecting an app needs a Microsoft sign-in."                                           |
 | `not_allowed` | "Your account isn't allowed to connect MCP clients. Ask an admin for “MCP allowed”." (or Grasshopper)                           |
 | `ok`          | one level: `write_and_solve` for MCP, `upload` for Grasshopper; no `days`; the page says access renews while the option is held |
 
@@ -682,7 +822,8 @@ keys with 403 `API_TOKEN_HOLDER_REFUSED` (`http/api-token.ts:189-200`). Keys are
 
 1. `requireRecentSignIn`, `parse`, `brokerConsentOffer` again; refusal → `fail(403, …)`.
 2. Mint `state` and `codeVerifier` (32 random bytes each, base64url) and the S256 challenge.
-3. Set `oauth_state` (attributes and HMAC as entra-and-groups §8.1) to:
+3. Set `oauth_state_broker` (attributes and HMAC as entra-and-groups §8.1; `state` starts with
+   `broker.`) to:
 
    ```json
    { "p": "broker", "s": "<state>", "v": "<verifier>", "u": "<userId>", "q": "<authorize query>" }
@@ -698,30 +839,33 @@ keys with 403 `API_TOKEN_HOLDER_REFUSED` (`http/api-token.ts:189-200`). Keys are
 
 ### 5.3 `/auth/oauth/callback`, `p = broker`
 
-Same route as sign-in (entra-and-groups §8.1); the cookie's `p` picks the branch. The cookie is
-cleared on every outcome.
+Same route as sign-in (entra-and-groups §8.1); the prefix of `state` picks the cookie, and with it
+the branch. The cookie is cleared on every outcome. The route reads `admin_session` itself: the
+hook attaches no session under `/auth/`.
 
-| Condition                                                   | Response                                                                                                      |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| cookie missing, bad HMAC, `state` mismatch                  | 400 "Sign-in session expired. Please try again."                                                              |
-| no session from `admin_session`, or its user ≠ `u`          | 403 "Sign in again, then connect the app again."                                                              |
-| `q` fails `parseAuthorizeRequest`                           | 400 with the `OAuthError` message, never a redirect (the target is untrusted)                                 |
-| `error` present                                             | log `error`; 303 `deny(request)`                                                                              |
-| `redeemCode` fails                                          | log the reason; 303 `deny(request)`                                                                           |
-| `value.bearer.userId` ≠ `u`                                 | log `user_mismatch`; 303 `deny(request, 'The Microsoft account you used is not the one signed in to Selva.')` |
-| `value.bearer.kind` ≠ `clientKind(request.client.clientId)` | log `kind_mismatch`; 303 `deny(request)`                                                                      |
-| `admitUser` refuses                                         | log the reason; 303 `deny(request, 'Your account may not connect this app.')`                                 |
-| ok                                                          | below                                                                                                         |
+| Condition                                                        | Response                                                                                                      |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| cookie missing, bad HMAC, `state` mismatch                       | 400 "Sign-in session expired. Please try again."                                                              |
+| no session from `admin_session`, or its user ≠ `u`               | 403 "Sign in again, then connect the app again."                                                              |
+| `q` fails `parseAuthorizeRequest`                                | 400 with the `OAuthError` message, never a redirect (the target is untrusted)                                 |
+| `error` present                                                  | log `error`; 303 `deny(request)`                                                                              |
+| `redeemCode` fails                                               | log the reason; 303 `deny(request)`                                                                           |
+| `value.bearer.userId` ≠ `u`                                      | log `user_mismatch`; 303 `deny(request, 'The Microsoft account you used is not the one signed in to Selva.')` |
+| `value.bearer.kinds` lacks `clientKind(request.client.clientId)` | log `kind_mismatch`; 303 `deny(request)`                                                                      |
+| `admitUser` refuses                                              | log the reason; 303 `deny(request, 'Your account may not connect this app.')`                                 |
+| ok                                                               | below                                                                                                         |
 
 On ok:
 
-1. `auth.touchLastLogin(u)`: an interactive round trip at Microsoft.
+1. `auth.touchLastLogin?.(u)`: an interactive round trip at Microsoft.
 2. Emit `oauth.client_authorized { userId: u, clientKind, builtIn: request.client.builtIn, actorId: u }`.
 3. 303 `approve(request, { kind: 'broker', userId: u, refreshToken: value.refreshToken })`.
    Microsoft's first access token is dropped; the token endpoint fetches a fresh one.
 
 `deny` sends the client `error=access_denied`, so Claude and the plugin stop waiting instead of
-timing out. `error_description` from Microsoft is never logged or passed on: it can carry the UPN.
+timing out. The plugin reads `error` only and shows `access_denied` as a cancelled sign-in
+(`Plugin/Selva.GH/Features/SelvaUpload/Services/OAuthCallback.cs:106-111`); it gains the
+description as the reason (§7.4). `error_description` from Microsoft is never logged or passed on: it can carry the UPN.
 
 ### 5.4 Sequence
 
@@ -729,7 +873,7 @@ timing out. `error_description` from Microsoft is never logged or passed on: it 
 client          Selva                                  Microsoft
   │ GET /oauth/authorize ──▶ session? (else Entra sign-in, entra-and-groups §8.2)
   │                          consent page: option held?
-  │ POST ?/approve ────────▶ oauth_state{p:broker}
+  │ POST ?/approve ────────▶ oauth_state_broker
   │                     ◀── 303 authorize?scope=offline_access …/Selva.Mcp ──▶ silent
   │ GET /auth/oauth/callback?code ◀────────────────────────────────────────── 302
   │                          redeemCode ──────────────────────────────────▶ token
@@ -737,7 +881,7 @@ client          Selva                                  Microsoft
   │ ◀── 303 redirect_uri?code=<sealed {g: broker, rt}>
   │ POST /oauth/token ─────▶ open code, PKCE, once
   │                          broker.redeem: refresh ──────────────────────▶ token
-  │                          verify, u matches, admitUser
+  │                          verify, u matches, admitUser (groups), note token id
   │ ◀── 200 access_token (Microsoft's), refresh_token (envelope)
   │ POST /mcp, /api/v1 ────▶ resolveProviderBearer
   │ POST /oauth/token (refresh_token) ─▶ broker.redeem … ◀── new pair
@@ -752,15 +896,21 @@ client          Selva                                  Microsoft
 `packages/selva/src/hooks.server.ts` `gate`:
 
 1. Locals, request id, logger, one-time wiring (`:324-361`). Unchanged.
-2. Cross-site form check (`:367-381`). Unchanged: a bearer request is exempt through the same
-   `bearerOf`.
+2. Cross-site form check (`:367-381`). **Changed.** The exemption is for a `selva_` bearer only
+   (`packages/server/src/http/csrf.ts:40`), and without it a provider token fails here. The plugin
+   uploads multipart with no `Origin` (`SelvaUploadService.cs:398-402`, `SelvaApiClient.cs:212-217`).
+   MCP's in-process form bodies (`packages/mcp/src/client.ts:167-169`) get `event.url.origin`, which
+   differs from `ORIGIN` behind a proxy that rewrites the host. `CsrfOptions` gains
+   `isCredentialBearer?: (bearer: string) => boolean`, tested beside the prefix, and the hook passes
+   `providers.auth.bearer?.claims`. That is safe for the reason it is safe for a key: a cross-site
+   form can't set the header, and step 4 never falls back to the cookie.
 3. Static assets and health probes (`:384-393`). Unchanged.
 4. **New, only when `providers.auth.bearer` exists:** `resolveProviderBearer` with
    `kinds` = `['mcp']` on `MCP_PATH`, `['mcp', 'grasshopper']` under `/api/v1/`, `[]` elsewhere.
    - `none`: carry on.
    - `rejected` on `MCP_PATH`: `keyRequired(challenge, 'invalid_token')` for a 401 and
      `insufficientScope(['read','solve','write'], challenge)` for an `insufficient_scope` 403, with
-     `challengeFor(origin)` (`#lib/server/mcp/server.ts:41`), so an MCP client finds the
+     `challengeFor(origin)` (`#lib/server/mcp/server.ts:41`, exported for this), so an MCP client finds the
      authorization server again. `BEARER_NOT_ALLOWED` stays a plain JSON 403: signing in again
      won't help.
    - `rejected` elsewhere: today's JSON rejection (`:411-420`), `WWW-Authenticate: Bearer
@@ -783,14 +933,15 @@ acceptsBearer?: (bearer: string) => boolean;
 ```
 
 `handle` (`:447-449`) passes the option through to its own `refuseEarly` call. `keyRequired`
-(`:522`) and `insufficientScope` (`:543`) are exported for the hook. The 401 message becomes
+(`:522`) and `insufficientScope` (`:543`) are exported for the hook, from `packages/mcp/src/index.ts`
+too, which exports only `createMcpServer` and `refuseEarly` today. The 401 message becomes
 "Sign in to Selva, or send a Selva API key as `Authorization: Bearer selva_…`." on every host.
 
 `handleMcp` (`packages/selva/src/lib/server/mcp/server.ts:93`) and `serverFor` pass
 `acceptsBearer: (b) => providers.auth.bearer?.claims(b) ?? b.startsWith('selva_')`. Under Entra a
 `selva_` key at `/mcp` gets the 401 challenge, and the client signs in through the broker.
 
-`visibleTools` caches tool lists by a digest of the bearer for 60 s (`:397-418`). A Microsoft token
+`visibleTools` caches tool lists by a digest of the bearer for 60 s (`:397-415`). A Microsoft token
 changes hourly, so the cache works as it does for keys. `grantedActions` reads `getMe`, which
 reports the kind's scopes; no change.
 
@@ -843,7 +994,7 @@ public interface ISelvaTokenSource
 }
 ```
 
-A key is a `StaticTokenSource`, whose `RenewAsync` returns null. In `SendJsonAsync` (`:203-261`), a
+A key is a `StaticTokenSource`, whose `RenewAsync` returns null. In `SendJsonAsync` (`:203-263`), a
 401 with `invalid_token` and a non-null `RenewAsync` sends the request once more with the new
 token. `build()` is already a factory, so multipart content is rebuilt. The public constructor
 keeps a `string? token` overload for the anonymous and key paths.
@@ -853,13 +1004,19 @@ keeps a `string? token` overload for the anonymous and key paths.
 | Member                             | Change                                                                                                                                                                                                                                                                                                                                 |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SignInAsync` (`:211`)             | Hands the `SelvaTokenSet` to `CompleteAsync`; stores `ApiKeys = metadata.ApiKeysSupported` on the record.                                                                                                                                                                                                                              |
-| `CompleteAsync` (`:499-553`)       | With a refresh token: the OS store gets the envelope, memory gets the access token and its expiry; the record gets `Auth = "refresh"`, `SignInId = Guid.NewGuid()`, `ExpiresAt = null`. A key is stored as today.                                                                                                                      |
-| `Session` (`:121-147`)             | A refresh account is signed in while its envelope is stored; `IsExpired` (`:632`) applies to keys only. `SelvaSession` gains `Tokens: ISelvaTokenSource` and `SignInId` (the record's `SignInId`, else `TokenId`).                                                                                                                     |
+| `CompleteAsync` (`:499-551`)       | With a refresh token: the OS store gets the envelope, memory gets the access token and its expiry; the record gets `Auth = "refresh"`, `SignInId = Guid.NewGuid()`, `ExpiresAt = null`. A key is stored as today.                                                                                                                      |
+| `Session` (`:120-149`)             | A refresh account is signed in while its envelope is stored; `IsExpired` (`:632`) applies to keys only. `SelvaSession` gains `Tokens: ISelvaTokenSource` and `SignInId` (the record's `SignInId`, else `TokenId`).                                                                                                                     |
 | token source for a refresh account | `GetAsync`: the memory token if it has 60 s left, else refresh. Refreshes run one at a time per origin. Success: save the new envelope (OS store, else memory), keep the access token in memory. `GrantRevoked`: `Forget(origin, "Your sign-in to … ended. Sign in again.")`, return null. Any other failure: throw, keep the account. |
-| `VerifyAsync` (`:364-419`)         | Goes through the token source; the `tokenId` backfill (`:398-406`) skips refresh accounts.                                                                                                                                                                                                                                             |
-| `SignOutAsync` (`:421-452`)        | A refresh account sends nothing: `Forget(origin, null)`. Microsoft's refresh token can't be revoked from here, and the sealed envelope dies with the store entry.                                                                                                                                                                      |
-| `UseApiKeyAsync` (`:323-362`)      | Record says `ApiKeys == false` → message "This Selva signs in with Microsoft. Use Sign in." and nothing is sent.                                                                                                                                                                                                                       |
-| `Snapshot` (`:85-119`)             | `ApiKeys` from the record (true when unknown).                                                                                                                                                                                                                                                                                         |
+| `VerifyAsync` (`:364-415`)         | Goes through the token source; the `tokenId` backfill (`:397-407`) skips refresh accounts.                                                                                                                                                                                                                                             |
+| `SignOutAsync` (`:421-451`)        | A refresh account sends nothing: `Forget(origin, null)`. Microsoft's refresh token can't be revoked from here, and the sealed envelope dies with the store entry.                                                                                                                                                                      |
+| `UseApiKeyAsync` (`:323-357`)      | Record says `ApiKeys == false` → message "This Selva signs in with Microsoft. Use Sign in." and nothing is sent.                                                                                                                                                                                                                       |
+| `Snapshot` (`:85-118`)             | `ApiKeys` from the record (true when unknown).                                                                                                                                                                                                                                                                                         |
+
+Two more places send or read what a refresh account must not. `RevokeQuietlyAsync` (`:586-598`)
+sends `DELETE /api/v1/me/token` when `CompleteAsync` fails after a sign-in; for a refresh account it
+sends nothing, like `SignOutAsync`. `OAuthCallback` (`Services/OAuthCallback.cs:106-111`) keeps
+treating `access_denied` as a cancelled sign-in, but shows `error_description` as the reason when
+the redirect carries one (§5.3).
 
 `SelvaAccountRecord` (`Services/SelvaAccountsFile.cs:11-29`) gains `auth`, `signInId` and
 `apiKeys`; none is secret. `SelvaUploadCoordinator` (`Features/UIBuilder/Services/SelvaUploadCoordinator.cs:449-458`)
@@ -886,9 +1043,12 @@ The macOS keychain has no such limit and stays as it is. `MemoryCredentialStore`
 
 `SelvaAccount` in `packages/schemas/wire-schema.json:260` gains `apiKeys: boolean` (optional, so an
 older plugin's message still validates), then `pnpm generate`.
-`SelvaAccountSection.svelte` hides the paste-a-key control when `apiKeys === false`;
-`messageSchemas.ts` and `dev/mock-grasshopper.ts` follow the schema. Without an expiry, the
-section shows no "expires on" line.
+`SelvaAccountSection.svelte` hides the "Use an API key" button (`:157-164`) when
+`apiKeys === false`. The key itself is typed into a Rhino dialog
+(`Features/UIBuilder/Services/SelvaUploadCoordinator.cs:181-196`), which then never opens.
+`messageSchemas.ts` (a hand-written zod object, `:213-227`) and `dev/mock-grasshopper.ts` gain the
+field by hand. Without an expiry, the section shows no "Signed in until" line, which is already
+conditional (`:59-63`).
 
 ---
 
@@ -896,9 +1056,15 @@ section shows no "expires on" line.
 
 Nothing in Selva depends on Application Proxy. What its publication needs is operator work and goes
 into `docs/self-hosting/providers/entra.md`: `/mcp`, `/oauth/` and `/.well-known/` published as
-passthrough path apps, the rest pre-authenticated, and the three questions the plan leaves to a
-test on the test instance. A 302 from pre-authentication in front of `/api/v1` reaches the plugin as
-"Selva answered with a redirect" (`SelvaApiClient.cs:240-246`), which names the problem.
+passthrough path apps, the rest pre-authenticated, and the questions the plan leaves to a test on
+the test instance. A 302 from pre-authentication in front of `/api/v1` reaches the plugin as
+"Selva answered with a redirect" (`SelvaApiClient.cs:240-247`), which names the problem.
+
+Two limits from Microsoft's documentation go on the same page. Application Proxy ends a request
+after 85 seconds, 180 with the long setting, so an MCP call that waits on a slow solve has to
+finish inside that. And Microsoft warns that altering the API permissions Application Proxy set on
+the app registration breaks pre-authentication: the exposed scopes and the Graph permissions are
+added beside them, and nothing it set is edited or removed.
 
 ---
 
@@ -907,7 +1073,9 @@ test on the test instance. A 302 from pre-authentication in front of `/api/v1` r
 - Logged: `userId`, `clientKind`, `tokenId` (`entra:<uti>`), the failure reasons named in this
   spec, Entra's `error` and `error_codes`. Never: an access token, a refresh token, an envelope, a
   code, claims other than `tid`/`oid`, `error_description`, UPNs, client names.
-- Stored: nothing new. The refresh envelope sits with the client; the code lives 60 s in a URL and
+- In memory: the issued-token list (§3.6), with token ids, client ids and user ids for about an
+  hour, gone at a restart.
+- On disk: nothing new. The refresh envelope sits with the client; the code lives 60 s in a URL and
   is sealed. `oauth.client_authorized` goes to the audit log with ids only, like the events already
   there, so the data-privacy inventory gains no new store. Its line on the audit log names the event.
 - The role sync writes `roles` and `rolesAt` on the existing link (entra-and-groups §5.5), no more
@@ -928,14 +1096,20 @@ Against a fake IdP (the provider's `fetch` seam and a local key set):
 - `claims` refuses a `selva_` key, a two-segment string and anything over 8 KiB; accepts a JWT shape.
 - `verify` refuses, as `invalid`: `alg` HS256 and `none`; a `nonce` header; a bad signature;
   another tenant's `iss` or `tid`; `ver` 1.0; another `aud`; another `azp`; `azpacr` 0; no `scp`;
-  both scopes; a Graph-only scope.
+  a Graph-only scope.
+- `verify` of a token with both Selva scopes returns both `kinds`; with one scope, that one.
 - `verify` returns `expired` past `exp` plus skew, and accepts within the skew.
 - `verify` returns `unlinked` for an unknown `oid`; `roles` missing → `[]`.
 - `tokenId` is the provider id, a colon and `uti`.
-- `authorizationUrl` carries the kind's two scopes, PKCE S256, `state` and the exact redirect URI;
+- `authorizationUrl` carries `offline_access`, the kind's scope and Graph `User.Read`, PKCE S256,
+  `state` and the exact redirect URI;
   a foreign redirect URI throws.
 - `redeemCode` and `refresh`: IdP `invalid_grant` → `refused`; 503 twice → `unavailable`; no
-  `refresh_token` in the answer → `refused`; a token of the other kind → `invalid`.
+  `refresh_token` in the answer → `refused`; a token without the requested kind's scope →
+  `invalid`.
+- `redeemCode` and `refresh` for a `managed` link: a second redemption for Graph, one `memberOf`
+  call afterwards, and the refresh token of the second answer returned. For an unmanaged link: no
+  second redemption. A failed second redemption keeps the first answer.
 
 Run by `entra`.
 
@@ -950,6 +1124,9 @@ Run by `entra`.
 - Brokered code: redeemed once; the answer carries Microsoft's access token and an envelope, never
   the code's refresh token; `scope` is the kind's.
 - Brokered code with no `broker` option → `invalid_grant`.
+- Brokered code whose redeem answers `temporarily_unavailable`: 503, and the code is spent.
+- Issued-token list: `lookup` returns what `remember` noted until the token's expiry, then null; at
+  `max` the oldest entry goes; `connectionIdFor` is a UUID, equal for equal inputs.
 - Refresh: an envelope from another client id → `invalid_grant`; one sealed for another origin →
   `invalid_grant`; one sealed with `previousSecret` opens; a tampered byte → `invalid_grant`.
 - Refresh rotates: the new envelope differs and holds the new refresh token.
@@ -969,22 +1146,31 @@ Run by `entra`.
 - A hand-granted option survives a refresh whose token carries no role.
 - `redeem` whose refreshed token names another user → `invalid_grant`.
 - `redeem` never calls `touchLastLogin`.
+- `redeem` notes the token: `issued.lookup` returns the kind, the client and a `connectionId` that
+  is the same after a second redeem.
+- A `managed` user in no linked group → `invalid_grant`, and nobody is disabled; in one → admitted
+  and `syncDirectoryGroups` called; a failed group read admits; an unmanaged user is not read.
 
 ### 10.5 `resolveProviderBearer`
 
 - A `selva_` key and a missing header → `none`.
 - `kinds: []` → 403 before `verify` is called.
-- An MCP token with `kinds: ['grasshopper']` → 403 `insufficient_scope`.
+- A token the list has as `mcp`, on a path with `kinds: ['grasshopper']` → 403
+  `insufficient_scope`, though its `scp` holds both scopes.
+- A verified token the list doesn't know (a restart) → 401 `invalid_token`; one noted for another
+  user → 401.
 - Disabled user → 401; option missing → 403 `BEARER_NOT_ALLOWED`; option withdrawn between two
   requests → the second is refused.
 - No membership → 403; ok → `actingOrgId` = first membership, `platformPermissions` empty,
-  `apiScope.source` `'provider'`, scopes from `CLIENT_KIND_SCOPES`.
+  `apiScope.source` `'provider'`, `apiScope.tokenId` the connection id, scopes from
+  `CLIENT_KIND_SCOPES`.
 - A rejected token with a valid session cookie on the request is still rejected (the hook test
   below asserts the cookie is never read).
 
 ### 10.6 Consent and handlers
 
-- `brokerConsentOffer`: `no_org`, `not_allowed`, and one level with the kind's scopes; never mints.
+- `brokerConsentOffer`: `no_org`, `not_linked` for a password-only account, `not_allowed`, and one
+  level with the kind's scopes; never mints.
 - `revokeOwnApiToken` with a provider context → 400, store untouched.
 - `getMe` reports `source: 'provider'`.
 - `mayHoldApiTokens` with `refuseAllApiTokens`: minting refused, the token page hidden, an
@@ -992,12 +1178,16 @@ Run by `entra`.
 
 ### 10.7 Routes and hook
 
-- `/oauth/authorize` under a broker: no option → problem text; approve sets `oauth_state` with
+- `/oauth/authorize` under a broker: no option → problem text; approve sets `oauth_state_broker` with
   `p: broker` and redirects to Microsoft; a 4 KB DCR id → 400; no API key is minted.
 - `/auth/oauth/callback`, `p: broker`: each row of §5.3, including another Microsoft account →
   `access_denied` with the description, and a session for another user → 403. The ok row emits
   `oauth.client_authorized` once and touches `lastLoginAt`.
 - `/oauth/token`: `refresh_token` grant end to end with a fake broker.
+- Cross-site check: a multipart POST with a provider token and no `Origin` reaches step 4; the same
+  request with any other non-key bearer is still refused.
+- After the issued-token list is cleared, a request with a valid token → 401 `invalid_token`; after
+  a renewal the new token passes.
 - Hook: provider token on `/api/v1` → `locals.ctx` narrowed; on `/library` → 403; on `/mcp` with a
   Grasshopper token → 403 with `insufficient_scope` and `resource_metadata`; an invalid token on
   `/mcp` → 401 with `resource_metadata`; a `selva_` key under Entra → 403 `API_TOKEN_HOLDER_REFUSED`;
@@ -1017,7 +1207,8 @@ Run by `entra`.
   access token is refreshed before the request; two concurrent requests refresh once; `GrantRevoked`
   forgets the account with the message; a network failure keeps it; sign-out sends nothing;
   `UseApiKeyAsync` refuses when `ApiKeys` is false; `SignInId` survives a refresh.
-- `CredentialStoreTests` (Windows only, as the existing ones): a 6 KB secret round-trips; shrinking
+- `CredentialStoreTests` (`[WindowsFact]`; the existing OS round trip is `[OsCredentialStoreFact]`
+  and runs on macOS too): a 6 KB secret round-trips; shrinking
   it deletes the old pieces; a missing piece loads as null; `Delete` removes all.
 - `SelvaUploadServiceTests`: a dialog opened before a refresh still uploads.
 
@@ -1025,7 +1216,8 @@ Run by `entra`.
 
 ## Where the spec goes beyond the plan
 
-The plan stays as it is. Each point below was agreed with the owner on 2026-12-02.
+Each point below was agreed with the owner on 2026-12-02. The plan carries the decisions; this list
+keeps the reasons.
 
 1. **The code carries only Microsoft's refresh token.** The plan seals both tokens into it. With
    both, the redirect to the client grows to about 5 KB, which some servers in front of a client's
@@ -1051,7 +1243,18 @@ The plan stays as it is. Each point below was agreed with the owner on 2026-12-0
 8. **A mismatched Microsoft account answers the client with `access_denied`,** rather than a Selva
    page, so the client stops waiting.
 9. **Discovery says keys are off** with `selva_api_keys_supported: false`, which is how the plugin
-   knows to hide the paste field. The plan says "when discovery says keys are off" without naming
+   knows to hide the key button. The plan says "when discovery says keys are off" without naming
    the field.
 10. **`ENTRA_API_IDENTIFIER`, optional.** Selva builds the scope from the client id by default; the
     variable takes the Application ID URI where a tenant refuses that form.
+11. **The client kind comes from Selva's own list, not from `scp`.** Entra puts every consented
+    scope into each token, so a token asked for with `Selva.Mcp` carries `Selva.Grasshopper` too.
+    A second app registration would separate them by `azp`; the owner ruled that out. Selva notes
+    the kind when it hands a token out (§3.6).
+12. **Every renewal reads the person's groups.** A refresh token outlives the 8-hour browser
+    session, and Microsoft doesn't document that redeeming one fails after unassignment. Selva
+    checks at each renewal instead of waiting for an admin to press Refresh.
+13. **`apiScope.tokenId` is a connection id,** stable across renewals. The rate limit and
+    idempotency keys hang on it, and a Microsoft token's own id changes every hour.
+14. **The cross-site form check exempts a provider token.** It exempted only `selva_` keys, and
+    the plugin's uploads are multipart with no `Origin`.

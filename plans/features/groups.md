@@ -49,6 +49,10 @@ baseline and all sources.
   org-removal cascade: the reconcile removes it only when no source, no baseline and no project
   membership of the user in that org is left.
 
+- **The baseline keeps the role, not the permissions.** A role change by the reconcile resets the
+  org permissions to the new role's defaults, as every role change does. A custom grant on a row
+  that a group raises and later drops is gone and has to be set again.
+
 Identity-provider roles that grant platform permissions follow the simpler rule in the Entra plan:
 permissions are a set, and one held by hand is never recorded as provider-owned.
 
@@ -74,12 +78,15 @@ It runs:
   for example an Entra group object id). Members come from the auth provider's `directory`
   capability and can't be edited in Selva. A directory refresh reads every linked group's
   members. A sign-in asks only which linked groups the signed-in user is in
-  (for Entra `/me/checkMemberGroups`, which `User.Read` covers, 20 groups per call) and updates that
+  (for Entra `/me/memberOf`, direct memberships only, which `User.Read` covers) and updates that
   one user.
 - **A group that only grants org `member` is an access group.** In the Entra plan, the linked
   groups decide who the directory refresh disables, so every Entra group assigned to the app
   should be linked here, if only as an access group.
 - **Groups with hidden membership can't be linked:** a delegated call can't read their members.
+- **Whoever manages the directory group hands out the grant.** In Entra a group's owners add
+  members without IT. Link only groups whose membership the right people control, above all for a
+  group that grants org `admin`.
 
 ### Storage is an optional store
 
