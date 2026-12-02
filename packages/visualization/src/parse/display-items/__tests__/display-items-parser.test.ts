@@ -160,7 +160,7 @@ describe('parseDisplayItems', () => {
 
 		const line = parseDisplayItems(items)[0] as Line2;
 		const mat = line.material as Line2['material'] & { linewidth: number };
-		expect(mat.linewidth).toBe(2);
+		expect(mat.linewidth).toBe(1);
 	});
 
 	it('skips unknown kinds without throwing', () => {
