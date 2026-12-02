@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Metal in the Rhino panel's viewer no longer turns black after the panel is resized across its narrow layout. The layout swaps viewers, and the new one kept the old one's reflections, which were already freed.
+
 ## [0.26.0] - 2026-12-01
 
 ### Added
