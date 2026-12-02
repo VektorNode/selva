@@ -7,7 +7,10 @@ import { materialParams } from './appearance.js';
 
 import type { DisplayCurve } from '../types';
 
-const DEFAULT_LINE_WIDTH = 2;
+// Every pixel across a fat line takes its centreline's depth. Beside a surface seen at a shallow
+// angle, a pixel off that centre lands where the surface is already farther away and draws
+// through it: at 2 px, engraving 2.3 mm under a cover showed through it from 6 m.
+const DEFAULT_LINE_WIDTH = 1;
 
 /** Two vertices — the shortest renderable polyline. */
 const MIN_POSITIONS = 6;

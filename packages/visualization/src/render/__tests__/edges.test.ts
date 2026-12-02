@@ -111,22 +111,33 @@ describe('addEdges', () => {
 		expect(hits).toHaveLength(0);
 	});
 
-	it('biases the lines toward the camera with no slope term, and never touches the surface', () => {
-		// Regression: the surface used to be pushed back with a slope-scaled offset (factor 1). The
-		// slope term scales with dZ/dpixel, which is huge on a grazing face, so surfaces receded
-		// further than the gaps between stacked parts and geometry behind a wall drew through it.
-		// The bias now lives on the lines, units-only, so it is bounded regardless of view angle.
-		const mesh = meshWithBox();
-		const surfaceBefore = { ...(mesh.material as THREE.Material) };
-		const [overlay] = addEdges(mesh);
+	it('biases the lines toward the camera with no slope term', () => {
+		const [overlay] = addEdges(meshWithBox());
 		const lineMat = overlay.material as LineMaterial;
-		const surfaceMat = mesh.material as THREE.Material;
 
 		expect(lineMat.polygonOffset).toBe(true);
 		expect(lineMat.polygonOffsetUnits).toBeLessThan(0); // negative = toward the camera
 		expect(lineMat.polygonOffsetFactor).toBe(0); // no slope term — the grazing-angle blowout
-		expect(surfaceMat.polygonOffsetFactor).toBe(surfaceBefore.polygonOffsetFactor);
-		expect(surfaceMat.polygonOffsetUnits).toBe(surfaceBefore.polygonOffsetUnits);
+	});
+
+	it('pushes an unbiased surface back only while it carries edges', () => {
+		// Without edges the push only lets curves behind a grazing face show through.
+		const mesh = meshWithBox();
+		const twin = new THREE.Mesh(mesh.geometry, mesh.material);
+		const root = new THREE.Group().add(mesh, twin);
+		const surfaceMat = mesh.material as THREE.Material;
+		expect(surfaceMat.polygonOffset).toBe(false);
+
+		addEdges(root);
+		expect(surfaceMat.polygonOffset).toBe(true);
+		expect(surfaceMat.polygonOffsetFactor).toBeGreaterThan(0);
+
+		removeEdges(mesh); // the twin still shares the material and keeps its edges
+		expect(surfaceMat.polygonOffset).toBe(true);
+
+		removeEdges(root);
+		expect(surfaceMat.polygonOffset).toBe(false);
+		expect(surfaceMat.polygonOffsetFactor).toBe(0);
 	});
 
 	it('leaves a look preset’s own polygonOffset intact through an add/remove cycle', () => {
