@@ -7,32 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.26.0-beta.1] - 2026-11-24
+## [0.26.2] - 2026-12-02
+
+### Fixed
+
+- Curves under a surface no longer show through it in the panel's viewer, such as engraving on a sheet covered by another one, seen from a few metres away. Curves now draw 1 px wide unless they set their own width, as in Rhino. Every pixel across a wider line took the depth of its centre, and beside a surface seen at a shallow angle the outer pixel landed in front of it.
+- With edges off, a part just behind a surface seen at a shallow angle no longer shows through it. Surfaces are pushed back in depth only while edge lines are shown, where the push keeps crease lines at full width.
+
+## [0.26.1] - 2026-12-02
+
+### Fixed
+
+- Metal in the Rhino panel's viewer no longer turns black after the panel is resized across its narrow layout. The layout swaps viewers, and the new one kept the old one's reflections, which were already freed.
+
+## [0.26.0] - 2026-12-01
 
 ### Added
 
 - On Rhino.Compute, the plugin reads what a definition holds beyond its form, for Selva's version history: the plugins it was saved with and which the server loaded, its components and whether they are obsolete, values set on the canvas, script fingerprints and wiring. It also reads a script's code on request for a code diff. Scripts and panels that look like they hold a credential are flagged by rule name; the matched text never leaves the file.
 - UI schema 2.22.0: a Get Geometry, Get Point, Get Line or Get Plane input saves its `atMost`, and a Get Geometry its type filter as `geometryTypes`. Both follow the param on every save. Selva reads them to offer its drawing tools only on inputs that take curves or points, and to stop at the count the input takes. A schema saved at 2.21.0 loads unchanged and gains both on its next save.
 - UI schema 2.21.0: a number input can carry a `unit` (e.g. "mm"), set in the builder and shown after the value. A schema saved at 2.20.0 loads unchanged.
-
-### Fixed
-
-- Display no longer hangs a Rhino 9 solve on a long, thin face such as a sheet-metal bend. Rhino 9's mesher never returned on one under its default settings, holding a Compute worker until it was restarted. Without its own Meshing Settings, Display now meshes with Rhino's defaults minus the grid aspect ratio; ordinary geometry gets the same mesh as before.
-
-### Security
-
-- On Rhino.Compute, Get File and Get Image refuse a file path that arrives in the solve request. A caller could name any file on the server's disk, or a UNC share that then received the server's credentials; share-link visitors could too. A request now names only data it sends or a URL. Paths wired into the component on the canvas, and files picked in Rhino, work as before.
-
-## [0.25.2] - 2026-11-17
-
-### Fixed
-
-- A definition saved with a newer plugin (for example a beta) no longer fails on a Selva server as "authored with a newer Selva plugin": the plugin restamps a newer minor schema format to its own.
-
-## [0.25.1-beta.1] - 2026-11-13
-
-### Added
-
 - Preview solves, for a schema with `previewSolves` on. A Rhino.Compute solve sent as a preview skips each Selva file component whose every recipient is a Context Bake the layout shows only as a Download, and lists those outputs in the verdict's `deferred`. A file component that feeds a Download but also anything else is made every solve; on the canvas a remark says why.
 - Solve Mode (Selva › Utilities): its `Preview` output is true in a preview solve, to gate production-only work above the file components.
 - Options Table (Selva › Utilities): one table of valid combinations fills Get Dynamic Value Lists that depend on each other. Table takes delimited text, one combination per line under a header line, so a Panel pasted from a spreadsheet works as is. Wire the output into the first input, that one into the next, and so on, and into a Context Bake. Each input reads the column named like it (else the next free column), offers the values the picks before it leave, and resolves its own pick in the same solve. One input may feed several, which then narrow independently. An input wired into By, such as a Get Value List or a Get Boolean, narrows the table without being filled from it. Columns no input reads stay in Grasshopper. An input that a Repeat is wired into as well narrows once per row. The web UI narrows the lists itself, without a solve. It only shapes the form: the inputs output plain text, so the definition still solves with the component deleted and the inputs swapped for Value Lists.
@@ -41,16 +35,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A Get Dynamic Value List wired from Set Dynamic Value List, Options Table or Repeat resolves its pick in the same solve: a pick still offered stays, anything else takes the first option, with a remark. A chain of lists solves once instead of once per link. Set Dynamic Value List finds its target from that wire. With only a target picked in the builder it works as before, and a remark suggests the wire unless the options are computed from that input.
-
-- The Rhino panel's launcher page follows the web UI's design tokens: surface, raised and well fills, the shared borders and radii, and a neutral accent. The green accent and the text-colour tints are gone, and the icon tile is neutral.
 - Bake Files creates nested folders for a file name with slashes, the way the web download already did. A file name whose last part can't be a file name (`C:x`, `..`, `plan:v2`, `nul`) fails the bake with an error instead of writing somewhere unexpected.
 - An older saved UI schema keeps its saved `lastModified` when loaded; it changes on the next save.
 
+### Fixed
+
+- Display no longer hangs a Rhino 9 solve on a long, thin face such as a sheet-metal bend. Rhino 9's mesher never returned on one under its default settings, holding a Compute worker until it was restarted. Without its own Meshing Settings, Display now meshes with Rhino's defaults minus the grid aspect ratio; ordinary geometry gets the same mesh as before.
+
 ### Security
 
+- On Rhino.Compute, Get File and Get Image refuse a file path that arrives in the solve request. A caller could name any file on the server's disk, or a UNC share that then received the server's credentials; share-link visitors could too. A request now names only data it sends or a URL. Paths wired into the component on the canvas, and files picked in Rhino, work as before.
 - Image and file URL inputs refuse an IPv6 address that wraps a private or link-local IPv4 address (NAT64, 6to4, IPv4-compatible, IPv4-translated, Teredo), which could reach a cloud metadata endpoint.
 - Get Server File refuses a path that leaves the data folder through a symlink or junction.
 - Bake Files keeps every file inside its base folder: a Sub Folder segment containing `: < > " | ? *` or a control character, ending in a dot, or naming a Windows device (`CON`, `NUL`, `COM1`) is dropped, and a file name like `../../x` can no longer escape.
+
+## [0.25.2] - 2026-11-17
+
+### Fixed
+
+- A definition saved with a newer plugin (for example a beta) no longer fails on a Selva server as "authored with a newer Selva plugin": the plugin restamps a newer minor schema format to its own.
 
 ## [0.25.1] - 2026-11-06
 

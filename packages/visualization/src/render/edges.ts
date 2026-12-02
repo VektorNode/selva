@@ -19,6 +19,7 @@ import {
 	type ResolvedOptions
 } from './edges/options.js';
 import { MaterialPool, buildEdgeOverlay } from './edges/overlay.js';
+import { pushSurfaceBack, restoreSurface } from './edges/surface-offset.js';
 
 /**
  * Crisp boundary/crease edges overlaid on meshes, rendered as fat `LineSegments2` (controllable
@@ -96,6 +97,7 @@ function attachOverlay(
 	const fade = resolved.distanceFade && entry.segmentCount <= resolved.maxSegments;
 	const overlay = buildEdgeOverlay(entry, materials.for(mesh, fade), fade);
 	mesh.add(overlay); // child → inherits transform, disposed with the parent subtree
+	pushSurfaceBack(mesh);
 	followHiddenMembers(overlay, mesh, edges);
 	return overlay;
 }
@@ -191,8 +193,7 @@ export function removeEdges(root: THREE.Object3D): number {
 	for (const overlay of overlays) {
 		overlay.geometry.dispose(); // each overlay owns its line geometry outright
 		materials.add(overlay.material as LineMaterial);
-		// Nothing to undo on the parent mesh: the depth bias lives entirely on the overlay's own
-		// material, so surfaces keep whatever polygonOffset their look preset configured.
+		if (overlay.parent instanceof THREE.Mesh) restoreSurface(overlay.parent);
 		overlay.removeFromParent();
 	}
 	materials.forEach((material) => material.dispose());

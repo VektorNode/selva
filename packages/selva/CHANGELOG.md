@@ -1,5 +1,232 @@
 # @selvajs/selva
 
+## 4.21.2
+
+### Patch Changes
+
+- 9251a1f: Curves under a surface no longer show through it from a distance, such as engraving on a part covered by another sheet. Curves now draw 1 px wide by default, as in Rhino, unless the item sets its own width. Surfaces are also pushed back in depth only while edge lines are shown.
+
+## 4.21.1
+
+### Patch Changes
+
+- f8d9480: Metal no longer renders black after the layout swaps viewers (e.g. resizing the Rhino panel across the narrow breakpoint): a mesh still pointing at the previous viewer's disposed studio probe now gets the current one.
+
+## 4.21.0
+
+### Minor Changes
+
+- ac7c225: Long solves no longer depend on proxy timeouts. The solve routes take `Prefer: respond-async`: they answer `202` with a solve id at once, and `GET /api/v1/solves/{id}?wait=25` long-polls for the result (`DELETE` cancels it). A solve nobody polls for 60 s is cancelled. The web app solves this way. `createComputeFetchSolveFn` takes `respondAsync`, and `@selvajs/solve/server` exports `AsyncSolveStore` and `wantsAsync`. Selva now waits 60 s past the Compute server's timeout instead of 5 s, so Compute ends a solve, not Selva.
+- 41a4c29: A solve can now come back as a binary frame that carries each display mesh as raw bytes, not base64 inside JSON. The server no longer gzips megabytes of base64, and the browser no longer holds the whole body as text and decodes it on the main thread. Only a client that sends `Accept: application/vnd.selva.solve+binary` gets it; everything else keeps getting JSON. `createComputeFetchSolveFn` asks for it whenever `meshes` is set. `SolveEngine.solve` takes `accept`, and `@selvajs/solve/server` exports `responseVariant`. Mesh normals are now normalized `Int16Array`s, half the memory on the CPU and the GPU. The solve debug log now reports bytes on the wire, parse and mesh time, and triangle, vertex and geometry-memory totals. A signed-in caller now also gets the VektorNode fork's `X-Compute-Profile` (the slowest Grasshopper components), and the debug log prints it; a share-link caller does not, since component names describe the definition. `ServerTiming` gains `wait`, the fork proxy's wait for a free child, and the log shows it inside `queue+link`. `@selvajs/solve/server` exports `computeProfileHeader` and `COMPUTE_PROFILE_HEADER`.
+- 6d8dc82: Get Line, Get Point and Get Geometry inputs work on Selva. The form offers Point, Line, Polyline and Curve, drawn in the viewer with vertex and grid snaps, typed lengths (`1250` or `1250<45`), Shift angle lock, undo and editable dimension labels, plus import from DXF and 3DM. Values reach Rhino.Compute as stock Get Point and Get Line JSON or Rhino archive JSON, so the Compute fork needs no change.
+
+  - New package `@selvajs/sketch`: `/model` (curve and point types, math, Grasshopper paths), `/io` (DXF reader, rhino3dm codec, 3DM reader), `/tool` (the draw tool for a `@selvajs/visualization` viewer, with `createCurveLayer` and `createPointPicker` it is built from, and `DrawModeSpec` for a host's own shapes). An item can carry a `path`, sent as a data tree branch, and `attributes`, sent to a Get Geometry as Rhino user strings.
+  - `@selvajs/schemas`: UI schema 2.22.0. `SchemaInput` gains `geometryTypes` (a Get Geometry's type filter) and `atMost`, written by the plugin from the param. Selva offers the curve and point tools only where the filter lets them through and stops at `atMost`; a schema saved earlier has neither and is offered both without a limit. `GeometryKind` moved from the wire schema to the UI schema; the export is unchanged. Roll out in the usual order: Selva app, then the Compute server's plugin, then authors' plugins.
+  - `@selvajs/ui`: `ComputeApp` takes `loadRhino`. Pass a rhino3dm loader to enable Get Geometry inputs and 3DM import; without it only Get Line and Get Point inputs and DXF work. `onReady` gives `getSketch()`, a `SketchController` that reads and replaces an input's items, starts a draw mode and undoes; `getSketchContext` reaches it from a client slot. `layoutItemKind` returns the new `'sketch'` kind for an input that takes lines, points or curves, supported on both hosts; `'geometry'` now means the rest, and `drawableKinds` says what an input takes.
+  - `@selvajs/compute`: `Line`, `Point` and `Plane` are known input types, parsed like `Geometry` (`GeometryInputType.paramType` widens to all four). They were reported as an unknown paramType and lost their default, so a Get Line that takes several lines showed none of the definition's own.
+  - `@selvajs/visualization/render` exports `raycastVisible`, the BVH pick the measure tool uses.
+
+- 28e2b9a: The updater refuses a release that cannot read the deployment's data, before it stops the app. Each release declares a data format (`selva.dataFormat` in `package.json`; 4.21.0 is format 2, releases without the field are format 1), and a target on a lower format than the installed one is refused with exit code 10. The System page shows the block instead of the Update button. Before, switching from a 4.21.0 beta back to 4.20.0 left stored Compute API keys unreadable. [Going back to an older release](https://github.com/VektorNode/selva/blob/main/docs/self-hosting/deployment/admin.md#going-back-to-an-older-release) has the manual steps.
+
+  A boot whose database schema handshake fails no longer re-seals Compute API keys. The updater rolls that boot back to the previous version, which could not read keys already re-sealed.
+
+- 6ef880e: A definition can save the view it opens in. Schema format 2.23.0 adds `viewerOptions.camera`: a direction the viewer looks along and zooms to fit, so the angle holds when the model changes size, plus an optional exact position and target.
+
+  - The builder's viewer settings gain "Default view": "Use view from Preview" saves the view Preview last showed, "Keep exact position" stores its position too, and "Clear" drops it.
+  - Selva's viewer, the plugin's preview and the MCP 3D view open the first solve in that view.
+  - `selva_capture_preview` gains a `default` view, now its default: the saved view, or iso without one. `captureSolve` takes the saved view as `camera`.
+  - `CameraController` gains `getCameraView` and `setCameraView`, and `CameraView` is exported from `@selvajs/visualization/render`. `ViewerConfig` takes `camera`.
+
+- 37f3062: Definition versions show what is inside the file, not only its form. Checking or uploading a version lists the plugins it was saved with and which the Compute server lacks or runs at another version, obsolete components, and scripts or panels that look like they hold a secret. A plugin the server lacks blocks the upload, because its components would be dropped and solves would succeed with outputs missing; the uploader can override it, and the version list then shows "needs <plugin>" until the version is read again with the plugin installed. Comparing two versions shows, to editors only, plugins added or updated, components added and removed by type, scripts edited with lines added and removed and their code diff on request, values set on the canvas that changed, and rewiring. Script code is never stored: the inventory keeps per-line fingerprints and the diff reads both stored files through Compute.
+
+  - `@selvajs/schemas`: `DocumentInventory` and its parts in `wire-schema.json`; `inventoryWarnings`, `inventoryWarningText`, `summarizeInventory`, `diffInventories`, `inventoryDiffToMarkdown`, `countLineChanges` and `diffLines`.
+  - `@selvajs/compute`: `readSchemaResults` passes `inventory` through.
+  - `@selvajs/platform`: `DefinitionVersion.inventory` and `inventorySummary`, and `IDefinitionStore.setVersionInventory`. Lists carry the summary, never the inventory.
+  - `@selvajs/supabase-provider`: migration `20261116120000_selva_definition_version_inventory` adds `definition_versions.inventory` and `inventory_summary`.
+  - `@selvajs/server`: `extractSchemaForUpload` returns `{ schema, inventory }`; `fetchExtraction`, `fetchScriptSources`; handlers `refreshVersionInventory` and `getVersionScriptDiff`. Check, upload and changes responses carry `inventory`.
+  - `@selvajs/selva`: `POST /api/v1/definitions/{guid}/versions/{versionId}/inventory`, `GET /api/v1/definitions/{guid}/versions/{versionId}/scripts/{scriptId}`, and `acceptMissingPlugins` on definition and version uploads.
+
+  Needs the VektorNode Compute fork with FORK_CHANGES §26 and a Selva plugin that has `InventoryExtractor`. Older servers keep working without the inventory.
+
+- 1781cb5: `selva_capture_preview` takes free cameras (azimuth, elevation, zoom, target), several per call as separate pictures or one contact sheet, fits the camera to the geometry, and can hide layers or cut away the walls facing the camera. `selva_solve` reads computed lists back as each input's current options and pick, and charts as labels and numbers; `selva_describe_definition` says which lists are computed in the solve. A capture whose HDR can't be read renders with the generated environment instead of failing, and the Selva build fails when `baseHDR.hdr` is missing from `build/client`. The form model (`buildFormModel` and its helpers) moves to `@selvajs/schemas`; `@selvajs/ui` still exports it.
+
+  `captureSolve` resolves `images` (a PNG, label and cut-away list per camera) and `layers` in place of the beta's `pngs`.
+
+- 3bbc0fe: The MCP server can do what an agent setting up a definition needs, without falling back to the REST API:
+
+  - `selva_check_definition` lists the plugins a definition was saved with beside the versions its Compute server loaded, and names what will break: a missing plugin, a component the installed release lacks, obsolete components. `selva_recheck_definition` reads it again after an install. A solve that reports errors points at it.
+  - `selva_update_definition` edits the name, description, category and tags, and moves a definition to another project, by id or name.
+  - `selva_capture_preview` solves and renders the result in Selva's viewer, headless on the server, and returns the picture. `selva_set_cover_image` makes a preview (or a given image) the cover and shows the stored result; `selva_get_cover_image` shows the current one. Rendering needs a Chromium: `npx playwright install --with-deps chromium`, or `MCP_PREVIEW_BROWSER`.
+  - `selva_list_project_members` and `selva_create_project`.
+  - `selva_solve` returns a download link per output file instead of only its name, and clients that show MCP Apps draw the geometry in a 3D view.
+  - Listing and describing a definition say whether it can be solved (it has a live version) apart from whether the library lists it, instead of a `draft` status that read as "can't run".
+
+  `GET /api/v1/definitions/{guid}/image` returns the cover to an API key; `coverImage` is a browser URL that needs a session. A version's inventory records components the Compute server could not load, and its report gains `plugins` and `extractedWith`.
+
+- 1bff6e0: Previews cost less compute and show more:
+
+  - `selva_capture_preview` takes `views` (up to four) and returns a picture and preview id per view, all from one solve. It replaces `view`.
+  - `selva_solve` returns a solve id, held for an hour. `selva_capture_preview` with `solve` draws that result without solving again.
+  - `selva_capture_preview` takes a `look`, e.g. `night` to see a model's lamps, instead of always the definition's own.
+  - `captureSolve` takes `views` and resolves `pngs`, a PNG per view; `view` and `png` still work for one.
+
+- 31874ec: The MCP solve view lights and reads like Selva's own viewer, and `selva_solve` reads the outputs it used to report as a type count:
+
+  - The 3D view opens in the definition's look and background (`SolveViewData.look`, `background`). After each solve it fits the sun's shadows to the new geometry and lights glowing parts, so `night` shows a model's lamps. A look picker in the header switches look, and "Hide inputs" leaves only the model.
+  - `mountSolveViewer` takes `{ look, background }`; `SolveViewer` gains `setLook` and `redraw`; `toLook` and `LOOKS` are exported from `@selvajs/mcp/view`.
+  - A Dynamic Value List output is listed as the options it computed, under the label of the input they fill, and an Options Table as its valid combinations. The view's form offers those options instead of the author's defaults.
+  - A Plotly chart output is listed as its title and each trace's labels and values.
+  - `selva_capture_preview` no longer fails in a production build with `read_asset_missing` for the viewer's environment map.
+  - `selva_describe_definition` says a dynamic list's options come from the solve, and gives its defaults.
+
+- 3bbc0fe: More MCP tools, and what they needed underneath:
+
+  - `selva_check_upload`, `selva_upload_version` and `selva_create_definition` take a `.gh` or `.ghx` as base64. `selva_solve`, `selva_describe_definition` and `selva_capture_preview` take `version: 'draft'` or a version id, to try an upload before publishing it.
+  - `selva_list_versions` and `selva_compare_versions` show the history and what each version changed, in the form and inside the file. Rolling back is `selva_publish_definition` with an older id.
+  - `selva_describe_definition` lays the form out by group, with each group's description, number units, the conditions that show or hide an input, and output descriptions.
+  - The 3D view in MCP Apps clients draws the definition's inputs beside the geometry, to change and solve again.
+  - `selva_capture_preview` renders with the look and background the definition opens in, lit by the app's HDR.
+  - File links, geometry and previews are kept in the storage provider, so they survive a restart and work across instances.
+  - An upload whose file uses a component the Compute server's plugin release lacks is refused like one with a missing plugin, unless `acceptMissingPlugins`; the version summary lists such components as `unloadedComponents`.
+  - `GET /api/v1/projects/{id}/members` returns each member's `displayName`. Uploads are marked `x-long-running`, so MCP clients give them the solve timeout.
+
+- d7ae508: **Finding people and seeing their access is now in one place.**
+
+  - **People replaces Admin → Users.** Each row shows the person's role, instance permissions, projects and last sign-in. Search matches name, email, ID, organization and project, and you can filter by organization, instance permission and status.
+  - **Every person has their own page** with a link you can share. It shows their organizations, projects and platform project grants.
+  - **Manage access from that page.** Change instance permissions, and their role, permissions or membership in your current organization. Add them to projects, remove them, or change what they can do in each. Instance admins can do this for any project listed; others only for projects they own.
+  - **Invites moved to People.** Team → Members now redirects there for anyone who can manage instance users. Organization admins without that permission keep Team → Members.
+  - **Private projects stay private.** If you aren't a member of one, People counts it but doesn't show its name or let you change it.
+  - **One Settings area on single-organization instances** (`tenancy: 'single'`). Admin and Team merge into one menu, and organization filters and labels are hidden. Multi-organization instances keep both areas.
+
+  For integrators: `GET /api/admin/users/{id}/access` returns a person's access, and `@selvajs/server/organizations` adds `getUserAccess`, `listMembershipsByUser` and `listProjectsByUser`.
+
+- 32a5f6f: Preview solves: a definition can make its files when someone downloads them instead of on every edit. The UI schema gains `previewSolves` (schema 2.20.0, off when absent), set by the builder's "Make files on download" switch. With it on, the page solves each edit as a preview, and the plugin skips the file components whose only consumers are Download outputs. The outcome lists those outputs as `deferred`, and a click on Download runs one full solve of the inputs on screen.
+
+  `SolveOptions`, `SchedulerSolveOptions` and `GrasshopperComputeConfig` gain `solveMode` (`SolveMode`: `'preview' | 'full'`), sent to compute as `selvamode` for a preview only; the scheduler's cache key includes it. `SolveEngineSolveArgs.solveMode` is part of the single-flight key. `SolveBodySchema` gains `mode`, default `full`. `SolveOutcome` and `SolveResult` gain `deferred`. A `SolveFn` takes an optional third argument, `SolveCallOptions`. `SolveDriver.solve` takes `{ solveMode }`, and the new optional `solveFiles` runs the download solve outside the session. `SolveSession` gains `files`, `makeFiles()` and `cancelFiles()`. `OutputDisplay` reads them from a context `ComputeApp` sets. Needs the VektorNode compute fork 9.11.0 and a matching Selva plugin. Anything older ignores the mode and solves in full.
+
+- 692d4dc: Retention for audit events and solve metrics. `SELVA_AUDIT_RETENTION_DAYS` and `SELVA_SOLVE_METRICS_RETENTION_DAYS` (default 0: kept forever) set how long rows are kept; a janitor purges older ones at start and then daily. `IDataProvider.purgeExpired` is new and optional (`SupabaseDataProvider` implements it); `startRetentionJanitor` and `resolveRetentionPolicy` are exported from `@selvajs/server/ops`.
+- 62435f1: The `/setup` password form now needs the setup link. `npx selva setup-url` prints it on the server, and the scaffold prints it at the end; the link carries a token derived from `SELVA_HMAC_KEY` and stops working once an admin exists. Before, the form accepted any visitor on an unpinned instance, and on a pinned one it accepted whoever typed `BOOTSTRAP_INSTANCE_ADMIN_EMAIL`, which the page itself served. **Scripted first-run setups must post the token** (`token` form field). The page no longer serves the pinned email outside proxy-only auth, and two setups posted together now mint one admin. `@selvajs/platform/config` gains `setupToken`, `isSetupToken` and `setupUrl`.
+
+  **OAuth, email-link and proxy sign-ins need the setup link too when `BOOTSTRAP_INSTANCE_ADMIN_EMAIL` is unset.** Before, the first of them to arrive became instance admin on a single-tenant instance. Now an unpinned instance goes only to a sign-in from a browser that opened the setup link, which `/setup` remembers in a cookie for an hour, so an email link has to be opened in that browser. The same holds multi-tenant, where an unpinned instance could not be claimed at all before. A pinned email works as before. **Unpinned OAuth or proxy installs must open `npx selva setup-url` before the first sign-in.**
+
+- dc2ea57: The values saved in a definition's file are stored on its version (`DefinitionVersion.savedValues`) when it is uploaded, so a page renders them without asking Rhino.Compute, restarts included. A version uploaded before this, or whose read was still running, gets them from Compute once and stores them. `IDefinitionStore` gains `setVersionSavedValues`; Supabase needs the migration `20261120150000_selva_definition_version_saved_values`.
+
+  While a page still reads the saved values, it no longer solves on the stored defaults: the calculate button shows "Reading saved values…" and every solve, edits and exports included, waits. `ComputeApp` takes `solveHold` for this; `SolveSession` gains `hold(on)`.
+
+- 62435f1: **Supabase: signed-in sessions can no longer write to `selva` tables.** The anon key is publishable, so a user could call PostgREST with their own session JWT, and the RLS write policies allowed more than the app does: a version row naming another tenant's `.gh` (which Selva then solved or deleted with the service role), a project moved into another org or made public, a user added to an org without an invite, a removed project creator re-seated as owner, org compute servers written past the feature flag and the URL guard, and self-minted API tokens. Migration `20261113120000` revokes INSERT, UPDATE and DELETE from `anon` and `authenticated`, drops the write policies, and revokes EXECUTE on the functions that write. The stores now write with the service role after the app's checks; reads still run as the caller under RLS.
+
+  Fixed along the way, because they came from the same split: deleting a project left its definitions live with working share links; revoking an invite an admin could not have issued answered 204 and did nothing; org branding changed the stored image before a refused update; a project slug clash was never retried with a suffix; a deleted org's slug could not be reused.
+
+  Migration `20261113130000` takes tenant content away from `instance_admin` at the database: a staff session could read every tenant's private projects, definitions and schemas through PostgREST with no audit event, although the access rules give staff no bypass on content. Management data (orgs, rosters, invites, the share-link roster) stays readable, and the management guards now load a project as system for an instance admin.
+
+  New in the schema: a version's `file_key` must be `definitions/{guid}/versions/v{n}.{ext}` (existing rows are not checked), a project cannot change org, and new tables start with no grants.
+
+  **Upgrade order: update the app, then `npx supabase db push`.** The new app runs on the old schema and shows the migrations as pending in `/admin/system` until they are pushed. An older app on the new schema has every write refused, so `selva.dataFormat` goes to 3 and the updater will not install an earlier release afterwards. Host apps that write `selva` tables through the stores need no change; one that wrote them with a user-scoped client must use the stores or the service role.
+
+- 1bc53ef: Definition versions show what they change. Uploading a new version checks the file through Compute before anything is saved and lists its changes against the version it follows: inputs and outputs added, removed or changed, sorted into breaking, notable and cosmetic. Breaking changes (a removed input, a changed type, a removed option or a narrower range) need a confirmation before the upload. Release notes take Markdown up to 10,000 characters, with a preview and a one-click insert of the detected changes, and every version in the list opens to its notes and its changes against the version before, or any other version.
+
+  - `@selvajs/schemas`: `diffSchemas(before, after)` and `schemaDiffToMarkdown(diff)`. Inputs and outputs match by parameter id, so a rename is a change and a recreated parameter is a removal plus an addition.
+  - `@selvajs/platform`: `MAX_CHANGE_NOTE_LENGTH`.
+  - `@selvajs/server`: `checkVersion` and `getVersionChanges` handlers. `uploadVersion` returns `base` and `changes` beside `version`, refuses a note over the limit instead of cutting it at 1,000 characters, and stores notes with LF line endings.
+  - `@selvajs/selva`: `POST /api/v1/definitions/{guid}/versions/check` and `GET /api/v1/definitions/{guid}/versions/{versionId}/changes?against=`.
+
+### Patch Changes
+
+- d424587: `/api/admin/compute` answers with the status its checks raise instead of a 500: 409 when a save would move a server to a new URL without its key re-entered, or would overwrite a key that can't be decrypted; 400 for an invalid server; 403 without `manage_compute`. `/api/admin/compute/actions` and `/api/admin/compute/status` answer 403 instead of 500 without `manage_compute` too. `@selvajs/server/compute` gains `mergeApiKeys`, the whole apiKey merge for one scope's write, which the admin route and `/api/v1/orgs/{orgId}/compute` now share.
+- d424587: Creating a user at `/admin/users` with platform permissions now stores them on the local and header-auth providers. The grant needed a data-layer row that only the user's first sign-in created, so it was silently dropped while the request still answered 201. If the permission store refuses the grant, the request now fails with 500 and says so; the user is still created and added to the org, so the permissions can be granted again from the user list.
+
+  `GET`, `PATCH` and `DELETE /api/admin/projects/{id}` answer 404 while `ENABLE_PLATFORM_PROJECTS` is off, like the other platform-project routes. Turning the flag off now hides these projects from instance admins too.
+
+- 81a6dd2: API error bodies under `/api/*` carry `requestId`, the same value as the `x-request-id` header, so a client that logs only the body can quote it to an operator. `/api/v1` responses default to `Cache-Control: private, no-store`. The team invite form no longer tells header-auth invitees they will set credentials, and `.env.example` no longer says to copy itself into `.env`.
+- 853051a: A signed-in user's solves of a stored definition carry `X-Session-Id`, so a compute server running the VektorNode fork's session affinity sends them back to the child holding that user's warm document. The id is an HMAC of the user and definition under `SELVA_HMAC_KEY`; share-link and remote-URL solves send none, and other servers ignore it. From a browser, the server must allow `X-Session-Id` in CORS. `ComputeConfig`, `SolveOptions` and `SchedulerSolveOptions` gain `sessionId`, which throws `INVALID_CONFIG` unless it is 1 to 128 characters from `!` to `~`, before the solve queues or loads its definition; `SolveEngineSolveArgs` gains `sessionId`. None of the caches key on it. `ServerTiming` gains `affinity`, the fork's routing outcome (`hit`, `claimed`, `spilled`, `none`), which Selva forwards as `rhino_affinity` and prints in its compute debug log.
+
+  `SolveOptions` and `SchedulerSolveOptions` gain per-solve `headers`, which replace a client config header of any casing. Selva sends `X-Selva-Definition` with each solve, so a warm client no longer stamps every solve with the first definition it served. `SolveEngine.getClient` and `ClientCache.getClient` drop their `definitionGuid` option, and `getIO` requests no longer carry the header.
+
+- d424587: A definition cover the caller can't view answers 404, not 403, so the file route no longer confirms that another tenant's definition exists.
+
+  Header-auth: a sign-in now claims its allowlist row for its UPN (`claimedByUpn` in `header-allowlist.json`), and the email-header fallback admits only that UPN. Before, the fallback matched any row whose UPN was the forwarded address, so a proxy that didn't strip the email header let an unlisted user sign in as anyone, admins included. A UPN equal to the row's own `upn` always gets in and takes the claim over, so a UPN cleanup onto allowlisted addresses needs no edit. Rows from earlier versions are claimed on their next sign-in. If a user's UPN changes to anything else, set `upn` on their row to the new one. A duplicated email header is now ignored and logged, like a duplicated UPN. If the allowlist file is not writable, sign-in still works and a warning is logged; rows then stay unclaimed.
+
+- 345c59c: chore(deps): bump the npm group across 1 directory with 41 updates
+- bb77068: Controls in a form row line up again when one label wraps onto more lines than the labels beside it.
+- 049fa4c: The admin, setup, login and OAuth pages refuse framing for a percent-encoded path too. The check matched the raw URL while SvelteKit routes on the decoded one, so `/%61dmin/...` rendered the admin pages without `X-Frame-Options`.
+- 02f41e4: An invite whose permissions or membership could not be applied after it was claimed is handed back, so the invitee can open the link again instead of needing a new invite. `IInviteStore` gains an optional `reopen`, implemented by the local and Supabase stores; the conformance suite tests it under the `reopen` option.
+- 62435f1: An invite stops working once its sender could no longer send it. Acceptance used to check only that the sender was enabled and still in the org, so an owner or instance admin could park that authority in an invite to a second address, be demoted, and take it back within the invite's 7 days. `inviterStillVouches` now re-runs the mint gates: `manage_org_members`, the owner boundary for owner and admin invites, and `instance_admin` for platform permissions. A resent invite now names the resender as its sender, so resending after the original sender left produces a link that works. The self-update launcher writes its runner with `mktemp` instead of the fixed `/tmp/selva-update-runner.sh`, which another local account could plant and have run as the app user.
+- b38182e: Accepting an invite claims it before granting anything, so an invite revoked while the account is being created no longer grants its permissions or membership. The OpenAPI document now describes the request bodies of PATCH `/definitions/{guid}`, POST `/publish` and POST `/share-links`; `@selvajs/server/api` exports them as `UpdateDefinitionBodySchema`, `PublishVersionBodySchema` and `CreateShareLinkBodySchema`.
+- d424587: `GET /api/v1/orgs/{orgId}/invites` refuses an API key with 403, as creating and resending invites already did: the list holds invitee email addresses. Revoking an invite and changing org branding still work with a key, since neither grants access.
+- 4cfafc9: A solve behind Caddy no longer fails at random with "The connection dropped while waiting for the result". `/api/v1/compute` sent its keep-alive 200 before reading the request, and Caddy stops forwarding a request body once the response starts, so a request still in flight arrived cut off. The request is now read first. A host calling `respondWithKeepalive` must do the same.
+- 1781cb5: `selva_capture_preview` falls back to an installed Chrome, Edge or distro Chromium when Playwright's own Chromium is missing.
+- 81a6dd2: `IOrgStore.countOrgMembers` and `IProjectStore.countProjectMembers` return live member counts for many ids in one call. Custom store implementations must add both. Member counts on `/team`, `/team/projects`, `/team/reclaim` and `/admin/organizations` no longer stop at the roster page limit, and the admin organizations page no longer lists every org's roster to count it.
+- 692d4dc: `revokeUnredeemedConsentToken` reads the consent key as system. It runs after the code's lifetime, when the consenting session's JWT may have expired, so on Supabase the RLS read failed and the abandoned key stayed live. A failed revoke is now logged instead of swallowed.
+- cf8715c: `createOAuthServer` takes `registeredClientScopes`, all a DCR or CIMD client can be granted, drawn from `REGISTERABLE_SCOPES` (`read`, `solve`, `write`) and defaulting to `['read', 'solve']`. It throws on a scope outside that list or a list without `read`. `OAUTH_SCOPES` gains `write`, mapped to `write:all`. `write:all` covers `upload` and `create_projects` at `/api/v1` and can delete projects and definitions, so enabling `write` hands a look-alike client both.
+
+  The server exposes `registeredScopes` for the MCP 401 challenge, and its discovery documents advertise only scopes some client can be granted. `consentChoices` offers `write` with and without `solve` (`write_and_solve`), and `consentOffer` looks up the acting org once for all levels.
+
+  Selva serves the discovery documents from its OAuth server, answering 503 when OAuth isn't configured. The consent page never preselects a level that can delete.
+
+- b38182e: Env settings parse by one set of rules, so the config report and the running server agree. A whitespace-only value counts as unset; ints must be plain digits (`0x10`, `1e3` and `0.5` are refused); `url` settings must be `http:` or `https:`, and `ORIGIN` and `SELVA_EVENT_CALLBACK_ORIGIN` refuse a path, query or credentials. The compute and API rate limits and `SIGN_IN_MAX_AGE_DAYS` now read the manifest through the new `readSetting`, so an invalid tunable falls back to its default instead of being floored. `<KEY>_PREVIOUS_EXPIRES` accepts only an ISO date that exists, at most 90 days out. A malformed config snapshot no longer stops the server booting, and the snapshot stores a marker instead of a guessable hash for secrets Selva did not generate: each such secret reports "changed" once after upgrading. `readPositiveInt` and `readNonNegativeInt` in `@selvajs/server` are deprecated.
+- 5c0adaf: A definition page no longer waits on Rhino.Compute when its version has a stored schema. The loader serves the stored schema at once and reads the file's saved input values (`/io`) behind it, so a large definition no longer holds the page past a reverse proxy's timeout (504). Concurrent loads share one read, and a failed read waits a minute before the next.
+
+  A version with no renderable stored schema waits at most `renderWaitMs` (default 20 s), then fails as `connect` (503) while the read finishes for the retry.
+
+  Uploads store the file's saved values as input defaults (`extractSchemaForUpload` in `@selvajs/server/definitions`). A version uploaded before this release shows the defaults from its last schema sync on its first render, until the background read lands.
+
+- 692d4dc: `SolveFailureKind` gains `request_too_large`, for a solve whose request body the compute server refused. The Selva app records it instead of dropping the metric.
+- 43a9046: `COMPUTE_CACHE_ERRORED_SOLVES` is listed as retired: boot and `selva config show` name it instead of calling it an unknown key, and `selva migrate` removes it.
+- a8fa171: A definition page waiting for Rhino.Compute to read the file's saved values now keeps checking for as long as the read runs, instead of giving up after two minutes. A large definition could finish reading just after the page gave up, which left its inputs at 0 until a reload. `createDefinitionLoader`'s result gains `defaultsReading`: true while a Compute read of the saved values is running.
+- 9cb820f: A definition page that opens before Rhino.Compute has read the file's saved values now says so. It keeps checking for about two minutes, then puts the values into every input the user has not changed and solves again. `createDefinitionLoader`'s result gains `defaultsPending`.
+
+  The Selva app built a new definition loader for every page load, so the loader forgot the saved values it had read, sent the file to Compute on each load, and never paused after a failed read. Forms then opened with stale or empty defaults whenever the stored schema lacked them. The app now keeps one loader.
+
+- 62435f1: The in-app update no longer dies halfway under pm2 7, and the app stops when asked. Two faults, both found by running a real update on a Linux host:
+
+  - The update runner called `pm2 stop` while still a child of the app. pm2 7 lists the app's descendants at that moment and SIGKILLs whatever outlives its kill timeout, so the runner was killed after stopping the app and before installing anything: the app stayed down on the old version until someone ran `selva update` by hand. It only showed when the registry answered within a second. The runner is now orphaned before it runs a line.
+  - The app never exited on SIGINT or SIGTERM. adapter-node closes the HTTP server and waits for the event loop to empty, which timers kept from happening, so every stop, restart and update waited out pm2's 10 second kill timeout and ended in SIGKILL, losing the solve-metric sink's last batch. The app now flushes and exits once the server has closed: a stop takes about a second.
+
+- d7502c0: A solve the Compute server stops at its own time limit now reads as a timeout that names `RHINO_COMPUTE_TIMEOUT`, not as "Compute server is unreachable".
+- b38182e: An input whose `source.kind` is `server` solves with its schema default, and a solve that posts a value for it is refused with 400. No binding resolver is wired, so before this such an input took whatever a caller posted. The client no longer sends a value for these inputs. New on `@selvajs/solve/server`: `postedServerSourcedIds`; `SolveInput` gains `serverSourced`.
+- 8602332: A share-link solve refused for posting a value to a server-sourced input no longer counts against the link's solve cap.
+- d424587: Share links work without an account. The app's session gate let no anonymous request reach the two routes that accept a share token, so a link opened by someone signed out went to the login page, and its solves were refused. The gate now lets a request carrying a share token through to those two routes, which accept or refuse the token themselves. The login redirect no longer copies a share token into `redirectTo`.
+
+  `createComputeFetchSolveFn` takes a `bearerToken` option, sent as `Authorization: Bearer …`. The library page passes its share token there, in a header rather than the URL, so it stays out of access logs.
+
+- d7ae508: Fixes layout glitches:
+
+  - The side menu no longer moves between settings pages, and the selected entry lines up with the others.
+  - Content no longer jumps sideways between short and long pages.
+  - Table headers no longer stick out past a table's rounded corners.
+
+- f91c33f: With `debug` on, each solve's console line is followed by where the server's time went: the Rhino.Compute call (split into solve, Grasshopper, decode, encode and queue plus network when the server reports it), the steps before the solve, and serializing and compressing the result.
+- a8fa171: `createComputeFetchSolveFn` takes `inputs` as optional and leaves it out of the request body when it is not given. A stored (`local:`) definition's server reads its own inputs, so only a remote `definitionUrl` needs them. The library page and the MCP `selva_solve` tool no longer send their whole input schema with every solve.
+- 5c0adaf: A solve from the web app no longer depends on the reverse proxy's read timeout. With `keepalive: true`, `createComputeFetchSolveFn` sends `Prefer: selva-keepalive`, and `/api/v1/compute` answers 200 at once, holds the connection with a space every 15 s, then sends the real status, headers and body inside it. `@selvajs/solve/server` gains `wantsKeepalive` and `respondWithKeepalive` for other hosts. A server without support ignores the header.
+
+  Selva's solve request cap now follows the compute servers: the largest `RHINO_COMPUTE_MAX_REQUEST_SIZE` a reached server reports, 256 MB before one is reached. `SolveEngine.largestReportedRequestBytes()` exposes it. `BODY_SIZE_LIMIT` must be at least that; `/admin/system` warns when it is lower.
+
+- e341b01: `createComputeFetchSolveFn` sends a detached solve once more when a poll finds the server no longer knows it, as after a restart or an update. Before, the page showed "Compute error (HTTP 404)".
+- c644acf: The solve status no longer blinks when a solve turns slow: the step, count and Abort appear inside the row already showing "Solving" and the elapsed time, instead of replacing it.
+- e341b01: A slow solve's status stays one line in `AppLayout`'s action row: the step, count, elapsed time and Abort sit beside each other instead of growing into a two-row card over the fields. The Esc hint inside Abort hides when the row is narrow.
+- 28e2b9a: A Compute API key sealed by a newer Selva than the one running is no longer reported as plaintext. Both compute-server stores return the server without a key and log what happened, `verifySecrets` reports the new reason `unknown_envelope`, and system health and `selva update` name the downgrade. `@selvajs/platform/computeServer` gains `isUnknownEnvelope`.
+
+  `/admin/compute` can replace a key the local store cannot read. Reading keys for a save used to throw on a plaintext key, so the save that the error message asked for failed with a 500. Reads that use the key still throw on plaintext.
+
+  The CLI help and docs say that `npx selva` outside a deployment directory resolves to an unrelated npm package.
+
+- 62435f1: The admin update check asks the registry in `NPM_CONFIG_REGISTRY` when it is set. It always asked registry.npmjs.org, while the install went through npm and so through a configured mirror: behind a private registry the page could offer a version the install would not fetch.
+- 4a5ac32: An update no longer reports success for an app it never restarted, and no longer acts on another deployment's pm2 app.
+
+  The in-app update and `selva update` now cancel, with nothing installed, when something still answers the app's port after `pm2 stop`: a process this deployment's pm2 does not run would have kept serving on replaced files, with every page missing its scripts and styles, while the health check took its answer for the new version.
+
+  The pm2 app name is read from the deployment's `ecosystem.config.cjs` instead of being fixed to `selva-compute`, so a second deployment under the same OS user can have its own. `selva start`, `stop`, `restart`, `update`, `migrate` and the in-app update refuse to run when pm2's app of that name belongs to another directory, and `selva doctor` reports it. See "Running two Selva deployments on one server" in the CLI guide.
+
+- c644acf: The self-update waits, with the app still running, until npm serves the new release's files. npm lists a fresh version a few minutes before its tarball downloads, so an update started in that window stopped the app, failed the install with a 404 and rolled back. If the files are still missing after five minutes, it cancels without stopping the app.
+- f91c33f: Uploading a large definition no longer lists every input as `default X → none`. An upload waited 5 seconds for Compute to read the file's saved values, and a large file takes longer. It now waits up to 45 seconds, and the check and the upload that follows share one read, so a file too slow for the check is read by the time it is uploaded.
+
+  When the values still are not read, the changes leave defaults out and the dialog says so. `extractSchemaForUpload` and the check and upload responses gain `defaultsPending`.
+
+- 62435f1: Deleting or disabling a user no longer leaves a gap nobody can repair. Disable now refuses an org's only owner, as delete does, and neither they nor an owner stepping down or being removed count a disabled co-owner as the one who stays. Both run their owner check inside the org's member-change queue, so an owner stepping down while their co-owner is deleted cannot leave the org without one. A disable or delete that fails gives the target their `instance_admin` grant back. Delete erases the user's data before the identity, so a retry after a failed erasure finishes the job instead of answering 404 with the data still there, then erases again for what the user's live session wrote meanwhile. `@selvajs/server/handlers` exports `serializeOwnerChanges` and `orgHasAnotherOwner`.
+
+  Supabase: a sign-out, disable or delete on one instance now ends that user's sessions there on their next request, instead of up to 60 seconds later. Other instances still take up to `revalidateMs`.
+
 ## 4.21.0-beta.31
 
 ### Patch Changes

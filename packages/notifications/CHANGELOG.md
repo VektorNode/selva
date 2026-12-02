@@ -1,5 +1,34 @@
 # @selvajs/notifications
 
+## 0.3.1
+
+### Patch Changes
+
+- c6dc6d1: Invite and API-token mails name the host's product (`deps.instanceName`) instead of "Selva", and a host can replace their wording per kind with `depsFromConfig(..., { mailTemplates: { invite, apiTokenCreated } })`. `renderUrlFallback` takes an optional label. Defaults are unchanged.
+- Updated dependencies [37f3062]
+- Updated dependencies [692d4dc]
+- Updated dependencies [02f41e4]
+- Updated dependencies [81a6dd2]
+- Updated dependencies [8602332]
+- Updated dependencies [b38182e]
+- Updated dependencies [b38182e]
+- Updated dependencies [b38182e]
+- Updated dependencies [b38182e]
+- Updated dependencies [b38182e]
+- Updated dependencies [b38182e]
+- Updated dependencies [692d4dc]
+- Updated dependencies [692d4dc]
+- Updated dependencies [b38182e]
+- Updated dependencies [62435f1]
+- Updated dependencies [d424587]
+- Updated dependencies [dc2ea57]
+- Updated dependencies [692d4dc]
+- Updated dependencies [62435f1]
+- Updated dependencies [28e2b9a]
+- Updated dependencies [d424587]
+- Updated dependencies [1bc53ef]
+  - @selvajs/platform@1.1.0
+
 ## 0.3.1-beta.10
 
 ### Patch Changes
