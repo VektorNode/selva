@@ -380,7 +380,10 @@ jobs:
   # `published`, and every later run sees the versions already on npm.
   sync-beta:
     needs: release
+    # The status check must be explicit: the implicit success() also counts `test`, which main
+    # always skips, and skips this job with it.
     if: >-
+      !cancelled() && needs.release.result == 'success' &&
       github.ref == 'refs/heads/main' && (
         needs.release.outputs.published == 'true' ||
         (needs.release.outputs.should_run == 'false' &&
