@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 
+import { pixelsPerWorldUnit } from '../../shared/index.js';
+
 import type { EdgeGeometryEntry } from './line-geometry.js';
 import {
 	DEFAULT_EDGE_COLOR,
@@ -80,39 +82,6 @@ export function buildEdgeOverlay(
 	overlay.raycast = () => {}; // never pickable; clicks should hit the mesh, not its outline
 	if (distanceFade) enableDistanceFade(overlay, entry.edgeSpacing);
 	return overlay;
-}
-
-const _fadeCenter = new THREE.Vector3();
-const _fadeCameraPos = new THREE.Vector3();
-
-// Returns Infinity ("don't fade") for an unknown/degenerate projection, or a camera inside the mesh.
-function pixelsPerWorldUnit(
-	overlay: LineSegments2,
-	camera: THREE.Camera,
-	viewportHeightPx: number
-): number {
-	if (!overlay.geometry.boundingSphere) overlay.geometry.computeBoundingSphere();
-	const sphere = overlay.geometry.boundingSphere;
-	if (!sphere) return Infinity;
-
-	if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
-		const perspective = camera as THREE.PerspectiveCamera;
-		_fadeCenter.copy(sphere.center).applyMatrix4(overlay.matrixWorld);
-		const distance = _fadeCameraPos
-			.setFromMatrixPosition(camera.matrixWorld)
-			.distanceTo(_fadeCenter);
-		const radius = sphere.radius * overlay.matrixWorld.getMaxScaleOnAxis();
-		if (distance <= radius) return Infinity; // camera inside the mesh — no fade
-		const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(perspective.fov) * 0.5);
-		const worldHeightAtCentre = 2 * distance * tanHalfFov;
-		return worldHeightAtCentre > 0 ? viewportHeightPx / worldHeightAtCentre : Infinity;
-	}
-	if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
-		const ortho = camera as THREE.OrthographicCamera;
-		const worldHeight = (ortho.top - ortho.bottom) / ortho.zoom;
-		return worldHeight > 0 ? viewportHeightPx / worldHeight : Infinity;
-	}
-	return Infinity;
 }
 
 // Runs in onBeforeRender (not computed once) so opacity is written right before this overlay's
