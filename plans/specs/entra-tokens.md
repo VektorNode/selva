@@ -46,9 +46,9 @@ export type BearerClientKind = 'mcp' | 'grasshopper';
 export interface VerifiedBearer {
 	userId: string;
 	/**
-	 * The kinds whose scope the token carries. Not which kind it is for: Entra puts every
-	 * consented scope into each token, so this is normally both. The server's issued-token
-	 * list (§3.6) knows the kind.
+	 * The kinds whose scope the token carries: one, or both if the IdP puts every consented
+	 * scope into a token (§2.1). Which kind the token is for comes from the server's
+	 * issued-token list (§3.6); this is the second lock.
 	 */
 	kinds: readonly BearerClientKind[];
 	/** `<provider>:<the token's own id>`. Names no person; changes with every token. */
@@ -283,10 +283,19 @@ A token request names one resource, so the token endpoint gets exactly the row a
 request adds `https://graph.microsoft.com/User.Read`, which an authorize request may: it can cover
 several resources. The refresh token then covers Graph too, for the group read of §2.4.
 
-Asking for one scope doesn't narrow the token. Entra puts every scope the client has consent for
-into each token for that resource. Both scopes are consented for all users, in one grant, so every
-token's `scp` holds both. The scope in the request decides which resource the token is for and
-nothing else.
+What `scp` holds afterwards is not something to build on. Microsoft documents that a token carries
+every scope the client has consent for on that resource, whichever was asked for. Both scopes are
+consented for all users, in one grant, so by the documentation every token holds both. A test on
+the test instance on 2026-12-02 showed otherwise: a token asked for with `Selva.Mcp` had
+
+```
+scp: Group.ReadBasic.All GroupMember.ReadBasic.All User.Read User.ReadBasic.All Selva.Mcp
+```
+
+That is the one Selva scope asked for, no `Selva.Grasshopper`, and the app's consented Graph scopes
+beside it, in a token whose `aud` is Selva. The same refresh token redeemed for `Selva.Grasshopper`
+as well, and that token carried `Selva.Grasshopper` and not `Selva.Mcp`. So `verify` accepts one Selva scope or both and ignores every other entry (§2.2), and the
+client kind comes from the issued-token list (§3.6), which is right under either behaviour.
 
 ### 2.2 Verification, in order
 
@@ -304,7 +313,8 @@ nothing else.
    its secret, can have asked for the token: a public client gets `azpacr` 0.
 6. `exp` and `nbf`, with 5 minutes of skew → `expired`.
 7. `scp`, split on spaces, holds at least one of `Selva.Mcp`, `Selva.Grasshopper` → `kinds`. No
-   `scp` (an app-only token) or neither → `invalid`. Both is the normal case (§2.1).
+   `scp` (an app-only token) or neither → `invalid`. One and both are both fine, and other entries
+   (Graph scopes) are ignored (§2.1).
 8. `oid` and `uti` are non-empty strings.
 9. `entra-links.json` maps `(tid, oid)` to a user id → else `unlinked`.
 
@@ -549,8 +559,9 @@ resource metadata is unchanged.
 
 ### 3.6 Issued-token list
 
-A token can't say which client kind it is for (§2.1). But every token reaches its client through
-`broker.redeem`, which knows the client. The broker notes it there, and the resolver (§4.1) reads
+Whether a token says which client kind it is for depends on behaviour Microsoft documents one way
+and shows another (§2.1). But every token reaches its client through `broker.redeem`, which knows
+the client. The broker notes it there, and the resolver (§4.1) reads
 the note.
 
 ```ts
@@ -1110,7 +1121,8 @@ Against a fake IdP (the provider's `fetch` seam and a local key set):
 - `verify` refuses, as `invalid`: `alg` HS256 and `none`; a `nonce` header; a bad signature;
   another tenant's `iss` or `tid`; `ver` 1.0; another `aud`; another `azp`; `azpacr` 0; no `scp`;
   a Graph-only scope.
-- `verify` of a token with both Selva scopes returns both `kinds`; with one scope, that one.
+- `verify` of a token with one Selva scope returns that kind; with both, both `kinds`. Graph scopes
+  beside them change nothing.
 - `verify` returns `expired` past `exp` plus skew, and accepts within the skew.
 - `verify` returns `unlinked` for an unknown `oid`; `roles` missing → `[]`.
 - `tokenId` is the provider id, a colon and `uti`.
@@ -1172,7 +1184,8 @@ Run by `entra`.
 - A `selva_` key and a missing header → `none`.
 - `kinds: []` → 403 before `verify` is called.
 - A token the list has as `mcp`, on a path with `kinds: ['grasshopper']` → 403
-  `insufficient_scope`, though its `scp` holds both scopes.
+  `insufficient_scope`, also when its `scp` holds both scopes.
+- A token the list has as `grasshopper` whose `scp` holds only `Selva.Mcp` → 401.
 - A verified token the list doesn't know (a restart) → 401 `invalid_token`; one noted for another
   user → 401.
 - Disabled user → 401; option missing → 403 `BEARER_NOT_ALLOWED`; option withdrawn between two
@@ -1263,10 +1276,13 @@ keeps the reasons.
    the field.
 10. **`ENTRA_API_IDENTIFIER`, optional.** Selva builds the scope from the client id by default; the
     variable takes the Application ID URI where a tenant refuses that form.
-11. **The client kind comes from Selva's own list, not from `scp`.** Entra puts every consented
-    scope into each token, so a token asked for with `Selva.Mcp` carries `Selva.Grasshopper` too.
-    A second app registration would separate them by `azp`; the owner ruled that out. Selva notes
-    the kind when it hands a token out (§3.6).
+11. **The client kind comes from Selva's own list, with `scp` as the second lock.** Microsoft
+    documents that a token carries every consented scope, which would put `Selva.Grasshopper` into
+    a token asked for with `Selva.Mcp`. The test on the test instance showed only the scope asked for
+    (§2.1). The owner kept the list anyway: it is right under either behaviour, and a check on
+    `scp` alone would fail the day Microsoft follows its documentation. A second app registration
+    would separate the kinds by `azp`; the owner ruled that out. Selva notes the kind when it hands
+    a token out (§3.6).
 12. **Every renewal reads the person's groups.** A refresh token outlives the 8-hour browser
     session, and Microsoft doesn't document that redeeming one fails after unassignment. Selva
     checks at each renewal instead of waiting for an admin to press Refresh.

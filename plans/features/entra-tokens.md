@@ -112,16 +112,21 @@ MCP client and needs `use_mcp`.
 
 ### Selva remembers which kind a token is for
 
-A token can't say which kind it is. Microsoft puts every scope the app has consent for into each
-token for that app, whichever one was asked for, so every token carries both `Selva.Mcp` and
-`Selva.Grasshopper`. But every one of these tokens passes through Selva's token endpoint on its
-way to the client, and there Selva knows the client.
+Selva doesn't take the kind from the token alone. Microsoft documents that a token carries every
+scope the app has consent for, whichever one was asked for; then both kinds would carry both
+`Selva.Mcp` and `Selva.Grasshopper`. A test on the test instance showed the opposite: a token asked for
+with `Selva.Mcp` carried that one Selva scope, next to the app's Graph scopes. A separation that
+hangs on behaviour Microsoft documents differently would stop working the day Microsoft follows
+its documentation. But every one of these tokens passes through Selva's token endpoint on its way
+to the client, and there Selva knows the client.
 
 - **Selva keeps a list of the token ids it handed out,** each with the client kind, the client id
   and the user. It is in memory only and holds ids, never tokens. An entry goes when its token
   expires, after about an hour.
 - **A request's token must be on the list,** and it counts only as the kind noted there. A token
   handed to the plugin can't drive MCP, even for someone who holds both options.
+- **The token's `scp` is a second lock,** not the only one: it must hold the scope of the kind
+  noted. That works whether Microsoft puts one Selva scope into a token or both.
 - **After a restart the list is empty.** Every client gets one 401, renews its token and carries
   on. Nobody signs in again.
 - **One process.** A second replica wouldn't know the first one's tokens. `entra` wraps `local`,
@@ -232,24 +237,20 @@ everything on those paths itself. The rest of the instance keeps pre-authenticat
 `/oauth/` as a path app takes the consent page `/oauth/authorize` out of pre-authentication too.
 That costs nothing: the page needs a Selva session anyway.
 
-What only a test on the test instance settles:
+A test on the test instance showed that pre-authentication lets a request through that carries a v2
+token with the scope `Selva.Mcp`, though Microsoft documents only `user_impersonation`. It also
+showed that a refresh token from the broker's sign-in redeems for Graph `User.Read`, which the
+group check at renewal needs.
+
+What only a further test there settles:
 
 - whether path apps on the same external host route `/mcp` (no trailing slash) correctly
 - whether Application Proxy forwards the `Authorization` header to Selva. Microsoft's own guide
-  says an internal API can't use that header under pre-authentication
-- whether it accepts a token whose scope is `Selva.Mcp` or `Selva.Grasshopper` rather than
-  `user_impersonation`, the only one Microsoft documents, and a v2 token at all
+  says an internal API can't use that header under pre-authentication. This decides whether
+  `/api/v1` can stay behind pre-authentication for the plugin from outside, or needs passthrough
+  too
 - whether a long MCP call survives: Application Proxy ends a request after 85 seconds, 180 at
   most
-
-The second and third decide whether `/api/v1` can stay behind pre-authentication for the plugin
-from outside, or needs passthrough too.
-
-Three more questions are about Microsoft's tokens, not the proxy, and the same test answers them:
-
-- that a token asked for with one Selva scope carries both, as documented
-- that a refresh token from the broker also redeems for Graph `User.Read`, which the group check
-  at renewal needs
 - what a renewal answers after the user is unassigned from the app. The design doesn't depend on
   the answer, but it is worth knowing
 
@@ -317,8 +318,10 @@ rule as the provider's sign-in. The data-privacy inventory gains nothing.
   server; an agent reads, solves and edits. Different people need different ones.
 - **Revoking existing `selva_` keys on the switch.** It would break the header-auth rollback for
   nothing: the policy refuses them while Entra is active.
-- **Telling the client kind from the token's `scp`.** Microsoft puts every consented scope of the
-  app into each token, so both kinds carry both scopes.
+- **Telling the client kind from the token's `scp` alone.** It worked in the test on the test instance,
+  where a token carried only the Selva scope asked for. Microsoft documents that a token carries
+  every consented scope of the app. If it ever does, both kinds carry both scopes and the
+  separation is gone, or with a strict check, every token is refused.
 - **A second app registration, one per kind.** The tokens would differ in `azp`, at the price of a
   second app, secret and consent to keep in step.
 - **A Selva envelope around Microsoft's access token,** with the kind inside. Needs no list and

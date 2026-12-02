@@ -117,8 +117,8 @@ registration, client secret for the code exchange.
   ([entra-tokens](entra-tokens.md)).
 - **Admin consent is needed for all of it, once.** An app with "Assignment required" can't rely on
   user consent, so IT grants tenant-wide consent for every scope in the table. Microsoft puts
-  every consented scope of a resource into each token for it, so a plain sign-in's Graph token can
-  read as much as an admin's. It stays in server memory for one call and never reaches the
+  every consented Graph scope into each Graph token, so a plain sign-in's Graph token can read as
+  much as an admin's. It stays in server memory for one call and never reaches the
   browser. Who may search or refresh is decided by Selva's permission check, not by the token.
 - **No Entra directory role is needed.** Searching users and reading group members works for any
   member account. A guest can't enumerate users, so the picker and the directory refresh need a
