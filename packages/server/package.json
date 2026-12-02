@@ -96,6 +96,11 @@
 			"types": "./dist/projects/index.d.ts",
 			"import": "./dist/projects/index.js"
 		},
+		"./users": {
+			"selva-source": "./src/users/index.ts",
+			"types": "./dist/users/index.d.ts",
+			"import": "./dist/users/index.js"
+		},
 		"./organizations": {
 			"selva-source": "./src/organizations/index.ts",
 			"types": "./dist/organizations/index.d.ts",

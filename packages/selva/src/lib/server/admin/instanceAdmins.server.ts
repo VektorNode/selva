@@ -1,11 +1,14 @@
-import type { Organization, PlatformPermission, RequestContext } from '@selvajs/platform';
-import { hasPermission, SYSTEM_CONTEXT, walkPages } from '@selvajs/platform';
+import type { ILogger, PlatformPermission, RequestContext } from '@selvajs/platform';
+import { hasPermission } from '@selvajs/platform';
+import { withSoleOwnerGuard as guardSoleOwner, type UserStatusDeps } from '@selvajs/server/users';
 import {
 	getAuthProvider,
+	getEventSink,
 	getOrganizationProvider,
-	getPermissionStore
+	getPermissionStore,
+	providers
 } from '../providers.server.js';
-import { orgHasAnotherOwner, serializeOwnerChanges } from '@selvajs/server/handlers';
+import { apiTokenResolutions } from '../apiTokens/token.server.js';
 import { apiError, ApiErrorCode } from '../api-errors.js';
 
 /**
@@ -66,53 +69,35 @@ export async function requireEnabledToBecomeAdmin(
 	}
 }
 
-/**
- * Runs `run` once the target is known not to be any org's only usable owner,
- * holding each owned org's member-change queue from the check to the end of
- * `run`. Without the queue, an owner stepping down while their co-owner is
- * deleted each sees the other as the survivor. Per process, like the queue.
- *
- * Erasing or disabling an org's only usable owner would leave nobody who can run
- * it: `canReclaim` needs an org owner or admin, so unlike a project there is no
- * way back. The caller has to hand the org over or delete it first, which is why
- * this refuses rather than picking a successor.
- *
- * Keep `run` short: every owned org's member changes wait on it.
- */
+/** 409 when the target is any org's only usable owner; see `withSoleOwnerGuard` in the core. */
 export async function withSoleOwnerGuard<T>(
 	targetUserId: string,
 	run: () => Promise<T>
 ): Promise<T> {
-	// Sorted, so two guards over the same orgs queue in the same order.
-	const owned = (await orgsOwnedBy(targetUserId)).sort((a, b) => a.id.localeCompare(b.id));
-	const deps = { orgs: getOrganizationProvider(), auth: getAuthProvider() };
-	const guarded = owned.reduceRight<() => Promise<T>>(
-		(inner, org) => () => serializeOwnerChanges(org.id, inner),
-		async () => {
-			for (const org of owned) {
-				if (await orgHasAnotherOwner(deps, SYSTEM_CONTEXT, org.id, targetUserId)) continue;
-				apiError(
-					409,
-					ApiErrorCode.CONFLICT,
-					`This user is the only owner of ${org.name}. Make someone else an owner, or delete the organization first.`
-				);
-			}
-			return run();
-		}
+	const guarded = await guardSoleOwner(
+		{ orgs: getOrganizationProvider(), auth: getAuthProvider() },
+		targetUserId,
+		run
 	);
-	return guarded();
+	if (!guarded.ok) apiError(409, ApiErrorCode.CONFLICT, soleOwnerMessage(guarded.orgName));
+	return guarded.value;
 }
 
-async function orgsOwnedBy(userId: string): Promise<Organization[]> {
-	const orgs = getOrganizationProvider();
-	const owned: Organization[] = [];
-	for await (const page of walkPages((p) => orgs.listOrgs(SYSTEM_CONTEXT, p))) {
-		const memberships = await orgs.getOrgMembersFor(
-			SYSTEM_CONTEXT,
-			page.items.map((o) => o.id),
-			userId
-		);
-		owned.push(...page.items.filter((org) => memberships.get(org.id)?.role === 'owner'));
-	}
-	return owned;
+export function soleOwnerMessage(orgName: string): string {
+	return `This user is the only owner of ${orgName}. Make someone else an owner, or delete the organization first.`;
+}
+
+/** What the disable and enable cores need, wired from this app's providers. */
+export function userStatusDeps(log: ILogger): UserStatusDeps {
+	const auth = getAuthProvider();
+	return {
+		auth,
+		permissions: getPermissionStore(),
+		orgs: getOrganizationProvider(),
+		apiTokens: providers.data.apiTokens,
+		events: getEventSink(),
+		tokenCache: apiTokenResolutions,
+		log,
+		directory: auth.directory
+	};
 }
