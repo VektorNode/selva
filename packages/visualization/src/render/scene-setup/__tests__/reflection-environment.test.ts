@@ -75,6 +75,19 @@ describe('reflection environment', () => {
 		expect((metal.material as THREE.MeshPhysicalMaterial).envMap).toBe(own);
 	});
 
+	it("replaces another viewer's probe on meshes handed over to this one", () => {
+		const first = setup();
+		const metal = solveMesh(1);
+		first.scene.add(metal);
+		applyReflectionEnvironment(first.scene, first.scene);
+
+		const second = setup();
+		second.scene.add(metal);
+		applyReflectionEnvironment(second.scene, second.scene);
+
+		expect((metal.material as THREE.MeshPhysicalMaterial).envMap).toBe(second.studio);
+	});
+
 	it('survives disposing a material that uses it', () => {
 		const { studio } = setup();
 		let disposed = false;
