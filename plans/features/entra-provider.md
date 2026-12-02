@@ -313,4 +313,4 @@ controls on it, shown only when the auth provider has a `directory`.
 - **API tokens and MCP under Entra. Decided before implementation starts.** Personal API tokens
   must not be usable on an Entra instance. Today they can't be switched off, and Selva's own OAuth
   for MCP clients mints the same kind of token. How an MCP client acts as the Entra user instead
-  is a design of its own.
+  is a design of its own. Settled in [entra-tokens](entra-tokens.md).
