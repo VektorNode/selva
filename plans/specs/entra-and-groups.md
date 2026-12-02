@@ -16,6 +16,8 @@ turns them off nor changes them. Nothing below may depend on an API-token reques
 route here is session-only (`requireSession`), like the org member routes
 (`packages/server/src/handlers/orgMembers.ts:89`).
 
+That design is specified in [entra-tokens](entra-tokens.md).
+
 ## Where the code goes
 
 | Package                                  | New or changed                                                                                                                                                             |
