@@ -15,6 +15,11 @@ const STUDIO_BLUR = 0.03;
 
 const KEY = 'selvaReflectionEnvironment';
 
+// Every studio probe ever installed, so one left on a material by another viewer reads as ours to
+// replace, not as a host's envMap. A layout that swaps viewers hands the new one the same meshes,
+// and the old viewer's probe is a disposed render target: the metal would draw black.
+const probes = new WeakSet<THREE.Texture>();
+
 interface ReflectionEnvironment {
 	texture: THREE.Texture;
 	rotation: THREE.Euler;
@@ -44,6 +49,7 @@ export function installReflectionEnvironment(
 	rotation: THREE.Euler
 ): void {
 	const environment: ReflectionEnvironment = { texture, rotation: rotation.clone() };
+	probes.add(texture);
 	scene.userData[KEY] = environment;
 	applyReflectionEnvironment(scene, scene);
 }
@@ -74,7 +80,7 @@ export function applyReflectionEnvironment(root: THREE.Object3D, scene: THREE.Sc
 		for (const material of materials) {
 			if (!(material instanceof THREE.MeshStandardMaterial)) continue;
 			// Leave a host's own envMap alone.
-			if (material.envMap && material.envMap !== environment.texture) continue;
+			if (material.envMap && !probes.has(material.envMap)) continue;
 			const wanted = material.metalness > METAL ? environment.texture : null;
 			if (material.envMap === wanted) continue;
 			material.envMap = wanted;
