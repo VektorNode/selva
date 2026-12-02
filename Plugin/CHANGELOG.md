@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Curves under a surface no longer show through it in the panel's viewer, such as engraving on a sheet covered by another one, seen from a few metres away. Curves now draw 1 px wide unless they set their own width, as in Rhino. Every pixel across a wider line took the depth of its centre, and beside a surface seen at a shallow angle the outer pixel landed in front of it.
+- With edges off, a part just behind a surface seen at a shallow angle no longer shows through it. Surfaces are pushed back in depth only while edge lines are shown, where the push keeps crease lines at full width.
+
 ## [0.26.1] - 2026-12-02
 
 ### Fixed
