@@ -104,18 +104,19 @@ export interface IBearerAuth {
 		redirectUri: string;
 	}): string;
 
-	/**
-	 * Redeems the IdP's code. Like `refresh`, it leaves a token for one
-	 * `directory.memberOf(userId)` call when the user got in through a directory group (§2.4).
-	 */
 	redeemCode(
 		code: string,
 		exchange: { kind: BearerClientKind; codeVerifier: string; redirectUri: string }
 	): Promise<BearerResult<BrokeredTokens, BrokerFailure>>;
 
+	/**
+	 * With `forDirectory`, also leaves a token for one `directory.memberOf(userId)` call
+	 * (§2.4 step 5). The caller decides whether the group read is due (§4.2).
+	 */
 	refresh(
 		refreshToken: string,
-		kind: BearerClientKind
+		kind: BearerClientKind,
+		opts?: { forDirectory?: boolean }
 	): Promise<BearerResult<BrokeredTokens, BrokerFailure>>;
 }
 
@@ -339,13 +340,16 @@ Then:
    `offline_access`).
 4. `verify(access_token)`; its failure is the result. `kinds` without the requested one → `invalid`:
    the app lost that scope.
-5. When the user's link is `managed` and a group is linked (entra-and-groups §5.5, §5.6): post once
-   more with `grant_type=refresh_token`, the refresh token just received and
-   `scope=https://graph.microsoft.com/User.Read`. Keep that Graph token in memory for one
-   `directory.memberOf(userId)` call within 2 minutes, as the sign-in exchange does
-   (entra-and-groups §5.3). The refresh token of this second answer is the one returned. A failure
-   here is logged and the first answer stands; `memberOf` then answers `token_required`.
-6. Value: `{ accessToken, expiresIn, refreshToken, bearer }`.
+5. `refresh` with `forDirectory` only: post once more with `grant_type=refresh_token`, the refresh
+   token just received and `scope=https://graph.microsoft.com/User.Read`. Keep that Graph token in
+   memory for one `directory.memberOf(userId)` call within 2 minutes, as the sign-in exchange does
+   (entra-and-groups §5.3). A refresh token in this second answer is dropped: the request names no
+   `offline_access`, so Microsoft may send none. A failure here is logged; `memberOf` then answers
+   `token_required`.
+6. Value: `{ accessToken, expiresIn, refreshToken, bearer }`, all from the first answer.
+
+`redeemCode` never makes the second post. Its caller, the broker callback (§5.3), skips the group
+read: the token endpoint redeems the code's refresh token seconds later and reads the groups then.
 
 Neither touches `lastLoginAt` or a session: the caller decides (§5.3).
 
@@ -694,8 +698,15 @@ export type AdmitOutcome =
 export function admitUser(
 	deps: BrokerDeps,
 	bearer: VerifiedBearer,
-	kind: ClientKind
+	kind: ClientKind,
+	opts: { readGroups: boolean }
 ): Promise<AdmitOutcome>;
+
+/**
+ * The one place that decides whether a renewal reads the user's groups: their link is
+ * `managed` and `linkedGroupIds()` is not empty.
+ */
+export function groupReadDue(deps: BrokerDeps, userId: string): Promise<boolean>;
 
 export function createOAuthBroker(deps: BrokerDeps): OAuthBroker;
 ```
@@ -705,8 +716,8 @@ export function createOAuthBroker(deps: BrokerDeps): OAuthBroker;
 1. `provisioning?.recordRoles(userId, roles)`; on `true`, `reconcile(userId)`. A failed reconcile is
    logged and does not stop the admit: the stored permissions still decide below.
 2. `auth.getUser`: missing → `user_missing`; `disabled` → `user_disabled`.
-3. The group read, when `directory.getLink(userId)` is `managed` and `linkedGroupIds()` is not
-   empty: `directory.memberOf(userId, ids)`, with the token step 5 of §2.4 left.
+3. The group read, when `opts.readGroups`: `directory.memberOf(userId, linkedGroupIds())`, with
+   the token step 5 of §2.4 left.
    - `ok` and empty → `not_in_directory`. The person got in through a linked group and is in none
      any more. Nobody is disabled here: that stays with the refresh, which has an admin as actor.
    - `ok` and not empty → `syncDirectoryGroups(userId, groups)`, the step a browser sign-in runs,
@@ -721,10 +732,12 @@ export function createOAuthBroker(deps: BrokerDeps): OAuthBroker;
 
 `createOAuthBroker(...).redeem`:
 
-1. `bearer.refresh(refreshToken, kind)`. `refused`, `invalid`, `unlinked`, `expired` →
-   `invalid_grant`, "Sign in again."; `unavailable` → `temporarily_unavailable`.
+1. `due = groupReadDue(deps, userId)`, then
+   `bearer.refresh(refreshToken, kind, { forDirectory: due })`. `refused`, `invalid`, `unlinked`,
+   `expired` → `invalid_grant`, "Sign in again."; `unavailable` → `temporarily_unavailable`.
 2. `value.bearer.userId` ≠ `userId` → `invalid_grant`, logged as `user_mismatch`.
-3. `admitUser(deps, value.bearer, kind)` → refusal → `invalid_grant`, the reason logged.
+3. `admitUser(deps, value.bearer, kind, { readGroups: due })` → refusal → `invalid_grant`, the
+   reason logged.
 4. `issued.remember(value.bearer.tokenId, { kind, clientId, userId, connectionId: connectionIdFor(bearer.id, userId, clientId), expiresAt })`.
 5. `ok` with Microsoft's access token, `expiresIn`, and the new refresh token.
 
@@ -852,7 +865,7 @@ hook attaches no session under `/auth/`.
 | `redeemCode` fails                                               | log the reason; 303 `deny(request)`                                                                           |
 | `value.bearer.userId` ≠ `u`                                      | log `user_mismatch`; 303 `deny(request, 'The Microsoft account you used is not the one signed in to Selva.')` |
 | `value.bearer.kinds` lacks `clientKind(request.client.clientId)` | log `kind_mismatch`; 303 `deny(request)`                                                                      |
-| `admitUser` refuses                                              | log the reason; 303 `deny(request, 'Your account may not connect this app.')`                                 |
+| `admitUser(…, { readGroups: false })` refuses                    | log the reason; 303 `deny(request, 'Your account may not connect this app.')`                                 |
 | ok                                                               | below                                                                                                         |
 
 On ok:
@@ -1107,9 +1120,9 @@ Against a fake IdP (the provider's `fetch` seam and a local key set):
 - `redeemCode` and `refresh`: IdP `invalid_grant` → `refused`; 503 twice → `unavailable`; no
   `refresh_token` in the answer → `refused`; a token without the requested kind's scope →
   `invalid`.
-- `redeemCode` and `refresh` for a `managed` link: a second redemption for Graph, one `memberOf`
-  call afterwards, and the refresh token of the second answer returned. For an unmanaged link: no
-  second redemption. A failed second redemption keeps the first answer.
+- `refresh` with `forDirectory`: a second redemption for Graph, one `memberOf` call afterwards, and
+  the first answer's refresh token returned, whether the second answer carries one or not. Without
+  it, and in `redeemCode`: no second redemption. A failed second redemption keeps the first answer.
 
 Run by `entra`.
 
@@ -1150,6 +1163,9 @@ Run by `entra`.
   is the same after a second redeem.
 - A `managed` user in no linked group → `invalid_grant`, and nobody is disabled; in one → admitted
   and `syncDirectoryGroups` called; a failed group read admits; an unmanaged user is not read.
+- `groupReadDue`: false for an unmanaged link and with no linked group; `redeem` passes the same
+  answer to `refresh` and `admitUser`.
+- `admitUser` with `readGroups: false` never calls `memberOf`.
 
 ### 10.5 `resolveProviderBearer`
 

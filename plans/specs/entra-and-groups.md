@@ -294,9 +294,9 @@ export interface IDataProvider {
 Both or neither: a provider with `groups` and no `provenance` fails a boot check with a message
 naming the missing store.
 
-A data provider with neither (Supabase today) still pairs with `entra`: sign-in, the picker and the
-directory disable work. The reconcile is off, though, so no app role grants anything there,
-`Selva.Admin` included, and there are no groups.
+`entra` pairs with `local` data only, as the plan says: its link and config files, the import and
+the password admin all sit next to `local`'s files, and a boot check refuses any other data
+provider.
 
 ### 2.1 `IGroupStore` (`platform/src/groups/`)
 
@@ -1592,7 +1592,8 @@ Against a fake directory (the provider's `fetch` seam serving canned Graph respo
 - a member whose UPN changed: the address follows; held by another account: it stays, and the
   sign-in still succeeds.
 - two exchanges for one new `(tid, oid)` at once: one user, one link.
-- `entra-links.json` with another `tenantId` fails startup.
+- `entra-links.json` with another `tenantId` fails startup; so does a data provider other than
+  `local`.
 - nothing written to either file contains a token (scan the files after a full flow).
 
 ### 10.10 Routes
