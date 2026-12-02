@@ -29,6 +29,12 @@ On every provider:
 - Solve telemetry (`solve_metrics`), keyed by `actor_id`. It is deliberately **not** FK-cascaded, so
   it survives deletion of the definition or user it refers to.
 
+**Local only**, because no other data provider implements groups yet:
+
+- Group members (`groups.json`)
+- Which group or identity-provider role granted each org, project and platform access
+  (`provenance.json`)
+
 Login IPs go through the rate limiter but stay in memory, expire within the rate-limit window, and are
 never persisted.
 
@@ -69,8 +75,9 @@ cascade, so it removes the rows itself:
 - removes their org and project memberships
 - deletes invites they sent or that were addressed to their email, share links they minted, and their
   platform-project grants
-- sets `deleted` on the owner, creator, updater and uploader fields of orgs, projects, definitions and
-  versions
+- removes them from every group and deletes their provenance records
+- sets `deleted` on the owner, creator, updater and uploader fields of orgs, projects, definitions,
+  versions and groups
 
 Erasure removes the person, not what they made. Orgs, projects, definitions and versions stay with
 `deleted` in place of the person (on Supabase their `owner_id` or `uploaded_by` goes null, which the

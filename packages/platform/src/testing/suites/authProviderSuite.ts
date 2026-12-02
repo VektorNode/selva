@@ -303,12 +303,12 @@ export interface EnableUserConformanceOptions {
 		| Promise<{ provider: IAuthProvider; permissions?: IPlatformPermissionStore }>
 		| { provider: IAuthProvider; permissions?: IPlatformPermissionStore };
 	/**
-	 * Creates an enabled user the provider can sign in. `signIn` returns a session token, or
-	 * `null` when the provider refuses the sign-in.
+	 * Creates an enabled user the provider can sign in. `signIn` signs them in the provider's
+	 * own way (password and `verifyToken`, proxy headers) and says whether it let them in.
 	 */
 	createUser: (
 		provider: IAuthProvider
-	) => Promise<{ userId: string; signIn: () => Promise<string | null> }>;
+	) => Promise<{ userId: string; signIn: () => Promise<boolean> }>;
 }
 
 /** `IAuthProvider.enableUser`: it lifts `disableUser` and touches nothing else. */
@@ -321,14 +321,12 @@ export function runEnableUserConformance(opts: EnableUserConformanceOptions): vo
 			const { userId, signIn } = await createUser(provider);
 
 			expect(await provider.disableUser(userId)).toBe('ok');
-			expect(await signIn()).toBeNull();
+			expect(await signIn()).toBe(false);
 
 			expect(await provider.enableUser!(userId)).toBe('ok');
 
 			expect((await provider.getUser(userId))?.disabled).toBeFalsy();
-			const token = await signIn();
-			expect(token).not.toBeNull();
-			expect((await provider.verifyToken(token!))?.id).toBe(userId);
+			expect(await signIn()).toBe(true);
 		});
 
 		it('enabling an enabled user is ok', async () => {
@@ -347,7 +345,7 @@ export function runEnableUserConformance(opts: EnableUserConformanceOptions): vo
 			const { provider, permissions } = await createProvider();
 			if (!permissions) return testCtx.skip();
 			const { userId } = await createUser(provider);
-			await permissions.set(SYSTEM_CONTEXT, userId, ['manage_compute']);
+			expect(await permissions.set(SYSTEM_CONTEXT, userId, ['manage_compute'])).toBe('ok');
 
 			await provider.disableUser(userId);
 			await provider.enableUser!(userId);

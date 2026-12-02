@@ -205,11 +205,19 @@ export class LocalAuthProvider implements IAuthProvider {
 
 	async disableUser(id: string): Promise<UserManagementResult> {
 		// Identity-only disable. Same sole-instance_admin invariant as `deleteUser`, enforced by the caller.
+		return this.setDisabled(id, true);
+	}
+
+	async enableUser(id: string): Promise<UserManagementResult> {
+		return this.setDisabled(id, false);
+	}
+
+	private async setDisabled(id: string, disabled: boolean): Promise<UserManagementResult> {
 		if (!this.users) return 'not_supported';
 		const target = await this.users.findById(id);
 		if (!target) return 'not_found';
 		try {
-			await this.users.setDisabled(id, true);
+			await this.users.setDisabled(id, disabled);
 			return 'ok';
 		} catch (err) {
 			if (err instanceof ProviderError && err.statusCode === 404) return 'not_found';

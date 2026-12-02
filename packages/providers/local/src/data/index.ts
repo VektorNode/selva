@@ -14,4 +14,7 @@ export type {
 export { LocalShareLinkStore } from './LocalShareLinkStore.js';
 export type { LocalShareLinkStoreOptions } from './LocalShareLinkStore.js';
 export { LocalPlatformProjectGrantStore } from './LocalPlatformProjectGrantStore.js';
+export { LocalGroupStore } from './LocalGroupStore.js';
+export { LocalProvenanceStore } from './LocalProvenanceStore.js';
 export { LocalDataProvider } from './LocalDataProvider.js';
+export { CachedJsonFile } from './fsJson.js';
