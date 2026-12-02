@@ -2,6 +2,9 @@ export type { AuthUser, UserManagementResult, LoginResult } from './types.js';
 export type {
 	IAuthProvider,
 	IOAuthAuth,
+	OAuthAuthorizationRequest,
+	OAuthCodeExchange,
+	OAuthExchangeResult,
 	ISessionRefresh,
 	IPasswordAuth,
 	IEmailLinkAuth,
@@ -9,3 +12,14 @@ export type {
 	IDelegatedSession,
 	DelegatedSessionStatus
 } from './interface.js';
+export type {
+	IDirectory,
+	DirectoryUser,
+	DirectoryLink,
+	DirectoryMember,
+	DirectoryFailure,
+	DirectoryResult,
+	LinkedDirectoryGroup
+} from './directory.js';
+export type { IProvisioning, GrantSource, ProvisionedGrant } from './provisioning.js';
+export { grantSourceId } from './provisioning.js';

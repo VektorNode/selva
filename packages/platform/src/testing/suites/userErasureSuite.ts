@@ -226,6 +226,38 @@ export function runUserErasureConformance(opts: UserErasureConformanceOptions): 
 			expect(await world.data.orgs.getOrgMember(S, world.orgId, world.leaver)).toBeNull();
 		});
 
+		it('removes them from group members and provenance records', async (testCtx) => {
+			const world = await buildWorld();
+			const { groups, provenance } = world.data;
+			if (!groups || !provenance) return testCtx.skip();
+			const groupId = makeUuid();
+			const now = new Date().toISOString();
+			await groups.createGroup(S, {
+				id: groupId,
+				orgId: world.orgId,
+				name: 'Erasure Group',
+				directory: null,
+				grants: { orgRole: 'member', projects: [] },
+				createdAt: now,
+				createdBy: world.leaver,
+				updatedAt: now,
+				updatedBy: world.leaver
+			});
+			await groups.setMembers(S, groupId, [world.leaver, world.colleague]);
+			const target = { kind: 'org' as const, orgId: world.orgId };
+			const sources = [{ source: { kind: 'group' as const, groupId }, role: 'member' as const }];
+			for (const userId of [world.leaver, world.colleague]) {
+				await provenance.put(S, { userId, target, baseline: null, sources, updatedAt: now });
+			}
+
+			await erase(world);
+
+			expect(await groups.listMembers(S, groupId)).toEqual([world.colleague]);
+			expect((await groups.getGroup(S, groupId))?.createdBy).toBe(ERASED_ACTOR_ID);
+			expect(await provenance.listForUser(S, world.leaver)).toEqual([]);
+			expect(await provenance.listForUser(S, world.colleague)).toHaveLength(1);
+		});
+
 		it('can run again on a user it already erased', async () => {
 			const world = await buildWorld();
 			await erase(world);

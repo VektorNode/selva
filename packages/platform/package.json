@@ -114,6 +114,16 @@
 			"types": "./dist/notifications/index.d.ts",
 			"import": "./dist/notifications/index.js"
 		},
+		"./groups": {
+			"selva-source": "./src/groups/index.ts",
+			"types": "./dist/groups/index.d.ts",
+			"import": "./dist/groups/index.js"
+		},
+		"./provenance": {
+			"selva-source": "./src/provenance/index.ts",
+			"types": "./dist/provenance/index.d.ts",
+			"import": "./dist/provenance/index.js"
+		},
 		"./events": {
 			"selva-source": "./src/events/index.ts",
 			"types": "./dist/events/index.d.ts",

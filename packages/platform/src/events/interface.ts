@@ -93,6 +93,9 @@ type DomainEventBody =
 	| { type: 'user.created'; userId: string; actorId: string }
 	| { type: 'user.deleted'; userId: string; actorId: string }
 	| { type: 'user.disabled'; userId: string; actorId: string }
+	| { type: 'user.enabled'; userId: string; actorId: string }
+	// Emitted beside `user.disabled`, so consumers of that event still see every disable.
+	| { type: 'user.disabled_by_directory'; userId: string; actorId: string }
 	| {
 			type: 'platform_permissions.changed';
 			userId: string;
@@ -100,6 +103,54 @@ type DomainEventBody =
 			permissions: readonly string[];
 			actorId: string;
 	  }
+	// Groups and the reconcile. Identifiers only, never member lists or grant payloads.
+	| { type: 'group.created'; groupId: string; orgId: string; actorId: string }
+	| {
+			type: 'group.updated';
+			groupId: string;
+			orgId: string;
+			actorId: string;
+			changed: readonly ('name' | 'grants' | 'directory')[];
+	  }
+	| { type: 'group.deleted'; groupId: string; orgId: string; actorId: string }
+	| {
+			type: 'group.members_changed';
+			groupId: string;
+			orgId: string;
+			actorId: string;
+			added: readonly string[];
+			removed: readonly string[];
+	  }
+	// The membership stores also emit their own row event, so a reconcile write appears twice:
+	// once as the row change, once here with the sources behind it.
+	| {
+			type: 'provisioned_access.changed';
+			userId: string;
+			target: 'org' | 'project' | 'platform';
+			/** Org id, project id, or the platform permission. */
+			targetId: string;
+			from: string | null;
+			to: string | null;
+			/** Source ids only: `group:<id>` or `idp_role:<provider>:<role>`. */
+			sources: readonly string[];
+			actorId: string;
+	  }
+	| {
+			type: 'directory.refreshed';
+			actorId: string;
+			scope: 'all' | 'group';
+			created: number;
+			disabled: number;
+			enabled: number;
+			heldBack: number;
+	  }
+	| {
+			type: 'directory.group_linked' | 'directory.group_unlinked';
+			externalId: string;
+			actorId: string;
+	  }
+	| { type: 'directory.role_mappings_changed'; roles: readonly string[]; actorId: string }
+	| { type: 'directory.defaults_changed'; actorId: string }
 	// `started` is emitted by the process that launches the update; the app
 	// restarts mid-update, so the terminal event comes from post-restart
 	// reconciliation of the persisted update log, not the launching process.
