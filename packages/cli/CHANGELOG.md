@@ -1,5 +1,9 @@
 # @selvajs/cli
 
+## 4.21.1
+
+No changes in this release.
+
 ## 4.21.0
 
 ### Minor Changes
