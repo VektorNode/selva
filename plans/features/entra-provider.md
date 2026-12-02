@@ -99,6 +99,7 @@ registration, client secret for the code exchange.
 | Linked groups the user is in (`/me/checkMemberGroups`) | `User.Read`                 | everyone, at sign-in    |
 | Directory refresh: members of linked groups            | `GroupMember.ReadBasic.All` | Selva admins, when used |
 | Picker: search users, names for new users              | `User.ReadBasic.All`        | Selva admins, when used |
+| Linking groups: search by name, keep Entra's name      | `Group.ReadBasic.All`       | Selva admins, when used |
 
 - **Nothing more.** `profile` is what carries `oid`, the identity, and the UPN. No `email` scope: a
   member's email claim isn't guaranteed and the UPN does the same job. No `offline_access`: no
