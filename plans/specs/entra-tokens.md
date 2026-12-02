@@ -1284,8 +1284,9 @@ keeps the reasons.
     would separate the kinds by `azp`; the owner ruled that out. Selva notes the kind when it hands
     a token out (§3.6).
 12. **Every renewal reads the person's groups.** A refresh token outlives the 8-hour browser
-    session, and Microsoft doesn't document that redeeming one fails after unassignment. Selva
-    checks at each renewal instead of waiting for an admin to press Refresh.
+    session. Microsoft refuses a renewal after unassignment (AADSTS50105, tested on the test instance
+    2026-12-02), but the linked groups needn't be the assigned ones. Selva checks at each renewal
+    instead of waiting for an admin to press Refresh.
 13. **`apiScope.tokenId` is a connection id,** stable across renewals. The rate limit and
     idempotency keys hang on it, and a Microsoft token's own id changes every hour.
 14. **The cross-site form check exempts a provider token.** It exempted only `selva_` keys, and

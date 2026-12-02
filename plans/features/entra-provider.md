@@ -50,8 +50,9 @@ like `header-auth`). It pairs with `local` data and storage, the same way `heade
 
 - **Entra keeps a removed user out within 8 hours.** Every Selva session ends after 8 hours and
   the next one starts with an Entra sign-in, which Entra refuses for an unassigned, disabled or
-  deleted account. That refusal is documented behaviour; a refresh-token redemption after
-  unassignment is not. API clients, which do hold a refresh token, are checked against the linked
+  deleted account. That refusal is documented behaviour. A refresh-token redemption after
+  unassignment fails as well (AADSTS50105, tested on the test instance 2026-12-02), though Microsoft
+  doesn't document it. API clients, which do hold a refresh token, are checked against the linked
   groups at every renewal instead ([entra-tokens](entra-tokens.md)).
 - **The directory refresh disables in Selva.** A user Selva created or linked through a linked
   group, who is in none of the linked groups any more, is disabled. One who is back is re-enabled.
@@ -321,7 +322,8 @@ controls on it, shown only when the auth provider has a `directory`.
   member-level rights, as long as access is assigned by group.
 - **Refresh tokens (`offline_access`) and a Selva refresh session for the browser.** Would keep users signed in
   without asking Entra, which means storing encrypted Entra refresh tokens, and Microsoft doesn't
-  document that a redemption fails after unassignment. A silent sign-in every 8 hours asks Entra
+  document that a redemption fails after unassignment (a test shows it does, but that is no
+  contract). A silent sign-in every 8 hours asks Entra
   the question it does answer reliably, and stores nothing.
 - **Disabling on a refused sign-in.** Error codes aren't a stable contract, and a misread one would
   disable people during an Entra incident.

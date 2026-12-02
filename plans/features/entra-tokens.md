@@ -72,11 +72,13 @@ disk.
   secret and seals the rotated refresh token. A failed check answers `invalid_grant`, so the client
   falls back to a fresh sign-in, which lands on the same check.
 - **Every renewal asks Microsoft whether the person is still in a linked group.** A browser
-  session ends after 8 hours, and Entra refuses the next sign-in of a removed user. A refresh
-  token has no such moment, and Microsoft doesn't document that redeeming one fails after
-  unassignment. So Selva reads the person's groups with the same refresh token at each renewal,
-  about once an hour. Someone who got in through a linked group and is in none any more gets
-  `invalid_grant`. The same read keeps their Selva groups current. A failed read refuses nobody.
+  session ends after 8 hours, and Entra refuses the next sign-in of a removed user. Microsoft
+  refuses a renewal after unassignment too: on the test instance (2026-12-02) a refresh about a minute
+  after the assignment was removed failed with `invalid_grant`, AADSTS50105. But the linked groups
+  aren't necessarily the ones assigned to the app. So Selva reads the person's groups with the same
+  refresh token at each renewal, about once an hour. Someone who got in through a linked group and
+  is in none any more gets `invalid_grant`. The same read keeps their Selva groups current. A
+  failed read refuses nobody.
 - **Rotation is not reuse protection.** Microsoft keeps the old refresh token valid after it
   issues a new one. A user's own password change doesn't revoke it, and a guest's can't be revoked
   from this tenant at all. A copied envelope works until one of the checks fails: the option is
@@ -251,8 +253,6 @@ What only a further test there settles:
   too
 - whether a long MCP call survives: Application Proxy ends a request after 85 seconds, 180 at
   most
-- what a renewal answers after the user is unassigned from the app. The design doesn't depend on
-  the answer, but it is worth knowing
 
 An instance reached only on the LAN or VPN, like Claude Code against the internal URL, has none
 of this.
