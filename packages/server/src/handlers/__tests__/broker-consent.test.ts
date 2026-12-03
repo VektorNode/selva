@@ -82,12 +82,12 @@ describe('brokerConsentOffer', () => {
 		});
 	});
 
-	it('refuses without the option, per kind', async () => {
+	// An app role granting it arrives only with the token the round trip brings.
+	it('offers without the option: the callback checks it', async () => {
 		const h = await setup();
 		const { alice } = await seedAcme(h);
-		await grantPlatformPermissions(h, alice.id, ['use_mcp']);
 		const res = await callHandler(offerFor(GRASSHOPPER), { locals: await actAs(h, alice.id) });
-		expect(res.json).toEqual({ ok: false, reason: 'not_allowed' });
+		expect(res.json).toMatchObject({ ok: true, kind: 'grasshopper' });
 	});
 
 	it('refuses a password-only account, and a user in no org', async () => {

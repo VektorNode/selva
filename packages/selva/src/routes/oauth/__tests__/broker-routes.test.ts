@@ -49,18 +49,18 @@ afterEach(async () => {
 function installBearerShim(tp: TestProviders) {
 	const shim = {
 		authorizeRequests: [] as Parameters<IBearerAuth['authorizationUrl']>[0][],
-		codes: new Map<string, { userId: string; kinds?: BearerClientKind[] }>(),
+		codes: new Map<string, { userId: string; kinds?: BearerClientKind[]; roles?: string[] }>(),
 		n: 0
 	};
 	const tokens = new Map<string, VerifiedBearer>();
-	function pair(userId: string, kinds: BearerClientKind[]): BrokeredTokens {
+	function pair(userId: string, kinds: BearerClientKind[], roles: string[] = []): BrokeredTokens {
 		const n = ++shim.n;
 		const bearer: VerifiedBearer = {
 			userId,
 			kinds,
 			tokenId: `entra:t${n}`,
 			expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-			roles: []
+			roles
 		};
 		tokens.set(`ms.at.${n}`, bearer);
 		return {
@@ -86,7 +86,10 @@ function installBearerShim(tp: TestProviders) {
 		redeemCode: async (code, exchange) => {
 			const signIn = shim.codes.get(code);
 			if (!signIn) return { ok: false, reason: 'refused' };
-			return { ok: true, value: pair(signIn.userId, signIn.kinds ?? [exchange.kind]) };
+			return {
+				ok: true,
+				value: pair(signIn.userId, signIn.kinds ?? [exchange.kind], signIn.roles)
+			};
 		},
 		refresh: async (refreshToken, kind) => ({
 			ok: true,
@@ -241,13 +244,13 @@ function renew(clientId: string, refreshToken: string) {
 }
 
 describe('/oauth/authorize under a broker', () => {
-	it('names the missing option instead of offering anything', async () => {
+	// A role granted in Entra since the last sign-in arrives only with the round trip's token.
+	it('offers without the option, which the callback checks', async () => {
 		const s = await setup([]);
 		const data = await load(
 			event(`/oauth/authorize?${authorizeQuery(await registeredClient())}`, { locals: s.locals })
 		);
-		expect(data).toMatchObject({ ok: false });
-		expect((data as { problem: string }).problem).toContain('MCP allowed');
+		expect(data).toMatchObject({ ok: true, brokered: true });
 	});
 
 	it('refuses a password-only account', async () => {
@@ -379,10 +382,26 @@ describe('/auth/oauth/callback for a broker round trip', () => {
 		await grantPlatformPermissions(s.tp, s.w.alice.id, []);
 		s.shim.codes.set('c1', { userId: s.w.alice.id });
 		const back = await finish(s.jar, `code=c1&state=${idp.searchParams.get('state')}`);
-		expect(back.searchParams.get('error_description')).toBe(
-			'Your account may not connect this app.'
-		);
+		expect(back.searchParams.get('error_description')).toContain('Ask an admin for “MCP allowed”');
 		expect(s.tp.events.some((e) => e.type === 'oauth.client_authorized')).toBe(false);
+	});
+
+	it('admits someone whose app role arrives only with the round trip’s token', async () => {
+		const s = await setup([]);
+		// Stands in for the provider's role sync: the role grants the option.
+		Object.assign(s.tp.config.auth, {
+			provisioning: {
+				recordRoles: async (userId: string, roles: readonly string[]) => {
+					if (roles.includes('Selva.McpUser')) {
+						await grantPlatformPermissions(s.tp, userId, ['use_mcp']);
+					}
+					return false;
+				}
+			}
+		});
+		s.shim.codes.set('c1', { userId: s.w.alice.id, roles: ['Selva.McpUser'] });
+		const back = await connect(s, authorizeQuery(await registeredClient()));
+		expect(back.searchParams.get('code')).toBeTruthy();
 	});
 });
 

@@ -1,29 +1,26 @@
 import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { brokerConsentOffer, type BrokerConsentOffer } from '@selvajs/server/handlers';
-import { clientKind, type AuthorizeRequest, type ClientKind } from '@selvajs/server/oauth';
+import type { AuthorizeRequest, ClientKind } from '@selvajs/server/oauth';
 import { toApiRequest } from '#lib/server/api/sveltekit.js';
 import { OIDC_CALLBACK_PATH } from '#lib/server/auth/oidc.server.js';
 import { newBrokerRoundTrip, storeBrokerRoundTrip } from '#lib/server/auth/oidcState.server.js';
 import { publicUrl } from '#lib/server/origin.js';
 import { getAuthProvider } from '#lib/server/providers.server.js';
 
-const OPTION_NAME: Record<ClientKind, string> = {
-	mcp: 'MCP allowed',
-	grasshopper: 'Grasshopper allowed'
-};
-
-function problemText(
-	reason: Extract<BrokerConsentOffer, { ok: false }>['reason'],
-	kind: ClientKind
-): string {
+function problemText(reason: Extract<BrokerConsentOffer, { ok: false }>['reason']): string {
 	switch (reason) {
 		case 'no_org':
 			return 'Your account can’t give an app this access in your current organization.';
 		case 'not_linked':
 			return 'This account signs in with a password. Connecting an app needs a Microsoft sign-in.';
-		case 'not_allowed':
-			return `Your account isn’t allowed to connect ${kind === 'mcp' ? 'MCP clients' : 'Grasshopper'}. Ask an admin for “${OPTION_NAME[kind]}”.`;
 	}
+}
+
+/** Sent to the client with `access_denied` when the option is missing after the round trip. */
+export function notAllowedText(kind: ClientKind): string {
+	return kind === 'mcp'
+		? 'Your account isn’t allowed to connect MCP clients. Ask an admin for “MCP allowed”.'
+		: 'Your account isn’t allowed to connect Grasshopper. Ask an admin for “Grasshopper allowed”.';
 }
 
 /**
@@ -35,7 +32,7 @@ export async function brokerConsentPage(event: RequestEvent, request: AuthorizeR
 	if (!offer.ok) {
 		return {
 			ok: false as const,
-			problem: problemText(offer.reason, clientKind(request.client.clientId))
+			problem: problemText(offer.reason)
 		};
 	}
 	return {
@@ -58,7 +55,7 @@ export async function startBrokerRoundTrip(
 ) {
 	const offer = await brokerConsentOffer(toApiRequest(event), request.client);
 	if (!offer.ok) {
-		return fail(403, { error: problemText(offer.reason, clientKind(request.client.clientId)) });
+		return fail(403, { error: problemText(offer.reason) });
 	}
 	const bearer = getAuthProvider().bearer;
 	if (!bearer || !event.locals.ctx) return fail(403, { error: 'Sign in first.' });

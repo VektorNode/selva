@@ -3,6 +3,7 @@ import { admitUser, clientKind, OAuthError, type AuthorizeRequest } from '@selva
 import { apiError, ApiErrorCode } from '#lib/server/api-errors.js';
 import { OIDC_CALLBACK_PATH, sessionHolder } from '#lib/server/auth/oidc.server.js';
 import { consumeBrokerRoundTrip } from '#lib/server/auth/oidcState.server.js';
+import { notAllowedText } from '#lib/server/oauth/brokerConsent.server.js';
 import { brokerDeps, oauthServer } from '#lib/server/oauth/server.js';
 import { publicUrl } from '#lib/server/origin.js';
 import { getEventSink } from '#lib/server/providers.server.js';
@@ -68,8 +69,16 @@ export async function finishBrokerRoundTrip(event: RequestEvent): Promise<never>
 		denied('user_mismatch', 'The Microsoft account you used is not the one signed in to Selva.');
 	}
 	if (!bearer.kinds.includes(kind)) denied('kind_mismatch');
+	// Records the token's app roles first, so a role granted in Entra since the last sign-in counts.
 	const admitted = await admitUser(deps, bearer, kind, { readGroups: false });
-	if (!admitted.ok) denied(admitted.reason, 'Your account may not connect this app.');
+	if (!admitted.ok) {
+		denied(
+			admitted.reason,
+			admitted.reason === 'not_allowed'
+				? notAllowedText(kind)
+				: 'Your account may not connect this app.'
+		);
+	}
 
 	// An interactive round trip at the IdP, so it counts as a sign-in.
 	await deps.auth.touchLastLogin?.(trip.userId);

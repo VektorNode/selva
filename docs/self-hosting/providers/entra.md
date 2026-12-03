@@ -88,7 +88,7 @@ Under Entra, Claude and the Grasshopper plugin sign in with Microsoft too. They 
 Who may connect:
 
 - Only accounts that signed in with Microsoft. A password account gets "Connecting an app needs a Microsoft sign-in".
-- Only with the option, MCP allowed or Grasshopper allowed, or as instance admin. Without it, the consent page says which one to ask for.
+- Only with the option, MCP allowed or Grasshopper allowed, or as instance admin. Selva checks it after the round trip to Microsoft, with the app roles of that sign-in, so a role assigned a minute ago already counts. Without it, the client gets `access_denied` naming the option to ask for.
 - An MCP token works on `/mcp` and `/api/v1`, a Grasshopper token on `/api/v1` only. Either reaches the person's first organization, with what the client kind may do: read, solve and change for MCP; read, upload and create projects for Grasshopper.
 
 The client renews its token about every hour through Selva. Each renewal reads the app roles and, for people who came through a linked group, the groups again, so a withdrawn role or a removed group member is out within the hour. Taking the option away stops the next request.

@@ -7,13 +7,7 @@
  * minted elsewhere would be live with no way to see or revoke it.
  */
 
-import {
-	CLIENT_OPTION_PERMISSION,
-	SYSTEM_CONTEXT,
-	hasPermission,
-	type OrgMember,
-	type RequestContext
-} from '@selvajs/platform';
+import { SYSTEM_CONTEXT, type OrgMember, type RequestContext } from '@selvajs/platform';
 import { apiError, ApiErrorCode, requireCaller, type ApiRequest } from '../api/index.js';
 import { buildRequestContext } from '../http/request-context.js';
 import { listUserMemberships } from '../organizations/user-memberships.js';
@@ -115,12 +109,16 @@ export async function consentOffer(
 
 export type BrokerConsentOffer =
 	| { ok: true; kind: ClientKind; org: ConsentOrg; scopes: readonly OAuthScope[] }
-	| { ok: false; reason: 'no_org' | 'not_linked' | 'not_allowed' };
+	| { ok: false; reason: 'no_org' | 'not_linked' };
 
 /**
  * What a consent page offers under a broker: one level, all the client kind may do. The
  * client's requested scopes are not narrowed: the token the IdP issues can't carry a narrower
  * grant. Never mints.
+ *
+ * The option (`use_mcp`, `use_grasshopper`) is not checked here: an app role that grants it
+ * reaches Selva only with the next IdP token, which the round trip this page starts brings.
+ * The callback checks it once the token's roles are recorded.
  */
 export async function brokerConsentOffer(
 	req: ApiRequest,
@@ -134,9 +132,6 @@ export async function brokerConsentOffer(
 		return { ok: false, reason: 'not_linked' };
 	}
 	const kind = clientKind(client.clientId);
-	if (!hasPermission(acting.ctx, CLIENT_OPTION_PERMISSION[kind])) {
-		return { ok: false, reason: 'not_allowed' };
-	}
 	return { ok: true, kind, org: acting.org, scopes: CLIENT_KIND_SCOPES[kind] };
 }
 
