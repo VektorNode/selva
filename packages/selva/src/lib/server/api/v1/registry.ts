@@ -56,7 +56,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 			'The calling identity, its acting org, its effective permissions, and for a token its id, scopes and expiry.',
 		response: 'object',
 		returns:
-			'`apiToken: { id, scopes, expiresAt }` is present only when the caller is an API token. `capabilities.createProjects` says whether `POST /projects` would accept this caller, narrowed to the key; `orgPermissions` is the owner’s and is not.'
+			'`apiToken: { id, scopes, expiresAt }` is present only when the caller is an API token; `apiToken.source` is `provider` for a token the identity provider issued (Microsoft Entra ID), and absent for a Selva key. `capabilities.createProjects` says whether `POST /projects` would accept this caller, narrowed to the key; `orgPermissions` is the owner’s and is not.'
 	},
 	// Every key may call it, whatever its scopes; `read` is the action every key holds.
 	{

@@ -89,10 +89,12 @@ export {
 	type MintedApiToken
 } from './apiTokens.js';
 export {
+	brokerConsentOffer,
 	consentOffer,
 	consentOrgs,
 	mintConsentToken,
 	revokeUnredeemedConsentToken,
+	type BrokerConsentOffer,
 	type ConsentLevel,
 	type ConsentOffer,
 	type ConsentOrg

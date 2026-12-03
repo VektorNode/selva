@@ -38,7 +38,9 @@ export const ApiErrorCode = {
 	/** The directory group's members could not be read, so it can't be linked. */
 	GROUP_UNREADABLE: 'GROUP_UNREADABLE',
 	/** The group's members come from a directory and can't be edited here. */
-	DIRECTORY_GROUP: 'DIRECTORY_GROUP'
+	DIRECTORY_GROUP: 'DIRECTORY_GROUP',
+	/** A valid provider token whose user lacks the client's option ("MCP allowed"). Ask an admin. */
+	BEARER_NOT_ALLOWED: 'BEARER_NOT_ALLOWED'
 } as const;
 
 export type ApiErrorCode = (typeof ApiErrorCode)[keyof typeof ApiErrorCode];

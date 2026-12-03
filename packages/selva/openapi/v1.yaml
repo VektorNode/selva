@@ -111,6 +111,7 @@ components:
             - GROUP_HIDDEN_MEMBERSHIP
             - GROUP_UNREADABLE
             - DIRECTORY_GROUP
+            - BEARER_NOT_ALLOWED
         fields:
           type: object
           description: "Per-field messages, keyed by dotted path. Present on validation failures."
@@ -178,7 +179,7 @@ paths:
       x-scope: read
       responses:
         "200":
-          description: "`apiToken: { id, scopes, expiresAt }` is present only when the caller is an API token. `capabilities.createProjects` says whether `POST /projects` would accept this caller, narrowed to the key; `orgPermissions` is the owner’s and is not."
+          description: "`apiToken: { id, scopes, expiresAt }` is present only when the caller is an API token; `apiToken.source` is `provider` for a token the identity provider issued (Microsoft Entra ID), and absent for a Selva key. `capabilities.createProjects` says whether `POST /projects` would accept this caller, narrowed to the key; `orgPermissions` is the owner’s and is not."
           content:
             application/json:
               schema:
