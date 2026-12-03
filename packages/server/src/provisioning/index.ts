@@ -46,3 +46,9 @@ export type {
 } from './directory-admin.js';
 export { userManagedAccess } from './user-view.js';
 export type { UserManagedAccess } from './user-view.js';
+export { createPasswordAdmin } from './password-admin.js';
+export type {
+	PasswordAdminDeps,
+	PasswordAdminOutcome,
+	PasswordUserStore
+} from './password-admin.js';

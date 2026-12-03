@@ -20,6 +20,11 @@
 			"selva-source": "./src/config.ts",
 			"types": "./dist/config.d.ts",
 			"import": "./dist/config.js"
+		},
+		"./migrate": {
+			"selva-source": "./src/migrate.ts",
+			"types": "./dist/migrate.d.ts",
+			"import": "./dist/migrate.js"
 		}
 	},
 	"files": [
