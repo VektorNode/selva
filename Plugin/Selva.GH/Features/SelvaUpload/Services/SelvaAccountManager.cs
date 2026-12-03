@@ -15,16 +15,26 @@ namespace Selva.GH.Features.SelvaUpload.Services;
 /// <summary>A signed-in instance, ready to call. Only <see cref="SelvaAccountManager" /> makes one.</summary>
 public sealed class SelvaSession
 {
-    internal SelvaSession(string origin, string token, SelvaAccountRecord record)
+    internal SelvaSession(string origin, string? key, ISelvaTokenSource tokens, SelvaAccountRecord record)
     {
         Origin = origin;
-        Token = token;
+        Token = key;
+        Tokens = tokens;
         Record = record;
     }
 
     public string Origin { get; }
-    public string Token { get; }
+
+    /// <summary>The Selva key; null for a refresh sign-in, whose stored secret must never be sent as a bearer.</summary>
+    public string? Token { get; }
+
+    /// <summary>The bearer for each request: the key, or an access token renewed as it runs out.</summary>
+    public ISelvaTokenSource Tokens { get; }
+
     public SelvaAccountRecord Record { get; }
+
+    /// <summary>What uploads echo as <c>tokenId</c>: stays the same across renewals.</summary>
+    public string? SignInId => Record.SignInId ?? Record.TokenId;
 }
 
 /// <summary>
@@ -37,6 +47,9 @@ public sealed class SelvaAccountManager
     private static readonly TimeSpan SignInTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan RevokeTimeout = TimeSpan.FromSeconds(10);
 
+    // Renewed this long before it runs out, so a request never leaves with a token about to expire.
+    private static readonly TimeSpan RenewAhead = TimeSpan.FromSeconds(60);
+
     private readonly string _accountsPath;
     private readonly SelvaAccountsFile _file;
     private readonly Func<string, Task<bool>> _confirmNewOrigin;
@@ -47,7 +60,12 @@ public sealed class SelvaAccountManager
     private readonly Action<string> _openBrowser;
     private readonly ICredentialStore _osStore;
     private readonly object _stateLock = new();
+    // The stored secret per origin: a Selva key, or the refresh envelope of a refresh sign-in.
     private readonly Dictionary<string, string> _tokens = new();
+
+    // A refresh sign-in's access token. Memory only: after a restart the envelope renews it.
+    private readonly Dictionary<string, (string Token, DateTimeOffset? ExpiresAt)> _access = new();
+    private readonly Dictionary<string, SemaphoreSlim> _renewGates = new();
 
     // Origins whose key Selva accepted for uploading in this Rhino session. Never saved: a key
     // that stopped qualifying since the last session must be asked about again.
@@ -100,7 +118,8 @@ public sealed class SelvaAccountManager
                 ExtraScopes = new List<string>(),
                 Storage = record?.Storage == "memory" ? "memory" : _osStore.Kind,
                 Verified = signedIn && !_signingIn && _verified.Contains(origin!),
-                Message = _message
+                Message = _message,
+                ApiKeys = record?.ApiKeys ?? true
             };
 
             if (signedIn && !_signingIn)
@@ -129,13 +148,17 @@ public sealed class SelvaAccountManager
             var token = origin != null ? CachedOrStoredToken(origin) : null;
             if (origin != null && record?.Email != null && token != null)
             {
-                if (IsExpired(record))
+                if (record.IsRefresh)
+                {
+                    session = new SelvaSession(origin, null, new RefreshTokenSource(this, origin), record);
+                }
+                else if (IsExpired(record))
                 {
                     expired = origin;
                 }
                 else
                 {
-                    session = new SelvaSession(origin, token, record);
+                    session = new SelvaSession(origin, token, new StaticTokenSource(token), record);
                 }
             }
         }
@@ -172,10 +195,11 @@ public sealed class SelvaAccountManager
                 return;
             }
 
+            AuthServerMetadata metadata;
             try
             {
                 using var anonymous = new SelvaApiClient(origin!, null, _userAgent, _handlers());
-                await ReadMetadataAsync(anonymous, cancellationToken).ConfigureAwait(false);
+                metadata = await ReadMetadataAsync(anonymous, cancellationToken).ConfigureAwait(false);
             }
             catch (SelvaApiException ex)
             {
@@ -186,10 +210,15 @@ public sealed class SelvaAccountManager
             lock (_stateLock)
             {
                 _file.ActiveOrigin = origin;
-                if (_file.Find(origin) == null)
+                var record = _file.Find(origin);
+                if (record == null)
                 {
-                    _file.Upsert(new SelvaAccountRecord { Origin = origin! });
+                    record = new SelvaAccountRecord { Origin = origin! };
+                    _file.Upsert(record);
                 }
+
+                // Known before sign-in, so the page can hide the key button right away.
+                record.ApiKeys = metadata.ApiKeysSupported;
 
                 _message = null;
                 SaveFile();
@@ -275,16 +304,21 @@ public sealed class SelvaAccountManager
                 return;
             }
 
-            var token = await anonymous.RedeemCodeAsync(metadata.TokenEndpoint, callback.Code!,
+            var tokens = await anonymous.RedeemCodeAsync(metadata.TokenEndpoint, callback.Code!,
                 listener.RedirectUri, verifier, inFlight.Token).ConfigureAwait(false);
             try
             {
-                await CompleteAsync(origin, token, inFlight.Token).ConfigureAwait(false);
+                await CompleteAsync(origin, tokens, metadata.ApiKeysSupported, inFlight.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is SelvaApiException || ex is OperationCanceledException)
             {
-                // The key was minted for this sign-in and nobody else holds it.
-                await RevokeQuietlyAsync(origin, token).ConfigureAwait(false);
+                // The key was minted for this sign-in and nobody else holds it. A refresh sign-in
+                // has nothing Selva could revoke.
+                if (tokens.RefreshToken == null)
+                {
+                    await RevokeQuietlyAsync(origin, tokens.AccessToken).ConfigureAwait(false);
+                }
+
                 throw;
             }
         }
@@ -338,13 +372,26 @@ public sealed class SelvaAccountManager
                 return;
             }
 
+            bool? apiKeys;
+            lock (_stateLock)
+            {
+                apiKeys = _file.Find(origin)?.ApiKeys;
+            }
+
+            if (apiKeys == false)
+            {
+                SetMessage("This Selva signs in with Microsoft. Use Sign in.");
+                return;
+            }
+
             if (!ApiKeyFormat.IsWellFormed(key))
             {
                 SetMessage("That isn't a Selva key. Keys start with selva_ and are 42 characters long.");
                 return;
             }
 
-            await CompleteAsync(origin, key, cancellationToken).ConfigureAwait(false);
+            await CompleteAsync(origin, new SelvaTokenSet(key, null, null), apiKeys, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (SelvaApiException ex)
         {
@@ -375,7 +422,8 @@ public sealed class SelvaAccountManager
             JObject me;
             try
             {
-                using var client = new SelvaApiClient(session.Origin, session.Token, _userAgent, _handlers());
+                using var client = SelvaApiClient.WithTokenSource(session.Origin, session.Tokens, _userAgent,
+                    _handlers());
                 me = await client.GetJsonAsync("/api/v1/me", cancellationToken).ConfigureAwait(false);
             }
             catch (SelvaApiException ex) when (ex.Status == 401)
@@ -399,7 +447,7 @@ public sealed class SelvaAccountManager
             {
                 var record = _file.Find(session.Origin);
                 var tokenId = (string?)me["apiToken"]?["id"];
-                if (record != null && tokenId != null && record.TokenId != tokenId)
+                if (record is { IsRefresh: false } && tokenId != null && record.TokenId != tokenId)
                 {
                     record.TokenId = tokenId;
                     SaveFile();
@@ -427,6 +475,19 @@ public sealed class SelvaAccountManager
             var token = origin != null ? CachedOrStoredTokenLocked(origin) : null;
             if (origin == null || token == null)
             {
+                return;
+            }
+
+            bool refresh;
+            lock (_stateLock)
+            {
+                refresh = _file.Find(origin)?.IsRefresh == true;
+            }
+
+            // Selva can't revoke one Microsoft refresh token; the envelope dies with the store entry.
+            if (refresh)
+            {
+                Forget(origin, null);
                 return;
             }
 
@@ -466,13 +527,14 @@ public sealed class SelvaAccountManager
         lock (_stateLock)
         {
             _tokens.Remove(origin);
+            _access.Remove(origin);
             _verified.Remove(origin);
             _memory.Delete(origin);
 
             var record = _file.Find(origin);
             if (record != null)
             {
-                _file.Upsert(new SelvaAccountRecord { Origin = origin });
+                _file.Upsert(new SelvaAccountRecord { Origin = origin, ApiKeys = record.ApiKeys });
             }
 
             _message = message;
@@ -496,9 +558,15 @@ public sealed class SelvaAccountManager
     // Internals
     // ============================================================================
 
-    private async Task CompleteAsync(string origin, string token, CancellationToken cancellationToken)
+    /// <summary>
+    ///     Stores the sign-in once Selva says who it is. A key goes to the store as it is; with a
+    ///     refresh token, the store gets the envelope and the access token stays in memory.
+    /// </summary>
+    private async Task CompleteAsync(string origin, SelvaTokenSet tokens, bool? apiKeys,
+        CancellationToken cancellationToken)
     {
-        using var client = new SelvaApiClient(origin, token, _userAgent, _handlers());
+        var refresh = tokens.RefreshToken != null;
+        using var client = new SelvaApiClient(origin, tokens.AccessToken, _userAgent, _handlers());
         var me = await client.GetJsonAsync("/api/v1/me", cancellationToken).ConfigureAwait(false);
 
         var email = (string?)me["email"];
@@ -520,15 +588,25 @@ public sealed class SelvaAccountManager
             // The org id stands in for its name.
         }
 
-        var stored = _osStore.TrySave(origin, token);
+        var secret = tokens.RefreshToken ?? tokens.AccessToken;
+        var stored = _osStore.TrySave(origin, secret);
         if (!stored)
         {
-            _memory.TrySave(origin, token);
+            _memory.TrySave(origin, secret);
         }
 
         lock (_stateLock)
         {
-            _tokens[origin] = token;
+            _tokens[origin] = secret;
+            if (refresh)
+            {
+                _access[origin] = (tokens.AccessToken, tokens.ExpiresAt);
+            }
+            else
+            {
+                _access.Remove(origin);
+            }
+
             _file.ActiveOrigin = origin;
             _file.Upsert(new SelvaAccountRecord
             {
@@ -538,16 +616,137 @@ public sealed class SelvaAccountManager
                 DisplayName = (string?)me["displayName"],
                 OrgId = orgId,
                 OrgName = orgName,
-                ExpiresAt = (string?)me["apiToken"]?["expiresAt"],
+                // A refresh sign-in lasts as long as the IdP keeps renewing it.
+                ExpiresAt = refresh ? null : (string?)me["apiToken"]?["expiresAt"],
                 Scopes = (me["apiToken"]?["scopes"] as JArray)?.Select(s => (string?)s).OfType<string>().ToList() ??
                          new List<string>(),
                 TokenId = (string?)me["apiToken"]?["id"],
-                Storage = stored ? _osStore.Kind : "memory"
+                Storage = stored ? _osStore.Kind : "memory",
+                Auth = refresh ? SelvaAccountRecord.RefreshAuth : null,
+                SignInId = refresh ? Guid.NewGuid().ToString() : null,
+                ApiKeys = apiKeys
             });
             SaveFile();
         }
 
         SetVerdict(origin, CannotUploadReason(me));
+    }
+
+    // ============================================================================
+    // Refresh sign-ins
+    // ============================================================================
+
+    /// <summary>
+    ///     The access token of a refresh sign-in, renewed when it has less than a minute left or
+    ///     Selva refused <paramref name="rejected" />. One renewal at a time per origin: a request
+    ///     waiting behind one gets its result. Null once the sign-in has ended.
+    /// </summary>
+    internal async Task<string?> AccessTokenAsync(string origin, string? rejected, CancellationToken ct)
+    {
+        SemaphoreSlim gate;
+        lock (_stateLock)
+        {
+            if (!_renewGates.TryGetValue(origin, out gate!))
+            {
+                gate = new SemaphoreSlim(1, 1);
+                _renewGates[origin] = gate;
+            }
+        }
+
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            string? envelope;
+            lock (_stateLock)
+            {
+                if (_access.TryGetValue(origin, out var current) && current.Token != rejected &&
+                    (current.ExpiresAt == null || current.ExpiresAt > _now() + RenewAhead))
+                {
+                    return current.Token;
+                }
+
+                envelope = _file.Find(origin)?.IsRefresh == true ? CachedOrStoredToken(origin) : null;
+            }
+
+            if (envelope == null)
+            {
+                return null;
+            }
+
+            using var anonymous = new SelvaApiClient(origin, null, _userAgent, _handlers());
+            var metadata = await ReadMetadataAsync(anonymous, ct).ConfigureAwait(false);
+            SelvaTokenSet renewed;
+            try
+            {
+                renewed = await anonymous.RefreshAsync(metadata.TokenEndpoint, envelope, ct).ConfigureAwait(false);
+            }
+            catch (SelvaApiException ex) when (ex.GrantRevoked)
+            {
+                Forget(origin, $"Your sign-in to {SelvaOrigin.DisplayHost(origin)} ended. Sign in again.");
+                return null;
+            }
+
+            SaveEnvelope(origin, renewed.RefreshToken!);
+            lock (_stateLock)
+            {
+                _access[origin] = (renewed.AccessToken, renewed.ExpiresAt);
+            }
+
+            return renewed.AccessToken;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>Each renewal rotates the envelope; the old one is no use any more.</summary>
+    private void SaveEnvelope(string origin, string envelope)
+    {
+        // The memory copy is read first, so it must not outlive a successful OS save.
+        var stored = _osStore.TrySave(origin, envelope);
+        if (stored)
+        {
+            _memory.Delete(origin);
+        }
+        else
+        {
+            _memory.TrySave(origin, envelope);
+        }
+
+        lock (_stateLock)
+        {
+            _tokens[origin] = envelope;
+            var record = _file.Find(origin);
+            var storage = stored ? _osStore.Kind : "memory";
+            if (record != null && record.Storage != storage)
+            {
+                record.Storage = storage;
+                SaveFile();
+            }
+        }
+    }
+
+    private sealed class RefreshTokenSource : ISelvaTokenSource
+    {
+        private readonly SelvaAccountManager _manager;
+        private readonly string _origin;
+
+        public RefreshTokenSource(SelvaAccountManager manager, string origin)
+        {
+            _manager = manager;
+            _origin = origin;
+        }
+
+        public Task<string?> GetAsync(CancellationToken ct)
+        {
+            return _manager.AccessTokenAsync(_origin, null, ct);
+        }
+
+        public Task<string?> RenewAsync(string rejected, CancellationToken ct)
+        {
+            return _manager.AccessTokenAsync(_origin, rejected, ct);
+        }
     }
 
     // Upload needs `upload` or `write` org-wide: the plugin creates definitions in projects it

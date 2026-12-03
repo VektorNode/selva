@@ -222,7 +222,8 @@ const selvaAccountSchema = baseEnvelope.extend({
 		expiresAt: z.string().nullish(),
 		extraScopes: z.array(z.string()),
 		storage: z.enum(['keychain', 'memory']),
-		message: z.string().nullish()
+		message: z.string().nullish(),
+		apiKeys: z.boolean().nullish()
 	})
 });
 

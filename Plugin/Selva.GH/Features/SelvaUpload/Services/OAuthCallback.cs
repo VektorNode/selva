@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace Selva.GH.Features.SelvaUpload.Services;
@@ -29,8 +30,8 @@ public sealed class OAuthCallbackResult
     internal static OAuthCallbackResult Ok(string code) =>
         new() { Kind = OAuthCallbackKind.Code, Code = code };
 
-    internal static OAuthCallbackResult Cancelled() =>
-        new() { Kind = OAuthCallbackKind.Cancelled, Error = "Sign-in was cancelled." };
+    internal static OAuthCallbackResult Cancelled(string? reason = null) =>
+        new() { Kind = OAuthCallbackKind.Cancelled, Error = reason ?? "Sign-in was cancelled." };
 
     internal static OAuthCallbackResult Failed(string error) =>
         new() { Kind = OAuthCallbackKind.Failed, Error = error };
@@ -105,8 +106,10 @@ public static class OAuthCallback
 
         if (query.TryGetValue("error", out var error))
         {
+            // On an Entra instance Selva says why it refused, e.g. a missing option.
+            query.TryGetValue("error_description", out var description);
             return error == "access_denied"
-                ? OAuthCallbackResult.Cancelled()
+                ? OAuthCallbackResult.Cancelled(SafeDescription(description))
                 : OAuthCallbackResult.Failed($"Selva refused the sign-in ({SafeErrorCode(error)}).");
         }
 
@@ -141,6 +144,18 @@ public static class OAuthCallback
     private static string Decode(string value)
     {
         return Uri.UnescapeDataString(value.Replace('+', ' '));
+    }
+
+    // Shown in the account row: one short line of printable text, or nothing.
+    private static string? SafeDescription(string? description)
+    {
+        if (string.IsNullOrWhiteSpace(description) || description!.Length > 300 ||
+            description.Any(char.IsControl))
+        {
+            return null;
+        }
+
+        return description.Trim();
     }
 
     // OAuth error codes are lowercase words; anything else is shown as "unknown".

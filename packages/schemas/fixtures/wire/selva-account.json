@@ -18,6 +18,7 @@
 		"extraScopes": [],
 		"storage": "keychain",
 		"verified": true,
-		"message": null
+		"message": null,
+		"apiKeys": true
 	}
 }

@@ -122,7 +122,8 @@ public class SelvaApiClientTests
         var token = await client.RedeemCodeAsync("https://selva.example.com/oauth/token", "the-code",
             "http://127.0.0.1:5000/callback", "the-verifier", CancellationToken.None);
 
-        Assert.Equal("selva_Abc123XYZabc123XYZabc123XYZabc1GCgGf", token);
+        Assert.Equal("selva_Abc123XYZabc123XYZabc123XYZabc1GCgGf", token.AccessToken);
+        Assert.Null(token.RefreshToken);
         var request = Assert.Single(handler.Requests);
         Assert.Equal("POST", request.Method);
         Assert.Null(request.Authorization);

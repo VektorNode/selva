@@ -301,6 +301,10 @@
 				"message": {
 					"type": "string",
 					"description": "Why the last sign-in or sign-out ended the way it did, when it needs saying."
+				},
+				"apiKeys": {
+					"type": "boolean",
+					"description": "Whether the instance takes a pasted Selva key. False on an instance that signs in with Microsoft Entra ID; absent from an older plugin, which means true."
 				}
 			},
 			"required": ["status", "knownOrigins", "extraScopes", "storage"],
