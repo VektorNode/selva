@@ -217,9 +217,10 @@ callback adds a dynamic `redirectTo` and `selva_state`.
   `{ codeVerifier, nonce, redirectUri }`. Supabase ignores them.
 - **New provider-neutral routes `/auth/oauth/start` and `/auth/oauth/callback`.** The PKCE verifier,
   `state`, `nonce` and the post-login `redirectTo` travel in an httpOnly state cookie (today's
-  `oauth_state` holds only the nonce), so the registered redirect URI is fixed:
-  `<ORIGIN>/auth/oauth/callback`. The callback runs the same tail as today:
-  `bootstrapUserSession`, then `reconcileProvisionedAccess`, then cookies.
+  `oauth_state` holds only the nonce), so the redirect URI carries no query:
+  `<origin>/auth/oauth/callback`, built from the origin the request came in on, for every origin
+  in `ENTRA_ORIGINS` (default: `ORIGIN`). That lets one instance sign in on two URLs. The
+  callback runs the same tail as today: `bootstrapUserSession`, then `reconcileProvisionedAccess`, then cookies.
 - **The Supabase routes stay** for Supabase deployments. Login and setup pages point the
   "Sign in with Microsoft" button at the new start route when the provider says so.
 - **First admin** works through the existing bootstrap: the setup link, or
@@ -238,8 +239,14 @@ pre-authentication. That stays: it keeps unauthenticated traffic away from Selva
   `<external URL>/auth/oauth/callback` and a client secret. Microsoft warns that altering the API
   permissions Application Proxy set on that registration breaks pre-authentication: add to them,
   never edit or remove them.
-- **`ORIGIN` is the external URL.** Application Proxy rewrites the `Host` header to the internal
-  URL by default, and the redirect URI must match the registered one exactly.
+- **`ORIGIN` is the external URL,** for an instance that answers on one URL. Application Proxy
+  rewrites the `Host` header to the internal URL by default, and the redirect URI must match the
+  registered one exactly.
+- **A second, internal URL that skips pre-authentication** is possible. Leave `ORIGIN` unset and
+  have the reverse proxy send `X-Forwarded-Host` and `X-Forwarded-Proto` (the external name for
+  the connector, the internal name for everyone else), with `PROTOCOL_HEADER`/`HOST_HEADER`
+  pointing at them. List both URLs in `ENTRA_ORIGINS` and register both callbacks. The
+  internal URL needs https: Entra accepts http redirect URIs only for localhost.
 - **Each instance is its own Application Proxy app,** with its own external URL, registration,
   assignments and roles. A test instance never shares the live one's registration.
 
@@ -300,7 +307,7 @@ tokens, claims, Graph payloads or `error_description`, which can contain the UPN
 | `packages/selva` routes            | `/auth/oauth/start`, `/auth/oauth/callback`; the disable route delegates to the shared core; OAuth button href on login and setup; the state cookie carries verifier, `nonce` and `redirectTo`; a marker cookie for the Microsoft sign-in; `hooks.server.ts` sends an expired Entra session through the start route instead of the login page                             |
 | `packages/selva` admin UI          | `/admin/directory` (connection status, linked groups, role mapping, new-user defaults, Refresh from Entra, import conflicts); "Add from Entra" on People; role-source labels on the person page; the audit page's event lists                                                                                                                                             |
 | Registration                       | `providers.server.ts`; `settings.ts` with the provider's own `/config` export; Vite `noExternal`; CLI `prompts`, `create`, `doctor` and config checks, the two `selva entra` commands, then regenerate `packages/cli/src/generated/config.js`; `scripts/develop` provider lists; `registry.ts` for the new `/api/v1` routes and `admin-guards.test.ts` for the admin ones |
-| Config checks                      | `ORIGIN` required with `entra`; Entra settings present                                                                                                                                                                                                                                                                                                                    |
+| Config checks                      | `ENTRA_ORIGINS` or `ORIGIN` required with `entra`; Entra settings present                                                                                                                                                                                                                                                                                                 |
 | `packages/selva/.env.example`      | `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`                                                                                                                                                                                                                                                                                                               |
 | `docs/self-hosting/providers/`     | New `entra.md`: app registration, redirect URI, scopes and admin consent, `Selva.Admin` role, `acct` optional claim, assignment by group, Application Proxy settings                                                                                                                                                                                                      |
 

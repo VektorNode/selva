@@ -52,7 +52,7 @@ export interface OAuthAuthorizationRequest {
 	nonce: string;
 	/** base64url(SHA-256(verifier)), method S256. */
 	codeChallenge: string;
-	/** Exact, registered callback URL: `<ORIGIN>/auth/oauth/callback`. */
+	/** Exact, registered callback URL: `<request origin>/auth/oauth/callback` (§8.1). */
 	redirectUri: string;
 	/** Delegated scopes beyond sign-in, for an admin's directory token. */
 	extraScopes?: readonly string[];
@@ -573,8 +573,11 @@ export interface EntraAuthProviderConfig {
 	tenantId: string;
 	clientId: string;
 	clientSecret: string;
-	/** `<ORIGIN>/auth/oauth/callback`; the provider refuses any other redirect URI. */
-	redirectUri: string;
+	/**
+	 * `<origin>/auth/oauth/callback` for each origin the instance answers on, e.g. the Application
+	 * Proxy URL and an internal URL. The provider refuses any other redirect URI.
+	 */
+	redirectUris: readonly string[];
 	hmacSecret: string;
 	/** DATA_PATH: entra-links.json, entra-config.json, and the wrapped local auth-users.json. */
 	dataPath: string;
@@ -604,9 +607,9 @@ export class EntraAuthProvider implements IAuthProvider {
 }
 ```
 
-`fromEnv` reads `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ORIGIN`, `DATA_PATH`
-and `SELVA_HMAC_KEY` (with the same placeholder and length checks as
-`LocalAuthProvider.fromEnv`, `LocalAuthProvider.ts:122-146`, by constructing one). Sessions are
+`fromEnv` reads `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_ORIGINS`
+(comma-separated, falls back to `ORIGIN`), `DATA_PATH` and `SELVA_HMAC_KEY` (with the same
+placeholder and length checks as `LocalAuthProvider.fromEnv`, `LocalAuthProvider.ts:122-146`, by constructing one). Sessions are
 minted with the exported `signHmacToken` (`packages/providers/local/src/index.ts:4`) and the
 8-hour lifetime local uses (`LocalAuthProvider.ts:18`), so `verifyToken` stays the local HMAC check.
 
@@ -785,8 +788,11 @@ on its own copy.
 | CLI `prompts`, `create`, `doctor`, generated `config.js`  | as listed in the plan, plus `commands/entra.js` (§6.8)         |
 | `packages/selva/.env.example`                             | the three `ENTRA_*` variables                                  |
 
-`ENTRA_SETTINGS` marks `ORIGIN` required when `SELVA_AUTH_PROVIDER=entra`, and the client secret
-as a secret (never printed by `doctor`).
+`ENTRA_SETTINGS` requires `ENTRA_ORIGINS` or `ORIGIN` when `SELVA_AUTH_PROVIDER=entra`, and
+`PROTOCOL_HEADER` plus `HOST_HEADER` when `ORIGIN` is unset: without them every request looks
+like `https://<Host>`, and behind Application Proxy that is the internal name. It marks the client
+secret as a secret (never printed by `doctor`). `ENTRA_ORIGINS` goes into
+`packages/selva/.env.example` with the other `ENTRA_*` variables.
 
 ---
 
@@ -1316,7 +1322,11 @@ uses.
   `p`: `signin` | `directory`. `r` passes `safeRedirectTarget` before it is stored.
 
 - 303 to `getOAuthAuthorizationUrl('azure', r, { state, nonce, codeChallenge, redirectUri })`,
-  `redirectUri` = `publicUrl(url).origin + '/auth/oauth/callback'`. No `prompt` parameter: Entra
+  `redirectUri` = `publicUrl(url).origin + '/auth/oauth/callback'`, so a user who came in on the
+  internal URL returns there, and one from Application Proxy returns to the external URL. An
+  origin outside `redirectUris` (§5.1): 400, before anything goes to Entra; a spoofed `Host` must
+  not pick the callback. The callback computes the same value for the exchange: the state cookie
+  is host-bound, so it only arrives on the host that started. No `prompt` parameter: Entra
   answers silently when it has a session and asks when it hasn't.
 
 `GET /auth/oauth/callback?code=…&state=…` or `?error=…&error_description=…`
@@ -1604,6 +1614,8 @@ Against a fake directory (the provider's `fetch` seam serving canned Graph respo
 - hook: no session and the marker on a page GET under `oidc` → start route; without the marker →
   `/login`; a POST → `/login`; a JSON route → 401. Sign-out and the `/login` loader delete the
   marker; a failed callback does too.
+- two origins in `ENTRA_ORIGINS`: a start on each sends its own callback URL; a start whose
+  origin is not listed → 400 and no redirect to Entra.
 - `/auth/oauth/start?purpose=directory` and the callback resolve the session from the cookie
   themselves: without one, 403.
 - a sign-in and a directory round trip started in two tabs both complete.
@@ -1653,3 +1665,9 @@ keeps the reasons.
 10. **Enabling a user whose Entra role maps to a platform permission, and setting the new-user
     defaults, need `instance_admin`.** Both would otherwise hand out more than
     `manage_instance_users` can hand out directly.
+11. **Sign-in on two URLs** (agreed 2026-12-02). The test instance answers on the Application
+    Proxy URL and on an internal URL that skips pre-authentication. The plans fixed one redirect
+    URI, `<ORIGIN>/auth/oauth/callback`; `ORIGIN` holds only one. The redirect URI now follows the
+    request origin, checked against `ENTRA_ORIGINS` (§5.1, §8.1). The app registration carries
+    both callback URLs since 2026-12-02. Skipping pre-authentication is safe only because Selva
+    signs in against Entra itself; under `SELVA_AUTH_PROVIDER=header` the internal URL stays shut.
