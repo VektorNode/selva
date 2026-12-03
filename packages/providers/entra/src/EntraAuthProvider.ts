@@ -17,6 +17,8 @@ import { LocalAuthProvider, signHmacToken, type LocalAuthUserStore } from '@selv
 import { EntraAccounts } from './accounts.js';
 import { EntraDirectory } from './directory.js';
 import { GraphClient } from './graph.js';
+import { EntraBearerAuth } from './bearer.js';
+import { EntraKeys } from './keys.js';
 import { EntraOidc, SIGN_IN_SCOPES, type IdTokenClaims } from './oidc.js';
 import { EntraProvisioning } from './provisioning.js';
 import { EntraConfigStore, EntraLinkStore } from './stores.js';
@@ -39,6 +41,13 @@ export interface EntraAuthProviderConfig {
 	logger?: ILogger;
 	/** Test seam; defaults to global fetch. */
 	fetch?: typeof fetch;
+	/** Test seam for the token endpoint's `Retry-After` wait. */
+	sleep?: (ms: number) => Promise<void>;
+	/**
+	 * Resource prefix of the API scopes (`<id>/Selva.Mcp`). Default: the client id, which Entra
+	 * accepts in place of the Application ID URI.
+	 */
+	apiIdentifier?: string;
 	/** The wrapped local provider; `fromEnv` builds it so its key checks run. */
 	local?: LocalAuthProvider;
 }
@@ -54,6 +63,7 @@ export class EntraAuthProvider implements IAuthProvider {
 	readonly oauth: IOAuthAuth;
 	readonly directory: EntraDirectory;
 	readonly provisioning: EntraProvisioning;
+	readonly bearer: EntraBearerAuth;
 
 	/** For the import and refresh cores, which work on the same files. */
 	readonly linkStore: EntraLinkStore;
@@ -91,6 +101,7 @@ export class EntraAuthProvider implements IAuthProvider {
 			redirectUris: callbackUrls(env),
 			hmacSecret: required('SELVA_HMAC_KEY'),
 			dataPath,
+			apiIdentifier: env.ENTRA_API_IDENTIFIER?.trim() || undefined,
 			logger,
 			local
 		});
@@ -119,7 +130,8 @@ export class EntraAuthProvider implements IAuthProvider {
 		this.configStore = new EntraConfigStore(path.join(config.dataPath, 'entra-config.json'));
 
 		const fetchImpl = config.fetch ?? fetch;
-		this.oidc = new EntraOidc(config, fetchImpl, this.log);
+		const keys = new EntraKeys(config.tenantId, fetchImpl);
+		this.oidc = new EntraOidc(config, fetchImpl, this.log, keys);
 		this.accounts = new EntraAccounts(users, this.linkStore);
 		this.directory = new EntraDirectory({
 			graph: new GraphClient(fetchImpl, this.log),
@@ -131,6 +143,19 @@ export class EntraAuthProvider implements IAuthProvider {
 			toAuthUser: (id) => this.local.getUser(id)
 		});
 		this.provisioning = new EntraProvisioning(this.linkStore, this.configStore);
+		this.bearer = new EntraBearerAuth({
+			tenantId: config.tenantId,
+			clientId: config.clientId,
+			clientSecret: config.clientSecret,
+			apiIdentifier: config.apiIdentifier || config.clientId,
+			redirectUris: this.redirectUris,
+			links: this.linkStore,
+			keys,
+			tokens: this.tokens,
+			fetch: fetchImpl,
+			log: this.log,
+			sleep: config.sleep
+		});
 
 		const hmacSecret = config.hmacSecret;
 		this.oauth = {

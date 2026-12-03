@@ -29,7 +29,44 @@ interface IssuedCode {
 	claims: Record<string, unknown>;
 }
 
+/** Claims of a Selva API access token, as Entra v2 issues it to the confidential client. */
+export function apiTokenClaims(
+	oid: string,
+	scp: string,
+	roles?: string[]
+): Record<string, unknown> {
+	return {
+		ver: '2.0',
+		iss: `https://login.microsoftonline.com/${TENANT}/v2.0`,
+		tid: TENANT,
+		aud: CLIENT,
+		azp: CLIENT,
+		azpacr: '1',
+		scp,
+		oid,
+		uti: crypto.randomUUID().replaceAll('-', ''),
+		...(roles ? { roles } : {})
+	};
+}
+
+/** Signs `claims` with the tenant's key; `header` and `expiresIn` (seconds, may be negative) override. */
+export async function signApiToken(
+	claims: Record<string, unknown>,
+	opts: { header?: Record<string, unknown>; expiresIn?: number; key?: 'tenant' | 'other' } = {}
+): Promise<string> {
+	const now = Math.floor(Date.now() / 1000);
+	const exp = now + (opts.expiresIn ?? 3600);
+	const key = opts.key === 'other' ? (await otherKeyPair).privateKey : (await keyPair).privateKey;
+	return new SignJWT({ ...claims })
+		.setProtectedHeader({ alg: 'RS256', kid: 'fake-key', ...opts.header } as never)
+		.setIssuedAt(Math.min(now, exp - 60))
+		.setNotBefore(Math.min(now, exp - 60))
+		.setExpirationTime(exp)
+		.sign(key);
+}
+
 const keyPair = generateKeyPair('RS256');
+const otherKeyPair = generateKeyPair('RS256');
 
 export class FakeEntra {
 	readonly users = new Map<string, FakeAccount>();
@@ -41,6 +78,20 @@ export class FakeEntra {
 	private jwk: JWK | null = null;
 	/** Every access token handed out, to prove none reaches disk. */
 	readonly issuedTokens: string[] = [];
+	/** Refresh token → account, for the broker's API tokens. */
+	private readonly refreshTokens = new Map<string, string>();
+	/** Statuses the token endpoint answers before it answers properly. */
+	readonly failTokenCalls: number[] = [];
+	/** The next API token request is refused with `invalid_grant`. */
+	refuseNextApiToken = false;
+	/** API answers carry no refresh token. */
+	omitRefreshToken = false;
+	/** Overrides the `scp` of API tokens. */
+	apiScp: string | null = null;
+	/** The Graph renewal for the group read fails. */
+	failGraphToken = false;
+	/** Every token endpoint request, as the form it posted. */
+	readonly tokenRequests: URLSearchParams[] = [];
 
 	readonly fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
 		this.handle(new URL(String(input)), init)) as typeof fetch;
@@ -52,6 +103,20 @@ export class FakeEntra {
 
 	addGroup(group: FakeDirectoryGroup): void {
 		this.groups.set(group.externalId, { ...group, members: [...group.members] });
+	}
+
+	/** A code the broker redeems for an API token of the account. */
+	issueApiCode(oid: string): string {
+		const code = `api-code-${++this.counter}`;
+		this.codes.set(code, { oid, nonce: '', claims: { api: true } });
+		return code;
+	}
+
+	/** A refresh token as the broker would hold it after a sign-in. */
+	issueRefreshToken(oid: string): string {
+		const token = `rt-${oid}-${++this.counter}`;
+		this.refreshTokens.set(token, oid);
+		return token;
 	}
 
 	/** A code whose ID token carries `claims` on top of the account's own. */
@@ -79,6 +144,15 @@ export class FakeEntra {
 
 	private async token(init?: RequestInit): Promise<Response> {
 		const body = new URLSearchParams(String(init?.body ?? ''));
+		this.tokenRequests.push(body);
+		const failure = this.failTokenCalls.shift();
+		if (failure) return json({ error: 'temporarily_unavailable' }, failure);
+		if (body.get('grant_type') === 'refresh_token') return this.refreshGrant(body);
+		if (this.codes.get(body.get('code') ?? '')?.claims.api) {
+			const oid = this.codes.get(body.get('code')!)!.oid;
+			this.codes.delete(body.get('code')!);
+			return this.apiAnswer(oid, body.get('scope') ?? '');
+		}
 		const issued = this.codes.get(body.get('code') ?? '');
 		if (!issued) {
 			return json(
@@ -114,6 +188,35 @@ export class FakeEntra {
 			id_token: await jwt.sign((await keyPair).privateKey),
 			access_token: accessToken,
 			expires_in: 3600
+		});
+	}
+
+	private async refreshGrant(body: URLSearchParams): Promise<Response> {
+		const oid = this.refreshTokens.get(body.get('refresh_token') ?? '');
+		if (!oid) return json({ error: 'invalid_grant', error_codes: [9002313] }, 400);
+		const scope = body.get('scope') ?? '';
+		if (scope === 'https://graph.microsoft.com/User.Read') {
+			if (this.failGraphToken) return json({ error: 'invalid_grant' }, 400);
+			const graphToken = `graph-${oid}-${++this.counter}`;
+			this.accessTokens.set(graphToken, oid);
+			return json({ access_token: graphToken, expires_in: 3600 });
+		}
+		return this.apiAnswer(oid, scope);
+	}
+
+	private async apiAnswer(oid: string, scope: string): Promise<Response> {
+		if (this.refuseNextApiToken) {
+			this.refuseNextApiToken = false;
+			return json({ error: 'invalid_grant', error_codes: [50105] }, 400);
+		}
+		const scp = this.apiScp ?? /\/(Selva\.\w+)/.exec(scope)?.[1] ?? '';
+		const accessToken = await signApiToken(apiTokenClaims(oid, scp, this.users.get(oid)?.roles));
+		this.issuedTokens.push(accessToken);
+		return json({
+			access_token: accessToken,
+			token_type: 'Bearer',
+			expires_in: 3600,
+			...(this.omitRefreshToken ? {} : { refresh_token: this.issueRefreshToken(oid) })
 		});
 	}
 
@@ -200,7 +303,8 @@ export function newProvider(fake: FakeEntra, dataPath: string): EntraAuthProvide
 		redirectUris: [REDIRECT],
 		hmacSecret: HMAC,
 		dataPath,
-		fetch: fake.fetch
+		fetch: fake.fetch,
+		sleep: async () => {}
 	});
 }
 

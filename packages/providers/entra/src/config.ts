@@ -44,5 +44,16 @@ export const ENTRA_SETTINGS = composeManifest([
 			'Every address people sign in on, comma-separated, each with its /auth/oauth/callback registered. Empty: ORIGIN.',
 		impact:
 			'With more than one, leave ORIGIN unset and set PROTOCOL_HEADER and HOST_HEADER. An address missing here can’t sign in.'
+	}),
+	defineSetting({
+		key: 'ENTRA_API_IDENTIFIER',
+		label: 'Entra API identifier',
+		type: 'string',
+		default: '',
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		description:
+			'Resource prefix of the Selva.Mcp and Selva.Grasshopper scopes. Empty: ENTRA_CLIENT_ID. Set it to the Application ID URI only if the tenant refuses the client id form.',
+		impact: 'A wrong value makes every MCP and Grasshopper sign-in fail at Microsoft.'
 	})
 ]);

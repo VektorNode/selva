@@ -1,11 +1,8 @@
-import { createLocalJWKSet, errors as joseErrors, jwtVerify, type JSONWebKeySet } from 'jose';
 import type { ILogger } from '@selvajs/platform';
-
-const LOGIN = 'https://login.microsoftonline.com';
+import { LOGIN, type EntraKeys } from './keys.js';
 
 /** Entra and Selva clocks may disagree this much on `exp` and `nbf`. */
-const CLOCK_SKEW_SECONDS = 5 * 60;
-const JWKS_MAX_AGE_MS = 60 * 60 * 1000;
+export const CLOCK_SKEW_SECONDS = 5 * 60;
 
 /** What every sign-in asks for. `profile` carries `oid`, the identity, and the UPN. */
 export const SIGN_IN_SCOPES = ['openid', 'profile', 'https://graph.microsoft.com/User.Read'];
@@ -30,12 +27,11 @@ export interface TokenResponse {
 
 /** OIDC against one tenant's authority. No Selva state: the provider decides what follows. */
 export class EntraOidc {
-	private jwks: { set: ReturnType<typeof createLocalJWKSet>; fetchedAt: number } | null = null;
-
 	constructor(
 		private readonly cfg: { tenantId: string; clientId: string; clientSecret: string },
 		private readonly fetchImpl: typeof fetch,
-		private readonly log: ILogger | undefined
+		private readonly log: ILogger | undefined,
+		private readonly keys: EntraKeys
 	) {}
 
 	authorizeUrl(req: {
@@ -123,29 +119,11 @@ export class EntraOidc {
 		}
 	}
 
-	private async verifyWithKeys(idToken: string) {
-		const options = {
+	private verifyWithKeys(idToken: string) {
+		return this.keys.verify(idToken, {
 			issuer: `${LOGIN}/${this.cfg.tenantId}/v2.0`,
 			audience: this.cfg.clientId,
 			clockTolerance: CLOCK_SKEW_SECONDS
-		};
-		try {
-			return await jwtVerify(idToken, await this.keys(false), options);
-		} catch (err) {
-			// Entra rolls its keys: an unknown `kid` is worth one fresh read.
-			if (!(err instanceof joseErrors.JWKSNoMatchingKey)) throw err;
-			return jwtVerify(idToken, await this.keys(true), options);
-		}
-	}
-
-	private async keys(fresh: boolean): Promise<ReturnType<typeof createLocalJWKSet>> {
-		if (!fresh && this.jwks && Date.now() - this.jwks.fetchedAt < JWKS_MAX_AGE_MS) {
-			return this.jwks.set;
-		}
-		const res = await this.fetchImpl(`${LOGIN}/${this.cfg.tenantId}/discovery/v2.0/keys`);
-		if (!res.ok) throw new Error(`Entra keys answered ${res.status}`);
-		const set = createLocalJWKSet((await res.json()) as JSONWebKeySet);
-		this.jwks = { set, fetchedAt: Date.now() };
-		return set;
+		});
 	}
 }

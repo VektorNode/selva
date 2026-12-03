@@ -19,6 +19,8 @@ export type {
 	FakeDirectoryUser
 } from './suites/directorySuite.js';
 
+export { runBearerAuthConformance } from './suites/bearerAuthSuite.js';
+export type { BearerAuthConformanceOptions, BearerAuthFixture } from './suites/bearerAuthSuite.js';
 export { runProvisioningConformance } from './suites/provisioningSuite.js';
 export type {
 	ProvisioningConformanceOptions,
