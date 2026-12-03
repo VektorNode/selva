@@ -104,6 +104,8 @@ Selva doesn't depend on Application Proxy, but Microsoft's pre-authentication ca
 - `/mcp`, `/oauth/` and `/.well-known/` for MCP clients;
 - `/api/v1/` too, for the Grasshopper plugin. Pre-authentication answers it with a redirect, which the plugin reports as "Selva answered with a redirect".
 
+Passthrough puts these paths on the internet without pre-authentication. If you won't do that, point MCP clients and the plugin at an internal URL that doesn't go through Application Proxy, set up as the second address under **Two addresses** above. Through the proxy URL, an MCP client fails with an HTML response where it expects JSON.
+
 Application Proxy ends a request after 85 seconds, 180 with the long timeout. An MCP call that waits on a slow solve has to finish inside that. Add the scopes and Graph permissions beside what Application Proxy put on the app registration, and edit or remove nothing it set: Microsoft warns that this breaks pre-authentication.
 
 ## Moving from header-auth
