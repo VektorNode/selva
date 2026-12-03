@@ -11,10 +11,11 @@
 		SectionHeader,
 		toast
 	} from '@selvajs/ui';
-	import { Link2, Plus, RefreshCw, Search, Trash2, Unlink, UserPlus } from '@lucide/svelte';
+	import { Link2, Plus, RefreshCw, Trash2, Unlink, UserPlus } from '@lucide/svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import {
 		ALL_PLATFORM_PERMISSIONS,
+		type DirectoryGroup,
 		type DirectoryUser,
 		type IdpRoleMapping,
 		type NewUserDefaults,
@@ -27,6 +28,7 @@
 	} from '@selvajs/server/provisioning';
 	import { PERMISSION_LABELS } from '#lib/permission-labels.js';
 	import type { OrgOption } from './+page.server';
+	import DirectoryPicker, { type PickerPage } from './_components/DirectoryPicker.svelte';
 
 	interface PageData {
 		overview: DirectoryOverview;
@@ -40,34 +42,83 @@
 
 	let busy = $state<string | null>(null);
 
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each caller knows its route's body
+	type Answer = { ok: true; body: any } | { ok: false; message: string };
+
 	/**
-	 * One request helper. A missing directory token is not an error to show: it sends the admin
-	 * through the consent round trip and back here.
+	 * One request. A missing directory token is not an error to show: it sends the admin
+	 * through the consent round trip and back here, and answers `null`.
 	 */
-	async function send(key: string, path: string, method: string, body?: unknown) {
-		busy = key;
+	async function request(path: string, method: string, body?: unknown): Promise<Answer | null> {
 		try {
 			const res = await fetch(`/api/admin/directory${path}`, {
 				method,
 				headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
 				body: body === undefined ? undefined : JSON.stringify(body)
 			});
-			if (res.status === 204) return {};
+			if (res.status === 204) return { ok: true, body: {} };
 			const json = await res.json().catch(() => ({}));
 			// A saved "no defaults" answers `null`, which is still a success.
-			if (res.ok) return json ?? {};
+			if (res.ok) return { ok: true, body: json ?? {} };
 			if (json.code === 'DIRECTORY_CONSENT_REQUIRED') {
 				window.location.href = json.details?.startUrl ?? data.consentUrl;
 				return null;
 			}
-			toast.error(json.message || 'The request failed');
-			return null;
+			return { ok: false, message: json.message || 'The request failed' };
 		} catch {
-			toast.error('The request failed');
+			return { ok: false, message: 'The request failed' };
+		}
+	}
+
+	/** `request` with the page's busy flag, and a failure shown as a toast. */
+	async function send(key: string, path: string, method: string, body?: unknown) {
+		busy = key;
+		try {
+			const answer = await request(path, method, body);
+			if (!answer) return null;
+			if (answer.ok) return answer.body;
+			toast.error(answer.message);
 			return null;
 		} finally {
 			busy = null;
 		}
+	}
+
+	async function loadPage<T>(path: string, query: string, cursor?: string) {
+		const page = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
+		const answer = await request(`${path}?q=${encodeURIComponent(query)}${page}`, 'GET');
+		if (answer && !answer.ok) toast.error(answer.message);
+		return answer?.ok ? (answer.body as PickerPage<T>) : null;
+	}
+
+	/**
+	 * POSTs one item at a time: each link or add reads the directory on its own, and one failure
+	 * must not stop the rest. Answers the ids that failed and the bodies of those that didn't.
+	 */
+	async function postEach<T extends { externalId: string }>(
+		path: string,
+		items: T[],
+		name: (item: T) => string
+	) {
+		busy = path;
+		const failed: string[] = [];
+		const done: Answer[] = [];
+		const messages: string[] = [];
+		try {
+			for (const item of items) {
+				const answer = await request(path, 'POST', { externalId: item.externalId });
+				if (!answer) return { failed: items.map((i) => i.externalId), done };
+				if (answer.ok) done.push(answer);
+				else {
+					failed.push(item.externalId);
+					messages.push(`${name(item)}: ${answer.message}`);
+				}
+			}
+		} finally {
+			busy = null;
+		}
+		if (messages.length > 0) toast.error(messages.join('\n'));
+		return { failed, done };
 	}
 
 	const orgName = (id: string) => data.orgs.find((org) => org.id === id)?.name ?? 'Unknown org';
@@ -110,23 +161,22 @@
 	// ==========================================================================
 	// Linked groups
 	// ==========================================================================
-	let groupQuery = $state('');
-	let groupHits = $state<
-		{ externalId: string; displayName: string; hiddenMembership: boolean; linked: boolean }[]
-	>([]);
+	type GroupHit = DirectoryGroup & { linked: boolean };
+	let groupPickerOpen = $state(false);
 
-	async function searchGroups() {
-		const q = groupQuery.trim();
-		if (q.length < 2) return;
-		const hits = await send('group-search', `/groups/search?q=${encodeURIComponent(q)}`, 'GET');
-		if (hits) groupHits = hits;
+	function groupUnavailable(g: GroupHit): string | null {
+		if (g.linked) return 'Already linked';
+		if (g.hiddenMembership) return 'Hides its members, so Selva can’t follow it';
+		return null;
 	}
 
-	async function linkGroup(externalId: string) {
-		if (!(await send(`link:${externalId}`, '/groups', 'POST', { externalId }))) return;
-		toast.success('Group linked');
-		groupHits = groupHits.map((g) => (g.externalId === externalId ? { ...g, linked: true } : g));
-		await refreshAll();
+	async function linkGroups(groups: GroupHit[]) {
+		const { failed, done } = await postEach('/groups', groups, (g) => g.displayName);
+		if (done.length > 0) {
+			toast.success(done.length === 1 ? 'Group linked' : `${done.length} groups linked`);
+			await refreshAll();
+		}
+		return failed;
 	}
 
 	async function unlinkGroup(externalId: string) {
@@ -139,19 +189,19 @@
 	// ==========================================================================
 	// People from the directory
 	// ==========================================================================
-	let userQuery = $state('');
-	let userHits = $state<DirectoryUser[]>([]);
+	let personPickerOpen = $state(false);
 
-	async function searchUsers() {
-		const q = userQuery.trim();
-		if (q.length < 2) return;
-		const hits = await send('user-search', `/users?q=${encodeURIComponent(q)}`, 'GET');
-		if (hits) userHits = hits;
-	}
+	const personName = (u: DirectoryUser) => u.displayName ?? u.username ?? u.externalId;
 
-	async function addUser(externalId: string) {
-		const result = await send(`add:${externalId}`, '/users', 'POST', { externalId });
-		if (result?.user) await goto(`/admin/users/${encodeURIComponent(result.user.id)}`);
+	async function addPeople(people: DirectoryUser[]) {
+		const { failed, done } = await postEach('/users', people, personName);
+		const [only] = done;
+		if (done.length === 1 && failed.length === 0 && only.ok) {
+			await goto(`/admin/users/${encodeURIComponent(only.body.user.id)}`);
+		} else if (done.length > 0) {
+			toast.success(`${done.length} people added`);
+		}
+		return failed;
 	}
 
 	// ==========================================================================
@@ -316,46 +366,12 @@
 					</div>
 				{/if}
 
-				<form
-					class="flex flex-wrap items-end gap-2"
-					onsubmit={(e) => {
-						e.preventDefault();
-						searchGroups();
-					}}
-				>
-					<div class="min-w-60 flex-1 space-y-1.5">
-						<Label for="group-search">Find a directory group</Label>
-						<Input id="group-search" bind:value={groupQuery} placeholder="Group name" />
-					</div>
-					<Button type="submit" variant="outline" disabled={groupQuery.trim().length < 2}>
-						<Search class="mr-2 h-4 w-4" />
-						Search
+				<div>
+					<Button variant="outline" onclick={() => (groupPickerOpen = true)}>
+						<Link2 class="mr-2 h-4 w-4" />
+						Choose groups…
 					</Button>
-				</form>
-				{#if groupHits.length > 0}
-					<div class="divide-y rounded-md border">
-						{#each groupHits as hit (hit.externalId)}
-							<div class="flex items-center gap-3 px-3 py-2">
-								<span class="min-w-0 flex-1 truncate text-sm">{hit.displayName}</span>
-								{#if hit.linked}
-									<Badge variant="secondary">Linked</Badge>
-								{:else if hit.hiddenMembership}
-									<Badge variant="outline">Members hidden</Badge>
-								{:else}
-									<Button
-										size="sm"
-										variant="outline"
-										disabled={busy !== null}
-										onclick={() => linkGroup(hit.externalId)}
-									>
-										<Link2 class="mr-1.5 h-3.5 w-3.5" />
-										Link
-									</Button>
-								{/if}
-							</div>
-						{/each}
-					</div>
-				{/if}
+				</div>
 			</div>
 		</Card.Content>
 	</Card.Root>
@@ -420,49 +436,12 @@
 		</Card.Header>
 		<Card.Content>
 			<div class="flex flex-col gap-4">
-				<form
-					class="flex flex-wrap items-end gap-2"
-					onsubmit={(e) => {
-						e.preventDefault();
-						searchUsers();
-					}}
-				>
-					<div class="min-w-60 flex-1 space-y-1.5">
-						<Label for="user-search">Find a person</Label>
-						<Input id="user-search" bind:value={userQuery} placeholder="Name or sign-in name" />
-					</div>
-					<Button type="submit" variant="outline" disabled={userQuery.trim().length < 2}>
-						<Search class="mr-2 h-4 w-4" />
-						Search
+				<div>
+					<Button variant="outline" onclick={() => (personPickerOpen = true)}>
+						<UserPlus class="mr-2 h-4 w-4" />
+						Choose people…
 					</Button>
-				</form>
-				{#if userHits.length > 0}
-					<div class="divide-y rounded-md border">
-						{#each userHits as hit (hit.externalId)}
-							<div class="flex items-center gap-3 px-3 py-2">
-								<div class="min-w-0 flex-1">
-									<p class="truncate text-sm">{hit.displayName ?? hit.username}</p>
-									<p class="text-muted-foreground truncate text-xs">{hit.username ?? hit.email}</p>
-								</div>
-								{#if hit.linkedUserId}
-									<a href={`/admin/users/${hit.linkedUserId}`}>
-										<Button size="sm" variant="ghost">Open</Button>
-									</a>
-								{:else}
-									<Button
-										size="sm"
-										variant="outline"
-										disabled={busy !== null}
-										onclick={() => addUser(hit.externalId)}
-									>
-										<UserPlus class="mr-1.5 h-3.5 w-3.5" />
-										Add
-									</Button>
-								{/if}
-							</div>
-						{/each}
-					</div>
-				{/if}
+				</div>
 			</div>
 		</Card.Content>
 	</Card.Root>
@@ -667,3 +646,66 @@
 		</Card.Content>
 	</Card.Root>
 </div>
+
+<DirectoryPicker
+	bind:open={groupPickerOpen}
+	title="Link directory groups"
+	description="Members of the groups you link may use Selva."
+	placeholder="Filter by group name"
+	load={(q, cursor) => loadPage<GroupHit>('/groups/search', q, cursor)}
+	label={(g) => g.displayName}
+	unavailable={groupUnavailable}
+	confirmLabel={(n) => (n === 1 ? 'Link 1 group' : `Link ${n} groups`)}
+	onConfirm={linkGroups}
+>
+	{#snippet header()}
+		<span class="grid min-w-0 flex-1 grid-cols-2 gap-3">
+			<span>Name</span>
+			<span>Mail</span>
+		</span>
+	{/snippet}
+	{#snippet row(g, reason)}
+		<span class="grid min-w-0 flex-1 grid-cols-2 gap-3">
+			<span class="truncate">{g.displayName}</span>
+			<span class={['truncate text-xs', !reason && 'text-muted-foreground font-mono']}>
+				{reason ?? g.email ?? ''}
+			</span>
+		</span>
+	{/snippet}
+</DirectoryPicker>
+
+<DirectoryPicker
+	bind:open={personPickerOpen}
+	title="Add people"
+	description="Creates their Selva accounts now, before their first sign-in."
+	placeholder="Filter by name, sign-in name or mail"
+	load={(q, cursor) => loadPage<DirectoryUser>('/users', q, cursor)}
+	label={personName}
+	unavailable={(u) => (u.linkedUserId ? 'Already in Selva' : null)}
+	confirmLabel={(n) => (n === 1 ? 'Add 1 person' : `Add ${n} people`)}
+	onConfirm={addPeople}
+>
+	{#snippet header()}
+		<span class="grid min-w-0 flex-1 grid-cols-3 gap-3">
+			<span>Name</span>
+			<span>Sign-in name</span>
+			<span>Mail</span>
+		</span>
+	{/snippet}
+	{#snippet row(u, reason)}
+		<span class="grid min-w-0 flex-1 grid-cols-3 gap-3">
+			<span class="truncate">{personName(u)}</span>
+			<span class="truncate font-mono text-xs">{u.username ?? ''}</span>
+			{#if reason && u.linkedUserId}
+				<a
+					class="text-foreground truncate text-xs underline-offset-2 hover:underline"
+					href={`/admin/users/${encodeURIComponent(u.linkedUserId)}`}
+				>
+					{reason}
+				</a>
+			{:else}
+				<span class="text-muted-foreground truncate font-mono text-xs">{u.email ?? ''}</span>
+			{/if}
+		</span>
+	{/snippet}
+</DirectoryPicker>
