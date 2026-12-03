@@ -12,7 +12,8 @@ import {
 	sessionHolder,
 	signInDeps
 } from '#lib/server/auth/oidc.server.js';
-import { consumeOidcRoundTrip } from '#lib/server/auth/oidcState.server.js';
+import { consumeOidcRoundTrip, isBrokerState } from '#lib/server/auth/oidcState.server.js';
+import { finishBrokerRoundTrip } from '#lib/server/oauth/brokerCallback.server.js';
 
 /** OAuth error codes are short snake_case words; anything else is not echoed into a log. */
 const ERROR_CODE = /^[a-z_]{1,64}$/;
@@ -27,8 +28,12 @@ const ERROR_CODE = /^[a-z_]{1,64}$/;
  * Every failed sign-in clears the marker and the session: the hook restarts the sign-in only
  * while the marker is there, so a leftover marker would loop. `error_description` is never
  * logged, it can carry the sign-in name.
+ *
+ * A `state` starting with `broker.` belongs to a consent page's round trip instead.
  */
-export const GET: RequestHandler = async ({ url, cookies, locals }) => {
+export const GET: RequestHandler = async (event) => {
+	const { url, cookies, locals } = event;
+	if (isBrokerState(url.searchParams.get('state'))) return finishBrokerRoundTrip(event);
 	const trip = consumeOidcRoundTrip(cookies, url.searchParams.get('state'));
 	if (!trip) {
 		apiError(400, ApiErrorCode.VALIDATION_FAILED, 'Sign-in session expired. Please try again.');

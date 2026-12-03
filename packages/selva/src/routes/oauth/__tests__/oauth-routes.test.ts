@@ -137,6 +137,7 @@ async function world() {
 
 describe('discovery', () => {
 	it('serves protected resource metadata naming /mcp and this server', async () => {
+		tp = await freshProviders();
 		const res = await resourceMeta(event('/.well-known/oauth-protected-resource/mcp'));
 		expect(await res.json()).toMatchObject({
 			resource: `${ORIGIN}/mcp`,
@@ -145,6 +146,7 @@ describe('discovery', () => {
 	});
 
 	it('gives the plugin what it checks before it opens a browser', async () => {
+		tp = await freshProviders();
 		const meta = await (await serverMeta(event('/.well-known/oauth-authorization-server'))).json();
 		expect(meta).toMatchObject({
 			issuer: ORIGIN,

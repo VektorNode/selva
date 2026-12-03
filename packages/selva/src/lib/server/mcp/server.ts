@@ -4,7 +4,7 @@ import { env } from '#lib/server/env.js';
 import { resourceMetadataUrl } from '@selvajs/server/oauth';
 import { oauthServer } from '#lib/server/oauth/server.js';
 import { buildOpenApiDocument } from '#lib/server/api/v1/openapi.js';
-import { getLogger } from '#lib/server/providers.server.js';
+import { getAuthProvider, getLogger } from '#lib/server/providers.server.js';
 import { INSTRUCTIONS, selvaTools } from './tools';
 import { selvaViews } from './views';
 import { mcpStash } from './stash-instance';
@@ -23,6 +23,13 @@ export async function grantedActions(api: UntypedApi): Promise<ScopeAction[]> {
 	return [...actions];
 }
 
+// Under a provider that issues API tokens, only its tokens: a `selva_` key gets the 401
+// challenge, and the client signs in through the broker.
+function acceptsBearer(bearer: string): boolean {
+	const providerBearer = getAuthProvider().bearer;
+	return providerBearer ? providerBearer.claims(bearer) : bearer.startsWith('selva_');
+}
+
 function mcpAllowedOrigins(): string[] {
 	return (env.MCP_ALLOWED_ORIGINS ?? '')
 		.split(',')
@@ -38,7 +45,7 @@ function trustedOrigins(): Set<string> {
 }
 
 // Only when OAuth can run: a challenge pointing at a 503 sends clients nowhere.
-function challengeFor(origin: string) {
+export function challengeFor(origin: string) {
 	const oauth = oauthServer(origin);
 	return oauth
 		? { resourceMetadataUrl: resourceMetadataUrl(origin), scopes: [...oauth.registeredScopes] }
@@ -73,6 +80,7 @@ function serverFor(origin: string): ReturnType<typeof createMcpServer> {
 		grantedActions,
 		allowedOrigins: mcpAllowedOrigins(),
 		challenge: challengeFor(origin),
+		acceptsBearer,
 		// One `[mcp]` record per tool call: argument names and sizes, never values.
 		onToolCall: (call) =>
 			getLogger().info(`[mcp] ${call.tool} ${call.outcome} ${call.durationMs}ms`, { mcp: call })
@@ -93,7 +101,8 @@ function serverFor(origin: string): ReturnType<typeof createMcpServer> {
 export function handleMcp(request: Request, origin: string, fetch: typeof globalThis.fetch) {
 	const refused = refuseEarly(request, {
 		trustedOrigins: trustedOrigins(),
-		challenge: challengeFor(origin)
+		challenge: challengeFor(origin),
+		acceptsBearer
 	});
 	return refused ?? serverFor(origin).handle(request, { fetch });
 }

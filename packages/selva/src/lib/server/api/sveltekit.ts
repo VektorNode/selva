@@ -24,6 +24,7 @@ import {
 	type RunHandlerOptions,
 	type SelvaDeps
 } from '@selvajs/server/api';
+import { refuseAllApiTokens } from '@selvajs/server/tokens';
 import {
 	getBranding,
 	getDefinitionService,
@@ -94,7 +95,9 @@ function buildDeps(event: RequestEvent): SelvaDeps {
 				invites: inviteCodec(),
 				apiTokens: apiTokenCodec(),
 				signInMaxAgeMs,
-				resolutionCache: apiTokenResolutions
+				resolutionCache: apiTokenResolutions,
+				// Under a provider that issues API tokens, Selva keys are off.
+				mayHoldApiTokens: event.locals.providers.auth.bearer ? refuseAllApiTokens : undefined
 			},
 			// Passed explicitly — depsFromConfig's defaults would silently ignore
 			// this deployment's MAX_*_FILE_SIZE_BYTES.

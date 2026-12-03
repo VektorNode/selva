@@ -38,18 +38,19 @@ On a fresh instance, `/setup` creates one. Coming from header-auth, `selva entra
 5. **API permissions → Microsoft Graph → Delegated:** `User.Read` for sign-in, and for `/admin/directory` `GroupMember.ReadBasic.All`, `User.ReadBasic.All` and `Group.ReadBasic.All`. Grant admin consent. Selva asks for the directory scopes only when an admin opens the directory page, and keeps the token in memory only.
 6. **App roles** (optional): create `Selva.Admin` (allowed member types: users/groups) and assign it in the enterprise application to whoever should be instance admin.
 
-Selva stores no Entra refresh token and asks for no `offline_access`.
+For browser sign-in, Selva asks for no `offline_access` and keeps no Entra refresh token. MCP clients and the Grasshopper plugin do get one, sealed, to hold themselves (Part 4).
 
 ## Part 2: Settings
 
-| Variable              | What                                                               |
-| --------------------- | ------------------------------------------------------------------ |
-| `SELVA_AUTH_PROVIDER` | `entra`                                                            |
-| `SELVA_DATA_PROVIDER` | `local` (required)                                                 |
-| `ENTRA_TENANT_ID`     | Directory (tenant) ID                                              |
-| `ENTRA_CLIENT_ID`     | Application (client) ID                                            |
-| `ENTRA_CLIENT_SECRET` | The client secret. `selva doctor` never prints it.                 |
-| `ENTRA_ORIGINS`       | Every address people sign in on, comma-separated. Empty: `ORIGIN`. |
+| Variable               | What                                                               |
+| ---------------------- | ------------------------------------------------------------------ |
+| `SELVA_AUTH_PROVIDER`  | `entra`                                                            |
+| `SELVA_DATA_PROVIDER`  | `local` (required)                                                 |
+| `ENTRA_TENANT_ID`      | Directory (tenant) ID                                              |
+| `ENTRA_CLIENT_ID`      | Application (client) ID                                            |
+| `ENTRA_CLIENT_SECRET`  | The client secret. `selva doctor` never prints it.                 |
+| `ENTRA_ORIGINS`        | Every address people sign in on, comma-separated. Empty: `ORIGIN`. |
+| `ENTRA_API_IDENTIFIER` | Optional, Part 4. The Application ID URI. Empty: the client ID.    |
 
 [`packages/selva/.env.example`](https://github.com/VektorNode/selva/blob/main/packages/selva/.env.example) documents each one.
 
@@ -75,6 +76,35 @@ Refresh never disables:
 - anyone when no group is linked at all.
 
 A disable by an admin in Selva always wins: neither a refresh nor a sign-in lifts it. A disable by the directory is lifted as soon as the person is back in a linked group.
+
+## Part 4: MCP clients and Grasshopper
+
+Under Entra, Claude and the Grasshopper plugin sign in with Microsoft too. They still connect to Selva (`https://[your-domain]/mcp`, or the plugin's Selva address); Selva does the round trip to Microsoft and hands the client Microsoft's access token. Selva API keys are off: the Team → API tokens page is hidden, nobody can mint one, and an existing key is refused with 403. It is not revoked, so switching back to another provider brings it back.
+
+1. **Expose an API → Application ID URI → Add**, keep the default `api://<client-id>`. Then **Add a scope** twice: `Selva.Mcp` and `Selva.Grasshopper`, who can consent: admins and users.
+2. **API permissions → Microsoft Graph → Delegated:** add `offline_access`, and **Add a permission → My APIs →** this app → `Selva.Mcp` and `Selva.Grasshopper`. Grant admin consent, so nobody sees a consent prompt.
+3. **App roles** (optional): `Selva.McpUser` and `Selva.GrasshopperUser`. By default they map to **MCP allowed** and **Grasshopper allowed** under **Admin → Directory → App roles**. An admin can also tick either option on a user by hand.
+
+Who may connect:
+
+- Only accounts that signed in with Microsoft. A password account gets "Connecting an app needs a Microsoft sign-in".
+- Only with the option, MCP allowed or Grasshopper allowed, or as instance admin. Without it, the consent page says which one to ask for.
+- An MCP token works on `/mcp` and `/api/v1`, a Grasshopper token on `/api/v1` only. Either reaches the person's first organization, with what the client kind may do: read, solve and change for MCP; read, upload and create projects for Grasshopper.
+
+The client renews its token about every hour through Selva. Each renewal reads the app roles and, for people who came through a linked group, the groups again, so a withdrawn role or a removed group member is out within the hour. Taking the option away stops the next request.
+
+Selva keeps the tokens it handed out in memory only. After a restart every client gets one 401 and renews without a prompt. Every connected client appears in the audit log as `oauth.client_authorized`.
+
+Set `ENTRA_API_IDENTIFIER` to the Application ID URI only when Microsoft refuses the scope with `AADSTS500011` or `AADSTS70011`: Selva asks for `<client-id>/Selva.Mcp` by default.
+
+### Behind Application Proxy
+
+Selva doesn't depend on Application Proxy, but Microsoft's pre-authentication can't stand in front of a client that brings its own token. Publish these paths as passthrough apps, the rest pre-authenticated:
+
+- `/mcp`, `/oauth/` and `/.well-known/` for MCP clients;
+- `/api/v1/` too, for the Grasshopper plugin. Pre-authentication answers it with a redirect, which the plugin reports as "Selva answered with a redirect".
+
+Application Proxy ends a request after 85 seconds, 180 with the long timeout. An MCP call that waits on a slow solve has to finish inside that. Add the scopes and Graph permissions beside what Application Proxy put on the app registration, and edit or remove nothing it set: Microsoft warns that this breaks pre-authentication.
 
 ## Moving from header-auth
 
@@ -116,10 +146,14 @@ Try it on a copy first: its own directory, port, `DATA_PATH` (a copy of the live
 | `/login` says the account is disabled                     | An admin, or the directory, disabled the user in Selva.                               |
 | Selva won't start: `entra-links.json belongs to tenant …` | `ENTRA_TENANT_ID` changed. Move the file away only if you really mean to start over.  |
 | A new person gets an account but no rights                | No linked group grants them anything and no new-user default is saved.                |
+| Claude or the plugin gets `access_denied` right away      | The person lacks the option, or signed in at Microsoft with another account.          |
+| Microsoft shows `AADSTS65001` (consent required)          | Admin consent for `Selva.Mcp`, `Selva.Grasshopper` or `offline_access` is missing.    |
+| Microsoft shows `AADSTS50105`                             | The person isn't assigned to the enterprise application.                              |
+| A connected client gets 403 "Ask an admin"                | The option was taken away. Signing in again won't help.                               |
 
 ## Data
 
-Entra adds two files under `DATA_PATH`: `entra-links.json` (Entra account → Selva user, member or guest, whether a disable came from the directory, the last `roles` claim) and `entra-config.json` (linked groups, app role mapping, new-user defaults, last refresh and import). No Entra token is ever written to disk. See [data privacy](../concepts/data-privacy.md).
+Entra adds two files under `DATA_PATH`: `entra-links.json` (Entra account → Selva user, member or guest, whether a disable came from the directory, the last `roles` claim) and `entra-config.json` (linked groups, app role mapping, new-user defaults, last refresh and import). No Entra token is ever written to disk: the tokens handed to MCP clients and the plugin stay with them, and Selva only remembers in memory which ones it issued. See [data privacy](../concepts/data-privacy.md).
 
 ## Next
 

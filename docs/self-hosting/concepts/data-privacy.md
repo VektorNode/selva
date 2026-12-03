@@ -55,7 +55,9 @@ was down then. Erasure does not track them.
   to a Selva user and holds the sign-in names of imported users not yet signed in;
   `entra-config.json` holds the user ids of whoever linked a group or ran the last refresh. Deleting a
   user removes their link and pending entry and writes `deleted` over their id. Entra tokens are
-  never written to disk.
+  never written to disk. The tokens handed to MCP clients and the Grasshopper plugin stay with the
+  client; Selva keeps their ids, client ids and user ids in memory for about an hour. Connecting a
+  client emits `oauth.client_authorized` with ids and the client kind only.
 
 See [providers](../providers/overview.md) for the trust boundary.
 

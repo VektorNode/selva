@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { appResource, MCP_APP_MIME_TYPE } from '../app.js';
 import { ApiCallError } from '../errors.js';
-import { createMcpServer, type McpServerOptions, type ToolCallRecord } from '../server.js';
+import {
+	createMcpServer,
+	refuseEarly,
+	type McpServerOptions,
+	type ToolCallRecord
+} from '../server.js';
 import { fromOperation, inputFrom, tool } from '../tool.js';
 import { KEY, SPEC, fakeFetch, json } from './fixtures.js';
 
@@ -395,6 +400,30 @@ describe('createMcpServer', () => {
 			'Bearer selva_b'
 		]);
 		expect(a.content[0].text).toBe('Released j1, key [redacted]');
+	});
+
+	it('acceptsBearer decides which bearers count, and the default takes only keys', async () => {
+		const call = { name: 'release_job', arguments: { id: 'j1' } };
+		const trusted = { trustedOrigins: new Set<string>() };
+		const providerOnly = { ...trusted, acceptsBearer: (b: string) => b.startsWith('ms.') };
+
+		expect(refuseEarly(mcpRequest('tools/call', call, 'ms.token'), providerOnly)).toBeUndefined();
+		expect(refuseEarly(mcpRequest('tools/call', call, 'selva_a'), providerOnly)?.status).toBe(401);
+		expect(refuseEarly(mcpRequest('tools/call', call, 'selva_a'), trusted)).toBeUndefined();
+		expect(refuseEarly(mcpRequest('tools/call', call, 'ms.token'), trusted)?.status).toBe(401);
+
+		const f = fakeFetch([json({ ok: true })]);
+		const server = createMcpServer({
+			name: 'test',
+			version: '0.0.0',
+			baseUrl: 'https://host',
+			fetch: f.fetch,
+			openapi: SPEC,
+			tools: [release],
+			acceptsBearer: providerOnly.acceptsBearer
+		});
+		await rpc(server, 'tools/call', call, 'ms.token');
+		expect(f.calls.map((c) => c.headers.Authorization)).toEqual(['Bearer ms.token']);
 	});
 
 	it('needs `apiKey` only for listen and verify', async () => {

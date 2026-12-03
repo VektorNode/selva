@@ -124,3 +124,101 @@ export function consumeOidcRoundTrip(
 		purpose
 	};
 }
+
+// ============================================================================
+// Broker round trip
+// ============================================================================
+
+/**
+ * The round trip a consent page starts when the auth provider brokers API tokens: Selva signs
+ * the user in at the IdP for the client's scope. `query` is the client's authorize query, which
+ * the callback re-parses instead of trusting stored fields.
+ */
+export interface BrokerRoundTrip {
+	state: string;
+	codeVerifier: string;
+	codeChallenge: string;
+	userId: string;
+	query: string;
+}
+
+interface SealedBroker {
+	p: 'broker';
+	s: string;
+	v: string;
+	u: string;
+	q: string;
+}
+
+const BROKER_COOKIE = `${COOKIE_PREFIX}broker`;
+// Browsers drop a cookie past about 4 KB without a word; this leaves room for the attributes.
+const MAX_COOKIE_BYTES = 3_800;
+
+export function newBrokerRoundTrip(userId: string, query: string): BrokerRoundTrip {
+	const codeVerifier = random();
+	return {
+		state: `broker.${random()}`,
+		codeVerifier,
+		codeChallenge: createHash('sha256').update(codeVerifier).digest('base64url'),
+		userId,
+		query
+	};
+}
+
+export function isBrokerState(state: string | null): boolean {
+	return state?.startsWith('broker.') ?? false;
+}
+
+/** False when the cookie would be too large to set: a client registration with many long URIs. */
+export function storeBrokerRoundTrip(cookies: Cookies, trip: BrokerRoundTrip): boolean {
+	const sealed: SealedBroker = {
+		p: 'broker',
+		s: trip.state,
+		v: trip.codeVerifier,
+		u: trip.userId,
+		q: trip.query
+	};
+	const payload = Buffer.from(JSON.stringify(sealed)).toString('base64url');
+	const value = `${payload}.${sign(payload)}`;
+	if (value.length > MAX_COOKIE_BYTES) return false;
+	cookies.set(BROKER_COOKIE, value, {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		secure: cookiesAreSecure(),
+		maxAge: MAX_AGE_S
+	});
+	return true;
+}
+
+/** The broker round trip `state` belongs to, or null. Clears the cookie either way. */
+export function consumeBrokerRoundTrip(
+	cookies: Cookies,
+	state: string | null
+): Omit<BrokerRoundTrip, 'codeChallenge'> | null {
+	if (!state || !isBrokerState(state)) return null;
+	const raw = cookies.get(BROKER_COOKIE);
+	cookies.delete(BROKER_COOKIE, { path: '/', secure: cookiesAreSecure() });
+	if (!raw) return null;
+
+	const [payload, mac, extra] = raw.split('.');
+	if (!payload || !mac || extra !== undefined || !sameText(mac, sign(payload))) return null;
+
+	let sealed: SealedBroker;
+	try {
+		sealed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as SealedBroker;
+	} catch {
+		return null;
+	}
+	if (
+		sealed.p !== 'broker' ||
+		typeof sealed.s !== 'string' ||
+		typeof sealed.v !== 'string' ||
+		typeof sealed.u !== 'string' ||
+		typeof sealed.q !== 'string' ||
+		!sameText(sealed.s, state)
+	) {
+		return null;
+	}
+	return { state: sealed.s, codeVerifier: sealed.v, userId: sealed.u, query: sealed.q };
+}
