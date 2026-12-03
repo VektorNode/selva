@@ -1,0 +1,47 @@
+{
+	"name": "@selvajs/entra-provider",
+	"version": "0.1.0",
+	"description": "Microsoft Entra ID sign-in for Selva: OIDC against the tenant, a delegated Graph directory and app-role provisioning. Wraps the local provider for identities and password sign-in; pair with local data.",
+	"license": "MIT",
+	"private": true,
+	"engines": {
+		"node": ">=24.0.0"
+	},
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"selva-source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./config": {
+			"selva-source": "./src/config.ts",
+			"types": "./dist/config.d.ts",
+			"import": "./dist/config.js"
+		}
+	},
+	"files": [
+		"dist",
+		"src"
+	],
+	"scripts": {
+		"build": "tsc",
+		"dev": "tsc --watch",
+		"type-check": "tsc --noEmit",
+		"test": "vitest run",
+		"test:watch": "vitest"
+	},
+	"dependencies": {
+		"@selvajs/local-provider": "workspace:*",
+		"@selvajs/platform": "workspace:*",
+		"jose": "catalog:"
+	},
+	"devDependencies": {
+		"@selvajs/config": "workspace:*",
+		"@types/node": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

@@ -76,6 +76,7 @@
 		"@changesets/cli": "^3.0.3",
 		"@eslint/compat": "^2.1.1",
 		"@eslint/js": "^10.0.1",
+		"@selvajs/entra-provider": "workspace:*",
 		"@selvajs/header-auth-provider": "workspace:*",
 		"@selvajs/local-provider": "workspace:*",
 		"@selvajs/platform": "workspace:*",

@@ -35,6 +35,7 @@ import {
 	checkBodySizeLimit,
 	checkClientAddress,
 	checkDeprecatedEnv,
+	checkEntra,
 	checkEnvDocumentation,
 	checkHeaderNames,
 	checkHmacKey,
@@ -88,6 +89,10 @@ export async function runDoctor(argv = []) {
 
 	if (providers.auth === 'header') {
 		checks.push(...checkHeaderAuth(dir, env, providers.data));
+	}
+
+	if (providers.auth === 'entra') {
+		checks.push(...checkEntra(env, providers));
 	}
 
 	checks.push(checkTenancy(env));

@@ -17,7 +17,7 @@ import { green, red, yellow } from './result.js';
 
 const HEX_64 = /^[0-9a-f]{64}$/i;
 
-const VALID_AUTH = ['local', 'supabase', 'header'];
+const VALID_AUTH = ['local', 'supabase', 'header', 'entra'];
 // Header-auth is an auth provider only — it has no data or storage layer.
 const VALID_DATA = ['local', 'supabase'];
 
@@ -68,13 +68,52 @@ export function resolveProviders(env) {
 export function checkProviders(providers) {
 	const checks = [];
 	if (!VALID_AUTH.includes(providers.auth)) {
-		checks.push(red(`SELVA_AUTH_PROVIDER="${providers.auth}" — expected local|supabase|header`));
+		checks.push(
+			red(`SELVA_AUTH_PROVIDER="${providers.auth}" — expected local|supabase|header|entra`)
+		);
 	}
 	if (!VALID_DATA.includes(providers.data)) {
 		checks.push(red(`SELVA_DATA_PROVIDER="${providers.data}" — expected local|supabase`));
 	}
 	if (!VALID_DATA.includes(providers.storage)) {
 		checks.push(red(`SELVA_STORAGE_PROVIDER="${providers.storage}" — expected local|supabase`));
+	}
+	return checks;
+}
+
+/**
+ * Entra keeps its files beside local's and builds its redirect URIs from the sign-in addresses.
+ * The client secret is only checked for presence, never printed.
+ */
+export function checkEntra(env, providers) {
+	const checks = [];
+	if (providers.data !== 'local') {
+		checks.push(
+			red(`SELVA_AUTH_PROVIDER=entra needs SELVA_DATA_PROVIDER=local, not ${providers.data}`)
+		);
+	}
+	for (const key of ['ENTRA_TENANT_ID', 'ENTRA_CLIENT_ID', 'ENTRA_CLIENT_SECRET']) {
+		checks.push(env[key] ? green(`${key} set`) : red(`${key} missing — required with entra`));
+	}
+	if (!env.ENTRA_ORIGINS && !env.ORIGIN) {
+		checks.push(
+			red('ENTRA_ORIGINS or ORIGIN missing — Entra checks the redirect URI built from it')
+		);
+	}
+	const origins = (env.ENTRA_ORIGINS ?? '').split(',').filter((o) => o.trim());
+	if (env.ORIGIN && origins.length > 1) {
+		checks.push(
+			red(
+				'ORIGIN is set while ENTRA_ORIGINS lists several addresses: every request then looks like ORIGIN. Unset ORIGIN and set PROTOCOL_HEADER and HOST_HEADER.'
+			)
+		);
+	}
+	if (!env.ORIGIN && (!env.PROTOCOL_HEADER || !env.HOST_HEADER)) {
+		checks.push(
+			red(
+				'ORIGIN unset with entra: set PROTOCOL_HEADER and HOST_HEADER, or every request looks like the internal host'
+			)
+		);
 	}
 	return checks;
 }

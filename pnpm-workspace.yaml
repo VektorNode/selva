@@ -32,6 +32,7 @@ catalogs:
     eslint: ^10.15.0
     fast-check: ^4.10.3
     fflate: ^0.8.2
+    jose: ^6.2.18
     lucide: ^1.77.0
     mode-watcher: ^1.1.0
     nodemailer: ^10.6.1

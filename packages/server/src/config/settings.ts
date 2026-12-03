@@ -150,7 +150,7 @@ export const ENGINE_SETTINGS = composeManifest([
 			[
 				'AUTH',
 				'Sign-in',
-				'Who checks passwords: local (this server), supabase, or header (your SSO proxy).'
+				'Who checks passwords: local (this server), supabase, header (your SSO proxy), or entra (Microsoft Entra ID).'
 			],
 			[
 				'DATA',

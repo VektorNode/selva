@@ -640,7 +640,7 @@ var ENGINE_SETTINGS = composeManifest([
 		[
 			'AUTH',
 			'Sign-in',
-			'Who checks passwords: local (this server), supabase, or header (your SSO proxy).'
+			'Who checks passwords: local (this server), supabase, header (your SSO proxy), or entra (Microsoft Entra ID).'
 		],
 		[
 			'DATA',
@@ -896,6 +896,53 @@ var HEADER_AUTH_SETTINGS = composeManifest([
 	header('HEADER_AUTH_UPN_HEADER', 'SELVA-UserPrincipalName', 'UPN'),
 	header('HEADER_AUTH_EMAIL_HEADER', 'SELVA-Email', 'email'),
 	header('HEADER_AUTH_DISPLAY_NAME_HEADER', 'SELVA-DisplayName', 'display name')
+]);
+// ../providers/entra/src/config.ts
+/** Read only when `SELVA_AUTH_PROVIDER=entra`, so the IDs and the secret are required here. */
+var ENTRA_SETTINGS = composeManifest([
+	defineSetting({
+		key: 'ENTRA_TENANT_ID',
+		label: 'Entra tenant',
+		type: 'string',
+		required: true,
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		summary: true,
+		description: 'Directory (tenant) ID of the Microsoft Entra tenant people sign in to.',
+		impact:
+			'Another tenant’s ID signs in other people: Selva refuses to start while entra-links.json names a different one.'
+	}),
+	defineSetting({
+		key: 'ENTRA_CLIENT_ID',
+		label: 'Entra application',
+		type: 'string',
+		required: true,
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		description: 'Application (client) ID of the app registration Selva signs in with.'
+	}),
+	defineSetting({
+		key: 'ENTRA_CLIENT_SECRET',
+		label: 'Entra client secret',
+		type: 'string',
+		required: true,
+		onInvalid: 'fail',
+		class: 'secret',
+		sensitive: true,
+		description: 'Client secret of that app registration, for the code exchange.'
+	}),
+	defineSetting({
+		key: 'ENTRA_ORIGINS',
+		label: 'Entra sign-in addresses',
+		type: 'list',
+		default: [],
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		description:
+			'Every address people sign in on, comma-separated, each with its /auth/oauth/callback registered. Empty: ORIGIN.',
+		impact:
+			'With more than one, leave ORIGIN unset and set PROTOCOL_HEADER and HOST_HEADER. An address missing here can’t sign in.'
+	})
 ]);
 // ../providers/local/src/config.ts
 var LOCAL_SETTINGS = composeManifest([
@@ -1264,7 +1311,8 @@ function deploymentManifest(env) {
 		APP_SETTINGS,
 		...(chosen.has('local') ? [LOCAL_SETTINGS] : []),
 		...(chosen.has('supabase') ? [SUPABASE_SETTINGS] : []),
-		...(chosen.has('header') ? [HEADER_AUTH_SETTINGS] : [])
+		...(chosen.has('header') ? [HEADER_AUTH_SETTINGS] : []),
+		...(chosen.has('entra') ? [ENTRA_SETTINGS] : [])
 	]);
 }
 /** Every key any slice declares, whichever providers are chosen. */
@@ -1273,7 +1321,8 @@ var ALL_SETTINGS = composeManifest([
 	APP_SETTINGS,
 	LOCAL_SETTINGS,
 	SUPABASE_SETTINGS,
-	HEADER_AUTH_SETTINGS
+	HEADER_AUTH_SETTINGS,
+	ENTRA_SETTINGS
 ]);
 /** The report for this deployment. Keys of providers it doesn't use are known, not typos. */
 function deploymentReport(env) {

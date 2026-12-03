@@ -62,12 +62,12 @@ export function collectConfigFromEnv(env = process.env) {
 	const tenancy = pick(env.SELVA_TENANCY, ['single', 'multi'], 'single', 'SELVA_TENANCY');
 	const auth = pick(
 		env.SELVA_AUTH_PROVIDER,
-		['local', 'supabase', 'header'],
+		['local', 'supabase', 'header', 'entra'],
 		'local',
 		'SELVA_AUTH_PROVIDER'
 	);
-	// Header-auth has no data layer, so it falls through to local unless overridden.
-	const dataDefault = auth === 'header' ? 'local' : auth;
+	// Header-auth and Entra have no data layer, so they fall through to local unless overridden.
+	const dataDefault = auth === 'header' || auth === 'entra' ? 'local' : auth;
 	const data = pick(
 		env.SELVA_DATA_PROVIDER,
 		['local', 'supabase'],
@@ -116,6 +116,19 @@ export function collectConfigFromEnv(env = process.env) {
 			values.HEADER_AUTH_EMAIL_HEADER = env.HEADER_AUTH_EMAIL_HEADER;
 		if (env.HEADER_AUTH_DISPLAY_NAME_HEADER)
 			values.HEADER_AUTH_DISPLAY_NAME_HEADER = env.HEADER_AUTH_DISPLAY_NAME_HEADER;
+	}
+
+	if (auth === 'entra') {
+		if (data !== 'local') {
+			throw new Error('SELVA_AUTH_PROVIDER=entra needs SELVA_DATA_PROVIDER=local.');
+		}
+		values.ENTRA_TENANT_ID = requireEnv(env, 'ENTRA_TENANT_ID');
+		values.ENTRA_CLIENT_ID = requireEnv(env, 'ENTRA_CLIENT_ID');
+		values.ENTRA_CLIENT_SECRET = requireEnv(env, 'ENTRA_CLIENT_SECRET');
+		if (env.ENTRA_ORIGINS) values.ENTRA_ORIGINS = env.ENTRA_ORIGINS;
+		if (!env.ENTRA_ORIGINS && !env.ORIGIN) {
+			throw new Error('SELVA_AUTH_PROVIDER=entra needs ENTRA_ORIGINS or ORIGIN.');
+		}
 	}
 
 	const adminRequired = auth === 'header' || tenancy === 'multi';
@@ -206,6 +219,11 @@ export async function collectConfig({ defaults = {}, mode = 'create' } = {}) {
 				value: 'header',
 				label: 'header',
 				hint: 'forward-auth via reverse proxy (Entra, oauth2-proxy, …)'
+			},
+			{
+				value: 'entra',
+				label: 'entra',
+				hint: 'Microsoft Entra ID sign-in, with local password admins'
 			}
 		]
 	});
@@ -237,6 +255,13 @@ export async function collectConfig({ defaults = {}, mode = 'create' } = {}) {
 		});
 		cancelOn(storageChoice);
 		storage = storageChoice;
+	} else if (auth === 'entra') {
+		p.note(
+			'Entra keeps its links and settings next to the local files, so data and storage are local.',
+			'Entra'
+		);
+		data = 'local';
+		storage = 'local';
 	} else {
 		const mixProviders = await p.confirm({
 			message: `Use ${pc.cyan(auth)} for data and storage too?`,
@@ -376,6 +401,37 @@ export async function collectConfig({ defaults = {}, mode = 'create' } = {}) {
 		});
 		cancelOn(bindLoopback);
 		providerValues.HOST = bindLoopback ? '127.0.0.1' : stringValue(defaults.HOST);
+	}
+
+	if (auth === 'entra') {
+		const tenantId = await p.text({
+			message: 'ENTRA_TENANT_ID (Directory ID)',
+			initialValue: defaults.ENTRA_TENANT_ID ?? '',
+			validate: (v) => (v ? undefined : 'Required.')
+		});
+		cancelOn(tenantId);
+		const clientId = await p.text({
+			message: 'ENTRA_CLIENT_ID (Application ID)',
+			initialValue: defaults.ENTRA_CLIENT_ID ?? '',
+			validate: (v) => (v ? undefined : 'Required.')
+		});
+		cancelOn(clientId);
+		const clientSecret = await p.password({
+			message: 'ENTRA_CLIENT_SECRET (secret, server-only)',
+			validate: (v) => (v || defaults.ENTRA_CLIENT_SECRET ? undefined : 'Required.')
+		});
+		cancelOn(clientSecret);
+		const origins = await p.text({
+			message: 'ENTRA_ORIGINS — every address people sign in on, comma-separated',
+			placeholder: '(press Enter to use ORIGIN)',
+			initialValue: defaults.ENTRA_ORIGINS ?? ''
+		});
+		cancelOn(origins);
+
+		providerValues.ENTRA_TENANT_ID = String(tenantId);
+		providerValues.ENTRA_CLIENT_ID = String(clientId);
+		providerValues.ENTRA_CLIENT_SECRET = String(clientSecret || defaults.ENTRA_CLIENT_SECRET || '');
+		providerValues.ENTRA_ORIGINS = stringValue(origins);
 	}
 
 	if (auth === 'header') {

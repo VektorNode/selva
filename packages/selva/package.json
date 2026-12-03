@@ -75,6 +75,7 @@
 		"@playwright/test": "catalog:",
 		"@selvajs/compute": "workspace:*",
 		"@selvajs/config": "workspace:*",
+		"@selvajs/entra-provider": "workspace:*",
 		"@selvajs/header-auth-provider": "workspace:*",
 		"@selvajs/local-provider": "workspace:*",
 		"@selvajs/mcp": "workspace:*",

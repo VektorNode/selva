@@ -51,6 +51,11 @@ was down then. Erasure does not track them.
   hashes and last sign-in time on the deployment's own disk (`packages/providers/local/src/auth/users.ts`).
 - **Header auth**: `header-allowlist.json` holds each user's UPN, email, display name and last sign-in
   time. Credentials stay with your SSO.
+- **Entra**: identities sit in local's `auth-users.json`. `entra-links.json` maps each Entra account
+  to a Selva user and holds the sign-in names of imported users not yet signed in;
+  `entra-config.json` holds the user ids of whoever linked a group or ran the last refresh. Deleting a
+  user removes their link and pending entry and writes `deleted` over their id. Entra tokens are
+  never written to disk.
 
 See [providers](../providers/overview.md) for the trust boundary.
 

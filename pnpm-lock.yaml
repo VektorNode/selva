@@ -87,6 +87,9 @@ catalogs:
     fflate:
       specifier: ^0.8.2
       version: 0.8.3
+    jose:
+      specifier: ^6.2.18
+      version: 6.2.18
     lucide:
       specifier: ^1.77.0
       version: 1.77.0
@@ -195,6 +198,9 @@ importers:
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.15.0(jiti@2.7.0)(supports-color@10.2.2))
+      '@selvajs/entra-provider':
+        specifier: workspace:*
+        version: link:packages/providers/entra
       '@selvajs/header-auth-provider':
         specifier: workspace:*
         version: link:packages/providers/header-auth
@@ -520,6 +526,31 @@ importers:
         specifier: 'catalog:'
         version: 8.23.0
 
+  packages/providers/entra:
+    dependencies:
+      '@selvajs/local-provider':
+        specifier: workspace:*
+        version: link:../local
+      '@selvajs/platform':
+        specifier: workspace:*
+        version: link:../../platform
+      jose:
+        specifier: 'catalog:'
+        version: 6.2.18
+    devDependencies:
+      '@selvajs/config':
+        specifier: workspace:*
+        version: link:../../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/providers/header-auth:
     dependencies:
       '@selvajs/platform':
@@ -673,6 +704,9 @@ importers:
       '@selvajs/config':
         specifier: workspace:*
         version: link:../config
+      '@selvajs/entra-provider':
+        specifier: workspace:*
+        version: link:../providers/entra
       '@selvajs/header-auth-provider':
         specifier: workspace:*
         version: link:../providers/header-auth
@@ -5077,9 +5111,6 @@ packages:
 
   join-path@1.1.1:
     resolution: {integrity: sha512-jnt9OC34sLXMLJ6YfPQ2ZEKrR9mB5ZbSnQb4LPaOx1c5rTzxpR33L18jjp0r75mGGTJmsil3qwN1B5IBeTnSSA==}
-
-  jose@6.2.12:
-    resolution: {integrity: sha512-9NiFmJEex0sy2Dk58j2UGBSHgUs2ypF9eZSu4L6vjOX3Dp96Sw1F3uL+H+D1sx02jZZdzUT0HgvCy59CuvXcWw==}
 
   jose@6.2.14:
     resolution: {integrity: sha512-3JasLuki1NRLQvY4wCoC37KZk4qxoBx2k2aFqLxT84IezqW0bkJKnNtxnZj/Fu1xsQivoc/lytxaRHJoGLjJ1A==}
@@ -11179,8 +11210,6 @@ snapshots:
       url-join: 0.0.1
       valid-url: 1.0.9
 
-  jose@6.2.12: {}
-
   jose@6.2.14: {}
 
   jose@6.2.18: {}
@@ -12755,7 +12784,7 @@ snapshots:
   supabase@2.122.0:
     dependencies:
       eciesjs: 0.5.0
-      jose: 6.2.12
+      jose: 6.2.18
     optionalDependencies:
       '@supabase/cli-darwin-arm64': 2.122.0
       '@supabase/cli-darwin-x64': 2.122.0
