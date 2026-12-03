@@ -42,7 +42,7 @@
 		"@selvajs/visualization": "workspace:^",
 		"bits-ui": "catalog:",
 		"mode-watcher": "catalog:",
-		"svelte-dnd-action": "^0.9.80",
+		"svelte-dnd-action": "^0.9.81",
 		"tailwind-variants": "catalog:",
 		"three": "catalog:",
 		"zod": "catalog:"
