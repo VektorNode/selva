@@ -103,6 +103,36 @@ export function getSessionToken(cookies: Cookies): string | undefined {
 export function destroySession(cookies: Cookies): void {
 	cookies.delete(SESSION_COOKIE_NAME, { path: '/', secure: cookiesAreSecure() });
 	cookies.delete(REFRESH_COOKIE_NAME, { path: '/', secure: cookiesAreSecure() });
+	clearIdpMarker(cookies);
+}
+
+// ============================================================================
+// OIDC marker
+// ============================================================================
+// The session cookie's max age is the session's, so an expired session arrives as no cookie
+// at all. This marker outlives it and tells the hook to restart the OIDC sign-in silently
+// instead of showing /login. Every path that ends in /login clears it, or the restart loops.
+
+const IDP_MARKER_COOKIE = 'selva_idp';
+const IDP_MARKER_MAX_AGE_S = 30 * 24 * 60 * 60;
+
+export function setIdpMarker(cookies: Cookies): void {
+	cookies.set(IDP_MARKER_COOKIE, 'oidc', {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		secure: cookiesAreSecure(),
+		maxAge: IDP_MARKER_MAX_AGE_S
+	});
+}
+
+export function hasIdpMarker(cookies: Pick<Cookies, 'get'>): boolean {
+	return cookies.get(IDP_MARKER_COOKIE) === 'oidc';
+}
+
+export function clearIdpMarker(cookies: Cookies): void {
+	if (cookies.get(IDP_MARKER_COOKIE) === undefined) return;
+	cookies.delete(IDP_MARKER_COOKIE, { path: '/', secure: cookiesAreSecure() });
 }
 
 /**

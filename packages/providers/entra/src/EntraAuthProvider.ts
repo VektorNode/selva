@@ -146,7 +146,7 @@ export class EntraAuthProvider implements IAuthProvider {
 		if (provider !== 'azure') throw new Error(`Entra signs in with azure only, not ${provider}`);
 		if (!request) throw new Error('Entra needs state, nonce and PKCE on every sign-in');
 		if (!this.redirectUris.has(request.redirectUri)) {
-			throw new Error('That redirect URI is not one of this instance’s sign-in addresses');
+			throw new ProviderError('This address is not one of the instance’s sign-in addresses.', 400);
 		}
 		return this.oidc.authorizeUrl({
 			...request,

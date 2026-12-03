@@ -20,3 +20,7 @@ export {
 	reconcileUsers
 } from './groups.js';
 export type { GroupDeps, ManagedSourceView, ManagedView } from './groups.js';
+export { completeOidcSignIn, syncDirectoryGroups } from './sign-in.js';
+export type { SignInDeps, SignInOutcome } from './sign-in.js';
+export { applyNewUserDefaults, resolveNewUserDefaults } from './defaults.js';
+export type { DefaultsDeps } from './defaults.js';

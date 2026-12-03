@@ -434,6 +434,8 @@ The shell is org-level. Platform permissions never admit you on their own, but `
 
 Public routes: the auth round-trip is the credential flow, so no permission check applies. `/auth/supabase/{start,callback}` (OAuth) and `/auth/email/{start,callback}` (email link) run `bootstrapUserSession` after verifying the identity, which grants every platform permission to the signer if no `instance_admin` exists and the tenancy policy allows it (§2).
 
+`/auth/oauth/{start,callback}` (OIDC, e.g. Entra) do the same for a sign-in. With `purpose=directory` both need a session with `manage_instance_users`, read from the cookie by the route itself, and the callback refuses (403) an account other than the signed-in one.
+
 ---
 
 ## 9. Data model invariants

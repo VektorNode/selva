@@ -1,6 +1,11 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { DirectoryLink, LinkedDirectoryGroup, PlatformPermission } from '@selvajs/platform';
+import type {
+	DirectoryLink,
+	LinkedDirectoryGroup,
+	NewUserDefaults,
+	PlatformPermission
+} from '@selvajs/platform';
 import { ERASED_ACTOR_ID } from '@selvajs/platform';
 import { CachedJsonFile } from '@selvajs/local-provider';
 
@@ -144,12 +149,6 @@ export interface RoleMapping {
 	org: { orgId: string; role: 'admin' | 'member' } | null;
 }
 
-export interface NewUserDefaults {
-	orgId: string;
-	projectId: string;
-	projectRole: 'viewer' | 'editor';
-}
-
 export interface LastRefresh {
 	at: string;
 	by: string;
@@ -226,8 +225,10 @@ export class EntraConfigStore {
 		await this.file.write(file);
 	}
 
-	async newUserDefaults(): Promise<NewUserDefaults | null> {
-		return (await this.file.get()).newUserDefaults ?? null;
+	/** `undefined`: never saved. */
+	async newUserDefaults(): Promise<NewUserDefaults | null | undefined> {
+		const saved = (await this.file.get()).newUserDefaults;
+		return saved === undefined ? undefined : structuredClone(saved);
 	}
 
 	async setNewUserDefaults(defaults: NewUserDefaults | null): Promise<void> {

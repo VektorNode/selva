@@ -9,7 +9,7 @@ export type {
 	PendingLink,
 	LinkedVia,
 	RoleMapping,
-	NewUserDefaults,
 	LastRefresh,
 	LastImport
 } from './stores.js';
+export type { NewUserDefaults } from '@selvajs/platform';

@@ -49,6 +49,13 @@ export type DirectoryFailure =
 
 export type DirectoryResult<T> = { ok: true; value: T } | { ok: false; reason: DirectoryFailure };
 
+/** Where a user the directory brings in lands first. Hand rows: no reconcile ever takes them. */
+export interface NewUserDefaults {
+	orgId: string;
+	projectId: string;
+	projectRole: 'viewer' | 'editor';
+}
+
 /**
  * An external directory the auth provider can read on behalf of a signed-in user. `actorId` is
  * the Selva user whose delegated token makes the call.
@@ -60,6 +67,12 @@ export type DirectoryResult<T> = { ok: true; value: T } | { ok: false; reason: D
 export interface IDirectory {
 	/** Stable id used in group links and provenance (`'entra'`). */
 	readonly id: string;
+
+	/**
+	 * Delegated scopes an admin consents to on the directory round trip, passed as
+	 * `extraScopes`. Never asked for at an ordinary sign-in.
+	 */
+	readonly consentScopes: readonly string[];
 
 	searchUsers(actorId: string, query: string): Promise<DirectoryResult<DirectoryUser[]>>;
 
@@ -109,4 +122,11 @@ export interface IDirectory {
 
 	/** True when the user can sign in without the directory (has a password). */
 	hasLocalCredential(userId: string): Promise<boolean>;
+
+	/**
+	 * `undefined` until an admin (or the single-tenancy fill) saves a value; `null` is a saved
+	 * "no defaults". The difference keeps an admin's "none" from being filled in again.
+	 */
+	getNewUserDefaults(): Promise<NewUserDefaults | null | undefined>;
+	setNewUserDefaults(defaults: NewUserDefaults | null): Promise<void>;
 }

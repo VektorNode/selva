@@ -56,6 +56,7 @@ import {
 } from '#lib/server/auth-bootstrap.server.js';
 import {
 	getRefreshToken,
+	hasIdpMarker,
 	setSessionCookie,
 	setRefreshCookie,
 	clearRefreshCookie
@@ -301,6 +302,19 @@ function withoutShareToken(url: URL): string {
 	return url.pathname + (query ? `?${query}` : '');
 }
 
+/**
+ * An OIDC session that expired is restarted with the IdP instead of showing /login: the IdP
+ * answers without a prompt while its own session lasts. Page GETs only, and only while the
+ * marker of a completed sign-in is there; every failed sign-in clears it.
+ */
+function silentSignInProvider(event: RequestEvent): string | null {
+	const oauth = providers.auth.oauth;
+	if (oauth?.flow !== 'oidc' || event.request.method !== 'GET') return null;
+	if (!hasIdpMarker(event.cookies)) return null;
+	const provider = oauth.listProviders()[0];
+	return provider ? encodeURIComponent(provider) : null;
+}
+
 // Every request runs inside its read memo, so a layout and its page share repeated reads, and
 // inside its timing store; static assets skip the timing.
 export const handle: import('@sveltejs/kit/hooks').Handle = (input) => {
@@ -520,7 +534,12 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 				);
 			}
 			// With the query: an OAuth authorize request is nothing without it.
-			redirect(303, `/login?redirectTo=${encodeURIComponent(withoutShareToken(event.url))}`);
+			const back = encodeURIComponent(withoutShareToken(event.url));
+			const oidcProvider = silentSignInProvider(event);
+			if (oidcProvider) {
+				redirect(303, `/auth/oauth/start?provider=${oidcProvider}&redirectTo=${back}`);
+			}
+			redirect(303, `/login?redirectTo=${back}`);
 		}
 
 		attachSession(event, session ?? (await sessionFor(user, token)));

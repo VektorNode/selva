@@ -25,10 +25,14 @@ import {
 	signHmacToken
 } from '@selvajs/local-provider';
 import {
+	ProviderError,
 	type AuthUser,
 	type DomainEvent,
+	type IDirectory,
 	type IEventSink,
 	type IOAuthAuth,
+	type OAuthAuthorizationRequest,
+	type OAuthCodeExchange,
 	type ISessionRefresh,
 	type SelvaConfig,
 	type SelvaFlags,
@@ -253,6 +257,63 @@ export function installOAuthShim(
 	// provider's identity at runtime.
 	(tp.config.auth as { oauth?: IOAuthAuth }).oauth = shim;
 	return state;
+}
+
+export interface OidcShim {
+	/** What each start asked the provider to put into its authorize URL. */
+	authorizeRequests: OAuthAuthorizationRequest[];
+	exchanges: { code: string; exchange?: OAuthCodeExchange }[];
+	/** Which address each code signs in; an unknown code is a failed exchange. */
+	codes: Map<string, string>;
+	directory: IDirectory;
+}
+
+/**
+ * An `oidc`-flow provider over the local stack, standing in for Entra in route tests: it
+ * checks the redirect URI against `origins` like the real one, and every exchange hands back
+ * a session the local provider accepts. The directory has no groups and no defaults.
+ */
+export function installOidcShim(tp: TestProviders, opts: { origins: string[] }): OidcShim {
+	const redirectUris = opts.origins.map((o) => `${o}/auth/oauth/callback`);
+	const shim: OidcShim = {
+		authorizeRequests: [],
+		exchanges: [],
+		codes: new Map(),
+		directory: {
+			id: 'shim',
+			consentScopes: ['directory.read'],
+			listLinkedGroups: async () => [],
+			getLink: async () => null,
+			updateLink: async () => {},
+			getNewUserDefaults: async () => null,
+			setNewUserDefaults: async () => {}
+		} as unknown as IDirectory
+	};
+	const oauth: IOAuthAuth = {
+		flow: 'oidc',
+		listProviders: () => ['azure'],
+		async getOAuthAuthorizationUrl(_provider, _redirectTo, request) {
+			if (!request || !redirectUris.includes(request.redirectUri)) {
+				throw new ProviderError('Not a sign-in address of this instance.', 400);
+			}
+			shim.authorizeRequests.push(request);
+			const url = new URL('https://idp.test/authorize');
+			url.searchParams.set('state', request.state);
+			url.searchParams.set('redirect_uri', request.redirectUri);
+			return url.toString();
+		},
+		async exchangeOAuthCode(code, exchange) {
+			shim.exchanges.push({ code, exchange });
+			const email = shim.codes.get(code);
+			if (!exchange || !email || !redirectUris.includes(exchange.redirectUri)) return null;
+			const existing = await tp.authUsers.findByEmail(email);
+			const stored = existing ?? (await tp.authUsers.createUser(email, null));
+			const user = (await tp.config.auth.getUser(stored.id))!;
+			return { user, sessionToken: sessionTokenFor(user.id), created: !existing };
+		}
+	};
+	Object.assign(tp.config.auth, { oauth, directory: shim.directory });
+	return shim;
 }
 
 /**

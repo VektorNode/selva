@@ -5,7 +5,8 @@ import type {
 	DirectoryResult,
 	DirectoryUser,
 	IDirectory,
-	LinkedDirectoryGroup
+	LinkedDirectoryGroup,
+	NewUserDefaults
 } from '@selvajs/platform';
 import { ProviderError } from '@selvajs/platform';
 import type { LocalAuthUserStore } from '@selvajs/local-provider';
@@ -29,6 +30,13 @@ interface GraphGroup {
 
 const TOKEN_REQUIRED = { ok: false, reason: 'token_required' } as const;
 
+/** What the admin pages read beyond sign-in's `User.Read`. */
+const DIRECTORY_SCOPES = [
+	'https://graph.microsoft.com/GroupMember.ReadBasic.All',
+	'https://graph.microsoft.com/User.ReadBasic.All',
+	'https://graph.microsoft.com/Group.ReadBasic.All'
+] as const;
+
 function toDirectoryLink(link: StoredLink): DirectoryLink {
 	return {
 		userId: link.userId,
@@ -42,6 +50,7 @@ function toDirectoryLink(link: StoredLink): DirectoryLink {
 /** The tenant's directory, read with the delegated token of whoever asks. */
 export class EntraDirectory implements IDirectory {
 	readonly id = 'entra';
+	readonly consentScopes = DIRECTORY_SCOPES;
 
 	constructor(
 		private readonly deps: {
@@ -242,6 +251,14 @@ export class EntraDirectory implements IDirectory {
 
 	async hasLocalCredential(userId: string): Promise<boolean> {
 		return !!(await this.deps.users.findById(userId))?.passwordHash;
+	}
+
+	getNewUserDefaults(): Promise<NewUserDefaults | null | undefined> {
+		return this.deps.config.newUserDefaults();
+	}
+
+	setNewUserDefaults(defaults: NewUserDefaults | null): Promise<void> {
+		return this.deps.config.setNewUserDefaults(defaults);
 	}
 
 	private async linkedUserId(oid: string): Promise<{ linkedUserId?: string }> {

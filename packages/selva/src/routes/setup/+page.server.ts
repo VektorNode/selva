@@ -63,6 +63,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 		// shows it: a proxy sign-in proves the email, a password form does not.
 		bootstrapEmail: proxyOnly ? (env.BOOTSTRAP_INSTANCE_ADMIN_EMAIL ?? null) : null,
 		oauthProviders,
+		oauthFlow: auth.oauth?.flow ?? 'supabase',
 		setupToken: token,
 		// A dev server is not a deployment: spare the trip to the CLI.
 		devSetupToken: dev && hmacKey && !token ? setupToken(hmacKey) : null
