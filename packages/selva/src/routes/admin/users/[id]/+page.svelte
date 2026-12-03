@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { areaLabel } from '#lib/settings-area.js';
 	import { Button, Card, ConfirmDialog, EmptyState, toast } from '@selvajs/ui';
-	import { ArrowLeft, Ban, Building2, KeyRound, Trash2 } from '@lucide/svelte';
+	import { ArrowLeft, Ban, Building2, CircleCheck, KeyRound, Trash2 } from '@lucide/svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import type { PlatformPermission, TenancyMode } from '@selvajs/platform';
 	import { ALL_PLATFORM_PERMISSIONS } from '@selvajs/platform';
-	import type { UserAccess } from '@selvajs/server/organizations';
+	import type { UserAccessWithSources } from '#lib/server/admin/userAccess.server.js';
 	import type { UserDetail } from './+page.server';
 	import UserAvatar from '#lib/components/UserAvatar.svelte';
 	import UserProjects from '#lib/components/people/UserProjects.svelte';
@@ -17,7 +17,7 @@
 	interface Props {
 		data: {
 			user: UserDetail;
-			access: UserAccess;
+			access: UserAccessWithSources;
 			soleInstanceAdmin: boolean;
 			isPlatformAdmin: boolean;
 			isSelf: boolean;
@@ -83,7 +83,32 @@
 		}
 	}
 
-	// One-way door: there is no enable endpoint, so the confirmation says so.
+	let enabling = $state(false);
+
+	async function enableUser() {
+		enabling = true;
+		try {
+			const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}/enable`, {
+				method: 'POST'
+			});
+			if (res.ok) {
+				toast.success(`${label} enabled`);
+				await refreshAll();
+			} else toast.error(await errorMessage(res, 'Failed to enable user'));
+		} catch {
+			toast.error('Failed to enable user');
+		} finally {
+			enabling = false;
+		}
+	}
+
+	const link = $derived(data.access.directoryLink);
+	const roleSources = $derived(
+		new Map(
+			data.access.platformPermissions.map((p) => [p.permission, p.sources.map((s) => s.label)])
+		)
+	);
+
 	async function disableUser() {
 		disabling = true;
 		try {
@@ -177,11 +202,34 @@
 						<dd>{formatDate(user.createdAt)}</dd>
 						<dt>Last sign-in</dt>
 						<dd>{user.lastLoginAt ? formatDate(user.lastLoginAt) : 'Never'}</dd>
+						{#if link}
+							<dt>Directory</dt>
+							<dd>
+								{link.kind === 'guest' ? 'Guest' : link.kind === 'member' ? 'Member' : 'Linked'}
+								{#if link.managed}· in a linked group at least once{/if}
+								{#if link.disabledByDirectory}· disabled by the directory refresh{/if}
+							</dd>
+						{/if}
+						{#if data.access.groups.length > 0}
+							<dt>Groups</dt>
+							<dd>{data.access.groups.map((g) => g.name).join(', ')}</dd>
+						{/if}
 					</dl>
 				</div>
 			</div>
 			<div class="flex shrink-0 gap-2">
-				{#if !user.disabled}
+				{#if user.disabled}
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={enabling}
+						title="They can sign in again. Revoked API keys stay revoked."
+						onclick={enableUser}
+					>
+						<CircleCheck class="mr-1.5 h-4 w-4" />
+						Enable
+					</Button>
+				{:else}
 					<Button
 						variant="outline"
 						size="sm"
@@ -344,6 +392,11 @@
 							<div class="min-w-0">
 								<p class="text-sm leading-tight font-medium">{PERMISSION_LABELS[p]}</p>
 								<p class="text-muted-foreground mt-0.5 text-xs">{PERMISSION_DESCRIPTIONS[p]}</p>
+								{#if roleSources.has(p)}
+									<p class="text-muted-foreground mt-0.5 text-xs">
+										From app role {roleSources.get(p)!.join(', ')}: change the role to remove it.
+									</p>
+								{/if}
 							</div>
 						</label>
 					{/each}
@@ -356,7 +409,7 @@
 <ConfirmDialog
 	bind:open={showDisableConfirm}
 	title="Disable user?"
-	description={`Disable "${label}"? They keep their identity and history but cannot sign in. There is no way to re-enable them from this page.`}
+	description={`Disable "${label}"? They keep their identity and history but cannot sign in. Enabling them later doesn't bring back their API keys.`}
 	confirmLabel="Disable"
 	pendingLabel="Disabling…"
 	variant="destructive"

@@ -251,10 +251,10 @@ describe('Graph tokens', () => {
 	it('a plain sign-in leaves no directory token; the directory round trip does', async () => {
 		const m = member();
 		const result = await signIn(provider, fake, m.externalId);
-		expect(provider.hasDirectoryToken(result!.user.id)).toBe(false);
+		expect(provider.directory.hasDirectoryToken(result!.user.id)).toBe(false);
 
 		await signIn(provider, fake, m.externalId, { extraScopes: DIRECTORY_SCOPES });
-		expect(provider.hasDirectoryToken(result!.user.id)).toBe(true);
+		expect(provider.directory.hasDirectoryToken(result!.user.id)).toBe(true);
 	});
 
 	it('writes no token to disk after a full flow', async () => {

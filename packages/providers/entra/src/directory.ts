@@ -3,6 +3,8 @@ import type {
 	DirectoryLink,
 	DirectoryMember,
 	DirectoryResult,
+	DirectoryImportSummary,
+	DirectoryRefreshSummary,
 	DirectoryUser,
 	IDirectory,
 	LinkedDirectoryGroup,
@@ -259,6 +261,40 @@ export class EntraDirectory implements IDirectory {
 
 	setNewUserDefaults(defaults: NewUserDefaults | null): Promise<void> {
 		return this.deps.config.setNewUserDefaults(defaults);
+	}
+
+	hasDirectoryToken(actorId: string): boolean {
+		return this.deps.tokens.hasDirectoryToken(actorId);
+	}
+
+	/** A renamed member keeps their account; the old address stays while another holds the new. */
+	async followAddress(
+		userId: string,
+		username: string
+	): Promise<'unchanged' | 'changed' | 'conflict'> {
+		const upn = username.trim();
+		if (!upn || isGuestUpn(upn)) return 'unchanged';
+		const stored = await this.deps.users.findById(userId);
+		if (!stored || stored.email === upn) return 'unchanged';
+		try {
+			await this.deps.users.setEmail(userId, upn);
+			return 'changed';
+		} catch (err) {
+			if (err instanceof ProviderError && err.statusCode === 409) return 'conflict';
+			throw err;
+		}
+	}
+
+	lastRefresh(): Promise<DirectoryRefreshSummary | null> {
+		return this.deps.config.lastRefresh();
+	}
+
+	setLastRefresh(summary: DirectoryRefreshSummary): Promise<void> {
+		return this.deps.config.setLastRefresh(summary);
+	}
+
+	lastImport(): Promise<DirectoryImportSummary | null> {
+		return this.deps.config.lastImport();
 	}
 
 	private async linkedUserId(oid: string): Promise<{ linkedUserId?: string }> {

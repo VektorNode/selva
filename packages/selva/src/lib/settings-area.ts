@@ -23,6 +23,7 @@ export function singleOrgNavItems(): NavLink[] {
 		enableSharing: !!flags.enableSharing,
 		auditAvailable: !!flags.audit,
 		platformProjectsEnabled: !!flags.platformProjects,
-		groupsAvailable: !!flags.groups
+		groupsAvailable: !!flags.groups,
+		directoryAvailable: !!flags.directory
 	});
 }

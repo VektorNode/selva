@@ -1,4 +1,4 @@
-import type { IProvisioning, ProvisionedGrant } from '@selvajs/platform';
+import type { IdpRoleMapping, IProvisioning, ProvisionedGrant } from '@selvajs/platform';
 import type { EntraConfigStore, EntraLinkStore } from './stores.js';
 
 /** What the last `roles` claim grants through the role mapping. */
@@ -27,5 +27,13 @@ export class EntraProvisioning implements IProvisioning {
 
 	async usersWithRole(role: string): Promise<string[]> {
 		return (await this.links.all()).filter((l) => l.roles.includes(role)).map((l) => l.userId);
+	}
+
+	roleMappings(): Promise<IdpRoleMapping[]> {
+		return this.config.roleMappings();
+	}
+
+	setRoleMappings(mappings: readonly IdpRoleMapping[]): Promise<void> {
+		return this.config.setRoleMappings(mappings);
 	}
 }

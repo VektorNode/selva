@@ -1,6 +1,15 @@
 <script lang="ts">
 	import { PageContent, SideNav, type SideNavItem } from '@selvajs/ui';
-	import { Gauge, Building2, Folders, Users, Server, Settings, ScrollText } from '@lucide/svelte';
+	import {
+		Gauge,
+		Building2,
+		Folders,
+		Users,
+		Network,
+		Server,
+		Settings,
+		ScrollText
+	} from '@lucide/svelte';
 	import AppHeader from '#lib/components/AppHeader.svelte';
 	import { isSingleOrg, singleOrgNavItems } from '#lib/settings-area.js';
 	import type { OrgPermission, PlatformPermission, TenancyMode } from '@selvajs/platform';
@@ -11,6 +20,7 @@
 		auditAvailable: boolean;
 		platformProjectsEnabled: boolean;
 		tenancy: TenancyMode;
+		directoryAvailable: boolean;
 	}
 	interface LayoutProps {
 		data: LayoutData;
@@ -48,6 +58,13 @@
 				icon: Users,
 				match: 'prefix' as const,
 				show: can('manage_instance_users')
+			},
+			{
+				href: '/admin/directory',
+				label: 'Directory',
+				icon: Network,
+				match: 'prefix' as const,
+				show: can('manage_instance_users') && data.directoryAvailable
 			},
 			{
 				href: '/admin/compute',

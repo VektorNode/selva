@@ -21,6 +21,17 @@ export interface IProvisioning {
 
 	/** User ids whose stored claims carry `role`, for a reconcile after the mapping changes. */
 	usersWithRole(role: string): Promise<string[]>;
+
+	/** The mapping `desiredGrants` reads: the saved one, else the provider's default. */
+	roleMappings(): Promise<IdpRoleMapping[]>;
+	setRoleMappings(mappings: readonly IdpRoleMapping[]): Promise<void>;
+}
+
+/** What one IdP role grants. Never `owner`: the last-owner rules can't follow an IdP. */
+export interface IdpRoleMapping {
+	appRole: string;
+	platformPermissions: PlatformPermission[];
+	org: { orgId: string; role: 'admin' | 'member' } | null;
 }
 
 /** `group:<id>` or `idp_role:<provider>:<role>`: the form events and API details carry. */

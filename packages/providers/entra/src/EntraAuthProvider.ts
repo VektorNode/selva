@@ -196,7 +196,14 @@ export class EntraAuthProvider implements IAuthProvider {
 		const { userId, created } = outcome;
 
 		await this.recordClaims(userId, kind, claims);
-		if (kind === 'member' && upn) await this.followAddress(userId, upn);
+		if (kind === 'member' && upn) {
+			if ((await this.directory.followAddress(userId, upn)) === 'conflict') {
+				this.log?.warn('Entra address held by another account', {
+					userId,
+					reason: 'address_conflict'
+				});
+			}
+		}
 
 		if (tokens.accessToken) {
 			if (extraScopes.length > 0) {
@@ -224,21 +231,6 @@ export class EntraAuthProvider implements IAuthProvider {
 			roles: Array.isArray(claims.roles) ? claims.roles.filter((r) => typeof r === 'string') : [],
 			rolesAt: new Date().toISOString()
 		});
-	}
-
-	/** A renamed member keeps their account; the old address stays while another holds the new. */
-	private async followAddress(userId: string, upn: string): Promise<void> {
-		const stored = await this.userStore.findById(userId);
-		if (!stored || stored.email === upn) return;
-		try {
-			await this.userStore.setEmail(userId, upn);
-		} catch (err) {
-			if (!(err instanceof ProviderError && err.statusCode === 409)) throw err;
-			this.log?.warn('Entra address held by another account', {
-				userId,
-				reason: 'address_conflict'
-			});
-		}
 	}
 
 	verifyToken(token: string): Promise<AuthUser | null> {
@@ -281,11 +273,6 @@ export class EntraAuthProvider implements IAuthProvider {
 
 	touchLastLogin(id: string): Promise<void> {
 		return this.local.touchLastLogin(id);
-	}
-
-	/** Whether `actorId` holds a directory token right now, for the admin page. */
-	hasDirectoryToken(actorId: string): boolean {
-		return this.tokens.hasDirectoryToken(actorId);
 	}
 }
 

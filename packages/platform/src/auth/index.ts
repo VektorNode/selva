@@ -20,7 +20,14 @@ export type {
 	DirectoryFailure,
 	DirectoryResult,
 	LinkedDirectoryGroup,
-	NewUserDefaults
+	NewUserDefaults,
+	DirectoryRefreshSummary,
+	DirectoryImportSummary
 } from './directory.js';
-export type { IProvisioning, GrantSource, ProvisionedGrant } from './provisioning.js';
+export type {
+	IProvisioning,
+	GrantSource,
+	ProvisionedGrant,
+	IdpRoleMapping
+} from './provisioning.js';
 export { grantSourceId } from './provisioning.js';

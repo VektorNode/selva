@@ -14,7 +14,8 @@ import {
 	ScrollText,
 	Activity,
 	Building2,
-	UsersRound
+	UsersRound,
+	Network
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
 import type { OrgPermission, PlatformPermission, TenancyMode } from '@selvajs/platform';
@@ -124,6 +125,8 @@ export interface SettingsNavInput {
 	platformProjectsEnabled: boolean;
 	/** The data provider stores groups. */
 	groupsAvailable?: boolean;
+	/** The auth provider reads a directory (Entra). */
+	directoryAvailable?: boolean;
 }
 
 /**
@@ -164,6 +167,13 @@ export function singleOrgSettingsNav(input: SettingsNavInput): NavLink[] {
 			icon: UsersRound,
 			match: 'prefix',
 			show: !!input.groupsAvailable && has('manage_org_members')
+		},
+		{
+			href: '/admin/directory',
+			label: 'Directory',
+			icon: Network,
+			match: 'prefix',
+			show: !!input.directoryAvailable && has('manage_instance_users')
 		},
 		{
 			href: '/team/projects',

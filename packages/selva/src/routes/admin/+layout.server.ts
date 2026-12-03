@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { assertAnyPlatformPermission } from '#lib/server/access.server.js';
-import { flag, getAuditQuery, getTenancy } from '#lib/server/providers.server.js';
+import { flag, getAuditQuery, getAuthProvider, getTenancy } from '#lib/server/providers.server.js';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -18,6 +18,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 		orgPermissions: locals.ctx.orgPermissions,
 		auditAvailable: getAuditQuery() !== null,
 		platformProjectsEnabled: flag('ENABLE_PLATFORM_PROJECTS'),
-		tenancy: getTenancy()
+		tenancy: getTenancy(),
+		directoryAvailable: !!getAuthProvider().directory
 	};
 };

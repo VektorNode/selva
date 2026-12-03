@@ -49,6 +49,26 @@ export type DirectoryFailure =
 
 export type DirectoryResult<T> = { ok: true; value: T } | { ok: false; reason: DirectoryFailure };
 
+/** The last directory refresh, as counts: who was affected stays in the audit log. */
+export interface DirectoryRefreshSummary {
+	at: string;
+	by: string;
+	scope: 'all' | 'group';
+	created: number;
+	disabled: number;
+	enabled: number;
+	heldBack: number;
+	failed: number;
+	addressConflicts: number;
+}
+
+/** The last import of another provider's users. Conflicts name user ids, never addresses. */
+export interface DirectoryImportSummary {
+	at: string;
+	imported: number;
+	conflicts: { userId: string; reason: 'email_taken' | 'no_identifier' }[];
+}
+
 /** Where a user the directory brings in lands first. Hand rows: no reconcile ever takes them. */
 export interface NewUserDefaults {
 	orgId: string;
@@ -129,4 +149,17 @@ export interface IDirectory {
 	 */
 	getNewUserDefaults(): Promise<NewUserDefaults | null | undefined>;
 	setNewUserDefaults(defaults: NewUserDefaults | null): Promise<void>;
+
+	/** Whether `actorId` holds a delegated directory token right now. */
+	hasDirectoryToken(actorId: string): boolean;
+
+	/**
+	 * Copies the directory's sign-in name to the user's address, for members only (a guest's
+	 * sign-in name is not an address). `conflict`: another account holds it; the old one stays.
+	 */
+	followAddress(userId: string, username: string): Promise<'unchanged' | 'changed' | 'conflict'>;
+
+	lastRefresh(): Promise<DirectoryRefreshSummary | null>;
+	setLastRefresh(summary: DirectoryRefreshSummary): Promise<void>;
+	lastImport(): Promise<DirectoryImportSummary | null>;
 }

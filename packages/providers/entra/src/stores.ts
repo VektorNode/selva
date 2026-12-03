@@ -1,10 +1,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type {
+	DirectoryImportSummary,
 	DirectoryLink,
+	DirectoryRefreshSummary,
+	IdpRoleMapping,
 	LinkedDirectoryGroup,
-	NewUserDefaults,
-	PlatformPermission
+	NewUserDefaults
 } from '@selvajs/platform';
 import { ERASED_ACTOR_ID } from '@selvajs/platform';
 import { CachedJsonFile } from '@selvajs/local-provider';
@@ -143,29 +145,9 @@ export class EntraLinkStore {
 // entra-config.json
 // ============================================================================
 
-export interface RoleMapping {
-	appRole: string;
-	platformPermissions: PlatformPermission[];
-	org: { orgId: string; role: 'admin' | 'member' } | null;
-}
-
-export interface LastRefresh {
-	at: string;
-	by: string;
-	scope: 'all' | 'group';
-	created: number;
-	disabled: number;
-	enabled: number;
-	heldBack: number;
-	failed: number;
-	addressConflicts: number;
-}
-
-export interface LastImport {
-	at: string;
-	imported: number;
-	conflicts: { userId: string; reason: 'email_taken' | 'no_identifier' }[];
-}
+export type RoleMapping = IdpRoleMapping;
+export type LastRefresh = DirectoryRefreshSummary;
+export type LastImport = DirectoryImportSummary;
 
 interface ConfigFile {
 	version: 1;
