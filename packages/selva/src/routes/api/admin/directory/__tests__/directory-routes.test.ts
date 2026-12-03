@@ -50,7 +50,16 @@ function fakeDirectory() {
 		consentScopes: ['directory.read'],
 		listLinkedGroups: async () => state.linked.map((g) => ({ ...g })),
 		linkGroup: async () => tokenRequired,
-		searchGroups: async () => tokenRequired,
+		searchGroups: async (_actor: string, q: string, cursor?: string) =>
+			state.token
+				? {
+						ok: true,
+						value: {
+							items: [{ externalId: 'g1', displayName: `G1 ${q}`, hiddenMembership: false }],
+							next: cursor ? undefined : 'page-2'
+						}
+					}
+				: tokenRequired,
 		searchUsers: async () => tokenRequired,
 		provisionUser: async () => tokenRequired,
 		unlinkGroup: async (id: string) => {
@@ -206,10 +215,34 @@ describe('/api/admin/directory/*', () => {
 		expect(res.status).toBe(401);
 	});
 
-	it('a search shorter than two characters → 400', async () => {
+	it('a search over 100 characters → 400', async () => {
 		const { usersAdmin } = await setup({ directory: true });
-		const res = await call(searchUsers, { locals: usersAdmin, url: 'http://test.local/?q=a' });
+		const url = `http://test.local/?q=${'a'.repeat(101)}`;
+		const res = await call(searchUsers, { locals: usersAdmin, url });
 		expect(res.status).toBe(400);
+	});
+
+	it('GET /groups/search with no query lists a page, linked groups flagged', async () => {
+		const { fake, usersAdmin } = await setup({ directory: true });
+		fake.state.token = true;
+		fake.state.linked.push({
+			externalId: 'g1',
+			displayName: 'G1',
+			nameSyncedAt: '',
+			linkedAt: '',
+			linkedBy: 'x'
+		});
+		const first = await call(searchGroups, { locals: usersAdmin, url: 'http://test.local/' });
+		expect(first.status).toBe(200);
+		expect(first.json).toEqual({
+			items: [{ externalId: 'g1', displayName: 'G1 ', hiddenMembership: false, linked: true }],
+			next: 'page-2'
+		});
+		const second = await call(searchGroups, {
+			locals: usersAdmin,
+			url: 'http://test.local/?cursor=page-2'
+		});
+		expect((second.json as { next?: string }).next).toBeUndefined();
 	});
 
 	it('DELETE /groups/[externalId] refuses while a Selva group follows it', async () => {

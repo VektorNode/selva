@@ -11,6 +11,24 @@ export interface DirectoryUser {
 	linkedUserId?: string;
 }
 
+export interface DirectoryGroup {
+	externalId: string;
+	displayName: string;
+	/** Tells apart groups with the same name. */
+	email?: string;
+	/** Members can't be read, so the group can't be linked. */
+	hiddenMembership: boolean;
+}
+
+/** One page of a directory listing, sorted by display name. */
+export interface DirectoryPage<T> {
+	items: T[];
+	/** Matches across all pages, when the directory counts them. */
+	total?: number;
+	/** Opaque; hand it back for the next page. Absent on the last one. */
+	next?: string;
+}
+
 export interface DirectoryLink {
 	userId: string;
 	externalId: string;
@@ -94,7 +112,12 @@ export interface IDirectory {
 	 */
 	readonly consentScopes: readonly string[];
 
-	searchUsers(actorId: string, query: string): Promise<DirectoryResult<DirectoryUser[]>>;
+	/** People by name or sign-in name; an empty query lists everyone. Paged by `cursor`. */
+	searchUsers(
+		actorId: string,
+		query: string,
+		cursor?: string
+	): Promise<DirectoryResult<DirectoryPage<DirectoryUser>>>;
 
 	/** Direct members that are users. Not transitive. */
 	listGroupMembers(
@@ -124,13 +147,12 @@ export interface IDirectory {
 	listLinks(): Promise<DirectoryLink[]>;
 
 	listLinkedGroups(): Promise<LinkedDirectoryGroup[]>;
-	/** Groups by name prefix, for the link picker. Hidden-membership groups come back flagged. */
+	/** Groups by name for the link picker; an empty query lists them all. Paged by `cursor`. */
 	searchGroups(
 		actorId: string,
-		query: string
-	): Promise<
-		DirectoryResult<{ externalId: string; displayName: string; hiddenMembership: boolean }[]>
-	>;
+		query: string,
+		cursor?: string
+	): Promise<DirectoryResult<DirectoryPage<DirectoryGroup>>>;
 	/**
 	 * Reads the group from the directory and stores the link; refuses a hidden-membership group
 	 * (`forbidden`) and one whose members can't be read. On a group already linked it re-reads

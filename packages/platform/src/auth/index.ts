@@ -15,6 +15,8 @@ export type {
 export type {
 	IDirectory,
 	DirectoryUser,
+	DirectoryGroup,
+	DirectoryPage,
 	DirectoryLink,
 	DirectoryMember,
 	DirectoryFailure,

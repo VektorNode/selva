@@ -19,6 +19,7 @@ export interface FakeDirectoryUser {
 export interface FakeDirectoryGroup {
 	externalId: string;
 	displayName: string;
+	mail?: string;
 	hiddenMembership?: boolean;
 	/** External ids of the users directly in the group. */
 	members: string[];
@@ -95,6 +96,78 @@ export function runDirectoryConformance(opts: DirectoryConformanceOptions): void
 				ok: false,
 				reason: 'token_required'
 			});
+		});
+
+		it('searchGroups with an empty query lists every group by name, mail and hidden flag', async () => {
+			const { fixture, actorId } = await withActor();
+			const b = { externalId: makeUuid(), displayName: 'Beta', mail: 'beta@x.test', members: [] };
+			const a = {
+				externalId: makeUuid(),
+				displayName: 'Alpha',
+				hiddenMembership: true,
+				members: []
+			};
+			fixture.addGroup(b);
+			fixture.addGroup(a);
+			const result = await fixture.directory.searchGroups(actorId, '');
+			expect(result).toEqual({
+				ok: true,
+				value: {
+					items: [
+						{ externalId: a.externalId, displayName: 'Alpha', hiddenMembership: true },
+						{
+							externalId: b.externalId,
+							displayName: 'Beta',
+							email: 'beta@x.test',
+							hiddenMembership: false
+						}
+					],
+					total: 2
+				}
+			});
+		});
+
+		it('searchUsers pages through more than one page, in name order', async () => {
+			const { fixture, actorId } = await withActor();
+			for (let i = 0; i < 101; i++) {
+				fixture.addUser(fakeUser({ displayName: `Person ${String(i).padStart(3, '0')}` }));
+			}
+			const first = await fixture.directory.searchUsers(actorId, 'Person');
+			if (!first.ok) throw new Error(first.reason);
+			expect(first.value.items).toHaveLength(100);
+			expect(first.value.items[0].displayName).toBe('Person 000');
+			expect(first.value.next).toBeDefined();
+
+			const second = await fixture.directory.searchUsers(actorId, 'Person', first.value.next);
+			if (!second.ok) throw new Error(second.reason);
+			expect(second.value.items.map((u) => u.displayName)).toEqual(['Person 100']);
+			expect(second.value.next).toBeUndefined();
+		});
+
+		it('searchUsers names the Selva user of someone already added', async () => {
+			const { fixture, actorId } = await withActor();
+			const added = fakeUser({ displayName: 'Added Person' });
+			const other = fakeUser({ displayName: 'Other Person' });
+			fixture.addUser(added);
+			fixture.addUser(other);
+			const provisioned = await fixture.directory.provisionUser(actorId, added.externalId);
+			if (!provisioned.ok) throw new Error(provisioned.reason);
+
+			const result = await fixture.directory.searchUsers(actorId, 'person');
+			if (!result.ok) throw new Error(result.reason);
+			const byId = new Map(result.value.items.map((u) => [u.externalId, u]));
+			expect(byId.get(added.externalId)?.linkedUserId).toBe(provisioned.value.user.id);
+			expect(byId.get(other.externalId)?.linkedUserId).toBeUndefined();
+		});
+
+		it('refuses a page cursor that points anywhere else', async () => {
+			const { fixture, actorId } = await withActor();
+			await expect(
+				fixture.directory.searchUsers(actorId, '', 'https://attacker.example.test/users?x=1')
+			).rejects.toThrow();
+			await expect(
+				fixture.directory.searchGroups(actorId, '', 'https://attacker.example.test/groups?x=1')
+			).rejects.toThrow();
 		});
 
 		it('listGroupMembers returns direct users only, each with its sign-in name', async () => {

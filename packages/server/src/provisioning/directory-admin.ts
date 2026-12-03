@@ -192,13 +192,23 @@ export async function unlinkDirectoryGroup(
 	return { kind: 'ok' };
 }
 
-export async function searchDirectoryGroups(directory: IDirectory, actorId: string, query: string) {
-	const result = await directory.searchGroups(actorId, query);
+/** A page of directory groups for the link picker, each flagged when already linked. */
+export async function searchDirectoryGroups(
+	directory: IDirectory,
+	actorId: string,
+	query: string,
+	cursor?: string
+) {
+	const result = await directory.searchGroups(actorId, query, cursor);
 	if (!result.ok) return result;
 	const linked = new Set((await directory.listLinkedGroups()).map((g) => g.externalId));
+	const page = result.value;
 	return {
 		ok: true as const,
-		value: result.value.map((g) => ({ ...g, linked: linked.has(g.externalId) }))
+		value: {
+			...page,
+			items: page.items.map((g) => ({ ...g, linked: linked.has(g.externalId) }))
+		}
 	};
 }
 

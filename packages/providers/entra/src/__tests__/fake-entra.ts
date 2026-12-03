@@ -235,9 +235,11 @@ export class FakeEntra {
 		if (parts[0] === 'users' && parts.length === 1) {
 			const hits = [...this.users.values()].filter(
 				(u) =>
-					u.displayName.toLowerCase().includes(term) || u.username.toLowerCase().startsWith(term)
+					u.displayName.toLowerCase().includes(term) ||
+					u.username.toLowerCase().startsWith(term) ||
+					!!u.mail?.toLowerCase().startsWith(term)
 			);
-			return json({ value: hits.map(graphUser) });
+			return json(listing(url, hits.map(graphUser)));
 		}
 		if (parts[0] === 'users') {
 			const user = this.users.get(decodeURIComponent(parts[1]));
@@ -249,7 +251,7 @@ export class FakeEntra {
 			const hits = [...this.groups.values()].filter((g) =>
 				g.displayName.toLowerCase().includes(term)
 			);
-			return json({ value: hits.map(graphGroup) });
+			return json(listing(url, hits.map(graphGroup)));
 		}
 		const group = this.groups.get(decodeURIComponent(parts[1] ?? ''));
 		if (!group) return json({ error: { code: 'Request_ResourceNotFound' } }, 404);
@@ -276,10 +278,27 @@ function graphUser(u: FakeAccount) {
 	};
 }
 
+/** Graph's collection answer: `$orderby`, `$count` and `$top` with a `$skiptoken` next link. */
+function listing<T extends { displayName: string }>(url: URL, items: T[]) {
+	const sorted = url.searchParams.get('$orderby')
+		? [...items].sort((a, b) => a.displayName.localeCompare(b.displayName))
+		: items;
+	const top = Number(url.searchParams.get('$top') ?? sorted.length) || sorted.length;
+	const skip = Number(url.searchParams.get('$skiptoken') ?? 0);
+	const next = new URL(url);
+	next.searchParams.set('$skiptoken', String(skip + top));
+	return {
+		value: sorted.slice(skip, skip + top),
+		...(url.searchParams.get('$count') === 'true' ? { '@odata.count': sorted.length } : {}),
+		...(skip + top < sorted.length ? { '@odata.nextLink': next.toString() } : {})
+	};
+}
+
 function graphGroup(g: FakeDirectoryGroup) {
 	return {
 		id: g.externalId,
 		displayName: g.displayName,
+		mail: g.mail ?? null,
 		visibility: g.hiddenMembership ? 'HiddenMembership' : 'Private'
 	};
 }

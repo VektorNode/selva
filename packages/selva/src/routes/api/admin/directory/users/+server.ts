@@ -9,17 +9,17 @@ import { signInDeps } from '#lib/server/auth/oidc.server.js';
 import {
 	failDirectory,
 	requireDirectory,
-	requireSearchQuery
+	pickerQuery
 } from '#lib/server/admin/directory.server.js';
 
-/** GET /api/admin/directory/users?q=: people in the directory, with their Selva user if linked. */
+/** GET /api/admin/directory/users?q=&cursor=: a page of people, with their Selva user if linked. */
 export const GET: RequestHandler = apiRoute(
 	'Failed to search the directory',
 	async ({ url, locals }) => {
 		requireManageInstanceUsers(locals);
 		const directory = requireDirectory();
-		const q = requireSearchQuery(url);
-		const result = await directory.searchUsers(locals.ctx!.userId, q);
+		const { q, cursor } = pickerQuery(url);
+		const result = await directory.searchUsers(locals.ctx!.userId, q, cursor);
 		if (!result.ok) failDirectory(result.reason);
 		return json(result.value);
 	}

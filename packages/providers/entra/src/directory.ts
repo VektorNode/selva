@@ -2,6 +2,8 @@ import type {
 	AuthUser,
 	DirectoryLink,
 	DirectoryMember,
+	DirectoryGroup,
+	DirectoryPage,
 	DirectoryResult,
 	DirectoryImportSummary,
 	DirectoryRefreshSummary,
@@ -13,7 +15,7 @@ import type {
 import { ProviderError } from '@selvajs/platform';
 import type { LocalAuthUserStore } from '@selvajs/local-provider';
 import { isGuestUpn, type EntraAccounts } from './accounts.js';
-import { searchTerm, type GraphClient } from './graph.js';
+import { GRAPH, searchTerm, type GraphClient } from './graph.js';
 import type { EntraConfigStore, EntraLinkStore, StoredLink } from './stores.js';
 import type { TokenStash } from './tokens.js';
 
@@ -27,8 +29,18 @@ interface GraphUser {
 interface GraphGroup {
 	id: string;
 	displayName?: string | null;
+	mail?: string | null;
 	visibility?: string | null;
 }
+
+interface GraphPage<T> {
+	value: T[];
+	'@odata.count'?: number;
+	'@odata.nextLink'?: string;
+}
+
+/** Entra's own pickers load 100 at a time. `$orderby` with `$search` needs `$count`. */
+const PAGE_QUERY = '&$orderby=displayName&$count=true&$top=100';
 
 const TOKEN_REQUIRED = { ok: false, reason: 'token_required' } as const;
 
@@ -38,6 +50,26 @@ const DIRECTORY_SCOPES = [
 	'https://graph.microsoft.com/User.ReadBasic.All',
 	'https://graph.microsoft.com/Group.ReadBasic.All'
 ] as const;
+
+/**
+ * The cursor is Graph's `@odata.nextLink`. It comes back from the browser, so it must stay on
+ * the collection it was issued for: the admin's token is sent wherever it points.
+ */
+function pageUrl(collection: '/users' | '/groups', cursor: string | undefined): string | null {
+	if (cursor === undefined) return null;
+	if (!cursor.startsWith(`${GRAPH}${collection}?`)) {
+		throw new ProviderError('Invalid page cursor.', 400);
+	}
+	return cursor;
+}
+
+function toPage<G, T>(page: GraphPage<G>, map: (item: G) => T): DirectoryPage<T> {
+	return {
+		items: page.value.map(map),
+		...(page['@odata.count'] !== undefined ? { total: page['@odata.count'] } : {}),
+		...(page['@odata.nextLink'] ? { next: page['@odata.nextLink'] } : {})
+	};
+}
 
 function toDirectoryLink(link: StoredLink): DirectoryLink {
 	return {
@@ -66,26 +98,37 @@ export class EntraDirectory implements IDirectory {
 		}
 	) {}
 
-	async searchUsers(actorId: string, query: string): Promise<DirectoryResult<DirectoryUser[]>> {
+	async searchUsers(
+		actorId: string,
+		query: string,
+		cursor?: string
+	): Promise<DirectoryResult<DirectoryPage<DirectoryUser>>> {
 		const token = this.deps.tokens.directoryToken(actorId);
 		if (!token) return TOKEN_REQUIRED;
 		const q = encodeURIComponent(searchTerm(query));
-		const result = await this.deps.graph.get<{ value: GraphUser[] }>(
+		const search = q
+			? `&$search="displayName:${q}" OR "userPrincipalName:${q}" OR "mail:${q}"`
+			: '';
+		const result = await this.deps.graph.get<GraphPage<GraphUser>>(
 			token,
-			`/users?$search="displayName:${q}" OR "userPrincipalName:${q}"` +
-				'&$select=id,displayName,mail,userPrincipalName&$top=25'
+			pageUrl('/users', cursor) ??
+				`/users?$select=id,displayName,mail,userPrincipalName${search}${PAGE_QUERY}`
 		);
 		if (!result.ok) return result;
-		const users = await Promise.all(
-			result.value.value.map(async (u) => ({
-				externalId: u.id,
-				...(u.displayName ? { displayName: u.displayName } : {}),
-				...(u.mail ? { email: u.mail } : {}),
-				...(u.userPrincipalName ? { username: u.userPrincipalName } : {}),
-				...(await this.linkedUserId(u.id))
-			}))
-		);
-		return { ok: true, value: users };
+		const linked = new Map((await this.deps.links.all()).map((l) => [l.oid, l.userId]));
+		return {
+			ok: true,
+			value: toPage(result.value, (u) => {
+				const linkedUserId = linked.get(u.id);
+				return {
+					externalId: u.id,
+					...(u.displayName ? { displayName: u.displayName } : {}),
+					...(u.mail ? { email: u.mail } : {}),
+					...(u.userPrincipalName ? { username: u.userPrincipalName } : {}),
+					...(linkedUserId ? { linkedUserId } : {})
+				};
+			})
+		};
 	}
 
 	async listGroupMembers(
@@ -194,23 +237,25 @@ export class EntraDirectory implements IDirectory {
 
 	async searchGroups(
 		actorId: string,
-		query: string
-	): Promise<
-		DirectoryResult<{ externalId: string; displayName: string; hiddenMembership: boolean }[]>
-	> {
+		query: string,
+		cursor?: string
+	): Promise<DirectoryResult<DirectoryPage<DirectoryGroup>>> {
 		const token = this.deps.tokens.directoryToken(actorId);
 		if (!token) return TOKEN_REQUIRED;
 		const q = encodeURIComponent(searchTerm(query));
-		const result = await this.deps.graph.get<{ value: GraphGroup[] }>(
+		const search = q ? `&$search="displayName:${q}"` : '';
+		const result = await this.deps.graph.get<GraphPage<GraphGroup>>(
 			token,
-			`/groups?$search="displayName:${q}"&$select=id,displayName,visibility&$top=25`
+			pageUrl('/groups', cursor) ??
+				`/groups?$select=id,displayName,mail,visibility${search}${PAGE_QUERY}`
 		);
 		if (!result.ok) return result;
 		return {
 			ok: true,
-			value: result.value.value.map((g) => ({
+			value: toPage(result.value, (g) => ({
 				externalId: g.id,
 				displayName: g.displayName ?? g.id,
+				...(g.mail ? { email: g.mail } : {}),
 				hiddenMembership: g.visibility === 'HiddenMembership'
 			}))
 		};
@@ -295,10 +340,5 @@ export class EntraDirectory implements IDirectory {
 
 	lastImport(): Promise<DirectoryImportSummary | null> {
 		return this.deps.config.lastImport();
-	}
-
-	private async linkedUserId(oid: string): Promise<{ linkedUserId?: string }> {
-		const userId = await this.findUserId(oid);
-		return userId ? { linkedUserId: userId } : {};
 	}
 }

@@ -38,11 +38,15 @@ export function failDirectory(reason: DirectoryFailure): never {
 	}
 }
 
-/** `?q=`, at least two characters: a one-letter search reads half the directory. */
-export function requireSearchQuery(url: URL): string {
+/**
+ * `?q=` and `?cursor=` for a picker page. An empty query lists from the top: the directory
+ * pages it, so it never reads more than one page per request.
+ */
+export function pickerQuery(url: URL): { q: string; cursor?: string } {
 	const q = url.searchParams.get('q')?.trim() ?? '';
-	if (q.length < 2 || q.length > 100) {
-		apiError(400, ApiErrorCode.VALIDATION_FAILED, 'Search for at least two characters.');
+	const cursor = url.searchParams.get('cursor') ?? undefined;
+	if (q.length > 100 || (cursor?.length ?? 0) > 4000) {
+		apiError(400, ApiErrorCode.VALIDATION_FAILED, 'The search is too long.');
 	}
-	return q;
+	return { q, ...(cursor ? { cursor } : {}) };
 }
