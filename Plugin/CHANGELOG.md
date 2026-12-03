@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0-beta.1] - 2026-12-03
+
 ### Added
 
 - Selva app (Windows): **Export as app** in the builder saves a definition as a file that opens in its own window, with Rhino running out of sight. The `SelvaApp` command starts it, and `SelvaSetup.exe` installs Selva without Rhino's package manager. After a package manager install or update, app files open again once Selva has loaded in Rhino.
