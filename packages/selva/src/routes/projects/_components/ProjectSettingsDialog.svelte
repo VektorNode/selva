@@ -241,6 +241,9 @@
 											{userEmail(member.userId)}
 										</p>
 									{/if}
+									{#if member.managedBy}
+										<p class="text-muted-foreground truncate text-xs">{member.managedBy}</p>
+									{/if}
 								</div>
 								<FilterableDropdown
 									items={ROLE_ITEMS}

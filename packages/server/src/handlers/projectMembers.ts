@@ -30,7 +30,12 @@ import {
 } from '@selvajs/platform';
 import { requireCanManage, requireTargetIsOrgMember } from '../access/index.js';
 import { serializeOwnerChanges } from './ownerChanges.js';
-import { applyHandEdit, reconcileDepsOf, refuseManagedMembership } from '../provisioning/index.js';
+import {
+	applyHandEdit,
+	managedViews,
+	reconcileDepsOf,
+	refuseManagedMembership
+} from '../provisioning/index.js';
 
 export const listProjectMembers: ApiHandler = async (req) => {
 	const { id } = requireParams(req.params, 'id');
@@ -44,9 +49,16 @@ export const listProjectMembers: ApiHandler = async (req) => {
 		page.items.map((m) => m.userId)
 	);
 	const names = new Map(profiles.map((p) => [p.userId, p.displayName]));
+	const { groups, provenance } = req.deps.data;
+	const managed = provenance
+		? await managedViews(groups, await provenance.listForProject(SYSTEM_CONTEXT, id))
+		: new Map();
 	return collection({
 		...page,
-		items: page.items.map((m) => ({ ...m, displayName: names.get(m.userId) ?? null }))
+		items: page.items.map((m) => {
+			const view = managed.get(m.userId);
+			return { ...m, displayName: names.get(m.userId) ?? null, ...(view ? { managed: view } : {}) };
+		})
 	});
 };
 

@@ -265,7 +265,9 @@
 											id={member.userId}
 											role={member.role}
 											lastLoginAt={member.lastLoginAt}
-											subtitle={`Joined ${new Date(member.joinedAt).toLocaleDateString()}`}
+											subtitle={member.managedBy
+												? `Joined ${new Date(member.joinedAt).toLocaleDateString()} · ${member.managedBy}`
+												: `Joined ${new Date(member.joinedAt).toLocaleDateString()}`}
 										>
 											{#snippet roleBadge()}
 												{#if canEditRole}

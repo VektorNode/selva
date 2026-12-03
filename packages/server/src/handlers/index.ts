@@ -20,6 +20,14 @@ export { starDefinition, unstarDefinition } from './me.starred.js';
 export { getOrg, listOrgMembers } from './orgs.js';
 export { updateOrgMember, removeOrgMember } from './orgMembers.js';
 export { reclaimProject } from './reclaim.js';
+export {
+	listGroups,
+	createGroup,
+	getGroup,
+	updateGroup,
+	deleteGroup,
+	setGroupMembers
+} from './groups.js';
 export { uploadOrgAsset, removeOrgAsset } from './orgAssets.js';
 export { listShareLinks, createShareLink, revokeShareLink } from './shareLinks.js';
 export {

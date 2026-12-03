@@ -25,6 +25,8 @@ import type {
 	AuthUser
 } from '@selvajs/platform';
 import type { PageServerLoad } from './$types';
+import { projectManagedViews } from '#lib/server/managed-sources.server.js';
+import { managedSourceLabel } from '#lib/people/managed-source.js';
 
 export type {
 	DefinitionRecord,
@@ -36,8 +38,11 @@ export type {
 };
 
 export interface ProjectWithMembers extends Project {
-	/** Empty unless `canManage` — membership is not part of viewing a project. */
-	members: ProjectMember[];
+	/**
+	 * Empty unless `canManage` — membership is not part of viewing a project. `managedBy` names
+	 * the groups or IdP roles that hold a row, which then can't be removed by hand.
+	 */
+	members: (ProjectMember & { managedBy?: string })[];
 	/**
 	 * Whether the caller can add and edit definitions in this project — owner or
 	 * editor. Computed per-row so the UI can disable affordances on rows the user
@@ -143,12 +148,17 @@ export const load: PageServerLoad = async ({ locals }) => {
 			visibleProjects.map(async (project) => {
 				const input = accessInput(project);
 				const manageable = canManage(input);
+				const members =
+					canManageProjects && manageable
+						? (await projectStore.listProjectMembers(ctx, project.id, { limit: 200 })).items
+						: [];
+				const managed = members.length > 0 ? await projectManagedViews(project.id) : new Map();
 				return {
 					...project,
-					members:
-						canManageProjects && manageable
-							? (await projectStore.listProjectMembers(ctx, project.id, { limit: 200 })).items
-							: [],
+					members: members.map((m) => {
+						const view = managed.get(m.userId);
+						return view ? { ...m, managedBy: managedSourceLabel(view) } : m;
+					}),
 					canEdit: canEdit(input),
 					canManage: manageable
 				};

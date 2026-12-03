@@ -305,7 +305,7 @@
 			body: JSON.stringify({ role })
 		});
 		if (res.ok) await refreshAll();
-		else toast.error('Failed to update role');
+		else toast.error(await errorMessage(res, 'Failed to update role'));
 	}
 
 	async function removeMember(projectId: string, userId: string) {
@@ -313,7 +313,7 @@
 			method: 'DELETE'
 		});
 		if (res.ok) await refreshAll();
-		else toast.error('Failed to remove member');
+		else toast.error(await errorMessage(res, 'Failed to remove member'));
 	}
 </script>
 

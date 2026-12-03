@@ -2,6 +2,8 @@ import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import type { AuthUser, Invite, OrgMember, OrgRole } from '@selvajs/platform';
 import { hasPermission } from '@selvajs/platform';
+import { orgManagedViews } from '#lib/server/managed-sources.server.js';
+import { managedSourceLabel } from '#lib/people/managed-source.js';
 import { getAuthProvider } from '#lib/server/providers.server.js';
 import {
 	getInviteStore,
@@ -20,6 +22,8 @@ export interface MemberRow extends OrgMember {
 	 * shows "Invited" rather than "Joined" in that case.
 	 */
 	lastLoginAt?: string;
+	/** The groups or IdP roles that hold this row; it can't be removed by hand then. */
+	managedBy?: string;
 }
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -81,6 +85,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 			};
 		});
 		actorRole = page.items.find((m) => m.userId === ctx.userId)?.role ?? null;
+		const managed = await orgManagedViews(orgId);
+		members = members.map((m) => {
+			const view = managed.get(m.userId);
+			return view ? { ...m, managedBy: managedSourceLabel(view) } : m;
+		});
 	} catch {
 		// Provider may not support listing — surface empty roster
 	}

@@ -1,6 +1,7 @@
 import {
 	getAuditQuery,
 	getBranding,
+	getDataProvider,
 	flag,
 	getAuthProvider,
 	getTenancy
@@ -45,7 +46,8 @@ export const load: LayoutServerLoad = async (event) => {
 		flags: {
 			enableSharing: flag('ENABLE_SHARING'),
 			platformProjects: flag('ENABLE_PLATFORM_PROJECTS'),
-			audit: getAuditQuery() !== null
+			audit: getAuditQuery() !== null,
+			groups: !!getDataProvider().groups
 		}
 	};
 };

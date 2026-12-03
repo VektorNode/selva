@@ -13,3 +13,10 @@ export {
 } from './hand-edit.js';
 export type { HandEdit, HandEditOutcome } from './hand-edit.js';
 export { reconcileDepsOf } from './deps.js';
+export {
+	changeGroupMembers,
+	lastKnownDirectoryMembers,
+	managedViews,
+	reconcileUsers
+} from './groups.js';
+export type { GroupDeps, ManagedSourceView, ManagedView } from './groups.js';

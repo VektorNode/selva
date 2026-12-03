@@ -56,4 +56,12 @@ describe('single-org settings', () => {
 		expect(hrefs).toContain('/team/compute');
 		expect(hrefs.some((h) => h.startsWith('/admin'))).toBe(false);
 	});
+
+	it('lists Groups only when the data provider stores groups', () => {
+		const orgAdmin = { ...base, orgPermissions: ['manage_org_members' as const] };
+		expect(singleOrgSettingsNav(orgAdmin).map((i) => i.href)).not.toContain('/team/groups');
+		expect(
+			singleOrgSettingsNav({ ...orgAdmin, groupsAvailable: true }).map((i) => i.href)
+		).toContain('/team/groups');
+	});
 });

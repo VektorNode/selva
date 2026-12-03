@@ -13,7 +13,8 @@ import {
 	KeyRound,
 	ScrollText,
 	Activity,
-	Building2
+	Building2,
+	UsersRound
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
 import type { OrgPermission, PlatformPermission, TenancyMode } from '@selvajs/platform';
@@ -121,6 +122,8 @@ export interface SettingsNavInput {
 	enableSharing: boolean;
 	auditAvailable: boolean;
 	platformProjectsEnabled: boolean;
+	/** The data provider stores groups. */
+	groupsAvailable?: boolean;
 }
 
 /**
@@ -154,6 +157,13 @@ export function singleOrgSettingsNav(input: SettingsNavInput): NavLink[] {
 			icon: Users,
 			match: 'prefix',
 			show: has('manage_instance_users') || has('manage_org_members')
+		},
+		{
+			href: '/team/groups',
+			label: 'Groups',
+			icon: UsersRound,
+			match: 'prefix',
+			show: !!input.groupsAvailable && has('manage_org_members')
 		},
 		{
 			href: '/team/projects',
