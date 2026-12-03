@@ -206,6 +206,7 @@ export async function createSelvaProviders(
 					'platform-project grants. Turn SELVA_FLAG_ENABLE_PLATFORM_PROJECTS off.'
 			);
 		}
+		assertGroupStoresPaired(candidate.data);
 		config = candidate;
 
 		// Boot summary so operators can confirm what got wired without grepping
@@ -259,4 +260,17 @@ export async function createSelvaProviders(
 			return solveMetricSink;
 		}
 	};
+}
+
+/**
+ * Groups without provenance would grant rows nobody records, so a later group change could
+ * never take them back. Provenance without groups is harmless but means a half-wired provider.
+ */
+export function assertGroupStoresPaired(data: SelvaConfig['data']): void {
+	if (!data.groups === !data.provenance) return;
+	const missing = data.groups ? 'provenance' : 'groups';
+	throw new Error(
+		`${data.constructor.name} implements ${missing === 'groups' ? 'provenance' : 'groups'} ` +
+			`but not ${missing}. A data provider offers both stores or neither.`
+	);
 }

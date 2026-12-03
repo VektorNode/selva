@@ -21,6 +21,9 @@ import {
 } from '@selvajs/platform';
 import { setUserPlatformPermissions } from '#lib/server/permissions.server.js';
 import { apiTokenResolutions } from '#lib/server/apiTokens/token.server.js';
+import { describeSources, droppedManagedPermissions } from '@selvajs/server/provisioning';
+import { grantSourceId } from '@selvajs/platform';
+import { reconcileDeps } from '#lib/server/provisioning.server.js';
 
 const UpdatePermissionsBody = z.object({
 	permissions: z.array(PlatformPermissionSchema)
@@ -44,6 +47,7 @@ export const PATCH: RequestHandler = apiRoute(
 		);
 		assertCanGrantPlatformPermissions(locals.ctx!, platform, existingPlatform);
 		await requireEnabledToBecomeAdmin(id, platform, existingPlatform);
+		await requireKeepsManagedPermissions(locals.log, id, platform);
 
 		const platformResult = await setUserPlatformPermissions(locals.ctx!, id, platform);
 		if (platformResult === 'not_found') apiError(404, ApiErrorCode.NOT_FOUND, 'User not found');
@@ -149,3 +153,24 @@ export const DELETE: RequestHandler = apiRoute(
 		return noContent();
 	}
 );
+
+/** 409 when `next` drops a permission an IdP role grants: the next sign-in would bring it back. */
+async function requireKeepsManagedPermissions(
+	log: App.Locals['log'],
+	userId: string,
+	next: readonly PlatformPermission[]
+): Promise<void> {
+	const deps = reconcileDeps(log);
+	const dropped = await droppedManagedPermissions(deps, userId, next);
+	if (dropped.length === 0) return;
+	const sources = dropped.flatMap((d) => d.sources);
+	const names = await describeSources(deps, sources);
+	apiError(
+		409,
+		ApiErrorCode.MANAGED_PERMISSION,
+		`${dropped.map((d) => d.permission).join(', ')} is granted by ${names.join(' and ')}. ` +
+			'Change the role in the identity provider to remove it.',
+		undefined,
+		{ sources: sources.map((s) => grantSourceId(s.source)).join(',') }
+	);
+}

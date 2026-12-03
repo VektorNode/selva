@@ -26,7 +26,19 @@ export const ApiErrorCode = {
 	/** The key is valid, but the host's holder policy no longer lets its owner hold API tokens. */
 	API_TOKEN_HOLDER_REFUSED: 'API_TOKEN_HOLDER_REFUSED',
 	/** The caller's last sign-in at the identity provider is too old for this; sign in again. */
-	SIGN_IN_REQUIRED: 'SIGN_IN_REQUIRED'
+	SIGN_IN_REQUIRED: 'SIGN_IN_REQUIRED',
+	/** A group or IdP role keeps this membership; `details.sources` names them. Change the source. */
+	MANAGED_MEMBERSHIP: 'MANAGED_MEMBERSHIP',
+	/** An IdP role grants this platform permission; `details.sources` names it. */
+	MANAGED_PERMISSION: 'MANAGED_PERMISSION',
+	/** The directory needs a fresh delegated token; `details.startUrl` starts the round trip. */
+	DIRECTORY_CONSENT_REQUIRED: 'DIRECTORY_CONSENT_REQUIRED',
+	/** The directory group hides its members, so it can't be linked. */
+	GROUP_HIDDEN_MEMBERSHIP: 'GROUP_HIDDEN_MEMBERSHIP',
+	/** The directory group's members could not be read, so it can't be linked. */
+	GROUP_UNREADABLE: 'GROUP_UNREADABLE',
+	/** The group's members come from a directory and can't be edited here. */
+	DIRECTORY_GROUP: 'DIRECTORY_GROUP'
 } as const;
 
 export type ApiErrorCode = (typeof ApiErrorCode)[keyof typeof ApiErrorCode];

@@ -1,0 +1,15 @@
+export { reconcileProvisionedAccess, groupGrantsFor } from './reconcile.js';
+export type {
+	ReconcileDeps,
+	ReconcileChange,
+	ReconcileResult,
+	DesiredMembership
+} from './reconcile.js';
+export {
+	applyHandEdit,
+	describeSources,
+	refuseManagedMembership,
+	droppedManagedPermissions
+} from './hand-edit.js';
+export type { HandEdit, HandEditOutcome } from './hand-edit.js';
+export { reconcileDepsOf } from './deps.js';

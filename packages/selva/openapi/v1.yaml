@@ -105,6 +105,12 @@ components:
             - RATE_LIMITED
             - API_TOKEN_HOLDER_REFUSED
             - SIGN_IN_REQUIRED
+            - MANAGED_MEMBERSHIP
+            - MANAGED_PERMISSION
+            - DIRECTORY_CONSENT_REQUIRED
+            - GROUP_HIDDEN_MEMBERSHIP
+            - GROUP_UNREADABLE
+            - DIRECTORY_GROUP
         fields:
           type: object
           description: "Per-field messages, keyed by dotted path. Present on validation failures."

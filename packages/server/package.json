@@ -96,6 +96,11 @@
 			"types": "./dist/projects/index.d.ts",
 			"import": "./dist/projects/index.js"
 		},
+		"./provisioning": {
+			"selva-source": "./src/provisioning/index.ts",
+			"types": "./dist/provisioning/index.d.ts",
+			"import": "./dist/provisioning/index.js"
+		},
 		"./users": {
 			"selva-source": "./src/users/index.ts",
 			"types": "./dist/users/index.d.ts",

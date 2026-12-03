@@ -9,6 +9,8 @@ import {
 	providers
 } from '../providers.server.js';
 import { apiTokenResolutions } from '../apiTokens/token.server.js';
+import { reconcileDeps } from '../provisioning.server.js';
+import { reconcileProvisionedAccess } from '@selvajs/server/provisioning';
 import { apiError, ApiErrorCode } from '../api-errors.js';
 
 /**
@@ -98,6 +100,7 @@ export function userStatusDeps(log: ILogger): UserStatusDeps {
 		events: getEventSink(),
 		tokenCache: apiTokenResolutions,
 		log,
-		directory: auth.directory
+		directory: auth.directory,
+		reconcile: (userId) => reconcileProvisionedAccess(reconcileDeps(log), userId)
 	};
 }
