@@ -21,11 +21,12 @@ The interfaces live in [`@selvajs/platform`](https://www.npmjs.com/package/@selv
 
 ## What ships
 
-| Provider                                | Backend                               | Best for                                  |
-| --------------------------------------- | ------------------------------------- | ----------------------------------------- |
-| [`local`](./local.md)                   | Files (JSON) + HMAC sessions          | Eval, single-instance                     |
-| [`supabase`](./supabase.md)             | Supabase Auth + Postgres + Storage    | Multi-instance, several tenants           |
-| [`header-auth`](./header-auth-entra.md) | Trusts reverse-proxy identity headers | Existing SSO (Caddy, oauth2-proxy, Entra) |
+| Provider                                | Backend                                       | Best for                                  |
+| --------------------------------------- | --------------------------------------------- | ----------------------------------------- |
+| [`local`](./local.md)                   | Files (JSON) + HMAC sessions                  | Eval, single-instance                     |
+| [`supabase`](./supabase.md)             | Supabase Auth + Postgres + Storage            | Multi-instance, several tenants           |
+| [`header-auth`](./header-auth-entra.md) | Trusts reverse-proxy identity headers         | Existing SSO (Caddy, oauth2-proxy, Entra) |
+| [`entra`](./entra.md)                   | Microsoft Entra ID sign-in (OIDC), local data | Entra tenants, access by Entra group      |
 
 Set `SELVA_AUTH_PROVIDER` / `SELVA_DATA_PROVIDER` / `SELVA_STORAGE_PROVIDER` (default `local`) and restart. `header` is auth-only. For your own, see [Writing a provider](./writing-a-provider.md).
 
@@ -37,6 +38,6 @@ Supabase data scopes every query by a session token issued by the Supabase auth 
 
 ## Next
 
-- [Local](./local.md) · [Supabase](./supabase.md) · [Header-auth & Entra](./header-auth-entra.md) · [Writing a provider](./writing-a-provider.md)
+- [Local](./local.md) · [Supabase](./supabase.md) · [Header-auth & Entra](./header-auth-entra.md) · [Microsoft Entra ID](./entra.md) · [Writing a provider](./writing-a-provider.md)
 - [Architecture](../../architecture.md)
 - [Permissions & Organizations](../concepts/permissions.md)
