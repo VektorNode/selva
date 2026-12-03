@@ -11,6 +11,7 @@ on:
 # Read-only: this workflow builds and uploads artifacts, never writes to the repo.
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: e2e-${{ github.ref }}
@@ -31,6 +32,19 @@ jobs:
             package: '@selvajs/plugin-ui'
     runs-on: ubuntu-latest
     steps:
+      # Required checks, so a Markdown-only PR still runs this job, but every
+      # step after this one skips: skipping the job would leave the check pending.
+      - name: Detect a Markdown-only PR
+        id: scope
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+
       # Must precede `uses: ./...` below — GitHub resolves local actions from
       # the runner's filesystem.
       - uses: actions/checkout@v7
@@ -39,9 +53,11 @@ jobs:
           ref: ${{ github.event_name == 'schedule' && 'beta' || '' }}
 
       - name: Setup workspace
+        if: steps.scope.outputs.code != 'false'
         uses: ./.github/actions/setup
 
       - uses: actions/cache@v6
+        if: steps.scope.outputs.code != 'false'
         with:
           path: .turbo
           key: turbo-e2e-${{ matrix.name }}-${{ github.sha }}
@@ -54,12 +70,14 @@ jobs:
       # Assigned first so a failed lookup fails the step; inside echo it
       # yielded an empty key that matched a stale cache with no browser.
       - name: Resolve Playwright version
+        if: steps.scope.outputs.code != 'false'
         id: pw
         run: |
           version=$(pnpm --filter '${{ matrix.package }}' exec node -p "require('@playwright/test/package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@v6
+        if: steps.scope.outputs.code != 'false'
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ steps.pw.outputs.version }}
@@ -67,15 +85,17 @@ jobs:
       # Always run: it skips the download when the cached browser matches, and
       # the OS libraries are never cached.
       - run: pnpm --filter '${{ matrix.package }}' exec playwright install --with-deps chromium
+        if: steps.scope.outputs.code != 'false'
 
       # Via turbo so the `build` dependency fires: Playwright's webServer serves
       # the production build.
       - run: pnpm test:e2e --filter='${{ matrix.package }}'
+        if: steps.scope.outputs.code != 'false'
         env:
           CI: 'true'
 
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: steps.scope.outputs.code != 'false' && failure()
         with:
           name: playwright-report-${{ matrix.name }}
           path: packages/${{ matrix.name }}/playwright-report/

@@ -163,6 +163,49 @@ describe('parseDisplayItems', () => {
 		expect(mat.linewidth).toBe(1);
 	});
 
+	describe('small-curve fade', () => {
+		// A 10 mm letter outline, in a 600 px tall viewport.
+		const letter = (): Line2 => {
+			const items: DisplayItem[] = [
+				{ kind: 'curve', id: 'c:0', name: 'E', layer: '', points: [0, 0, 0, 0.01, 0, 0] }
+			];
+			const line = parseDisplayItems(items)[0] as Line2;
+			line.updateMatrixWorld(true);
+			return line;
+		};
+		const renderer = {
+			getViewport: (target: THREE.Vector4) => target.set(0, 0, 800, 600)
+		} as unknown as THREE.WebGLRenderer;
+		const cameraAt = (z: number) => {
+			const camera = new THREE.PerspectiveCamera(45, 800 / 600, 0.001, 1000);
+			camera.position.set(0, 0, z);
+			camera.updateMatrixWorld();
+			return camera;
+		};
+		const draw = (line: Line2, camera: THREE.Camera) => {
+			const args = [renderer, new THREE.Scene(), camera, line.geometry, line.material, {}] as const;
+			(line as THREE.Object3D).onBeforeRender(
+				...(args as unknown as Parameters<THREE.Object3D['onBeforeRender']>)
+			);
+			const during = { opacity: line.material.opacity, depthWrite: line.material.depthWrite };
+			(line as THREE.Object3D).onAfterRender(
+				...(args as unknown as Parameters<THREE.Object3D['onAfterRender']>)
+			);
+			return during;
+		};
+
+		it('draws a curve opaque up close', () => {
+			expect(draw(letter(), cameraAt(0.05))).toEqual({ opacity: 1, depthWrite: true });
+		});
+
+		it('fades a curve out once it is a few pixels across, then restores the material', () => {
+			const line = letter();
+			expect(draw(line, cameraAt(30))).toEqual({ opacity: 0, depthWrite: false });
+			expect(line.material.opacity).toBe(1);
+			expect(line.material.depthWrite).toBe(true);
+		});
+	});
+
 	it('skips unknown kinds without throwing', () => {
 		const items = [
 			{ kind: 'label', id: 'c:0', name: 'L', layer: '' },

@@ -57,17 +57,23 @@ const version = readPluginVersion();
 
 const dev = process.argv.includes('--dev');
 
-const lockers = runningLockers();
-if (lockers.length > 0) {
-	console.error(`${lockers.join(', ')} running and locking Selva.gha. Close and rerun.`);
-	process.exit(1);
+function exitIfLocked() {
+	const lockers = runningLockers();
+	if (lockers.length > 0) {
+		console.error(`${lockers.join(', ')} running and locking Selva.gha. Close and rerun.`);
+		process.exit(1);
+	}
 }
+
+exitIfLocked();
 
 if (!process.argv.includes('--skip-build')) {
 	execSync(`pnpm run build:plugin${dev ? ' --with-app' : ''}`, {
 		cwd: projectRoot,
 		stdio: 'inherit'
 	});
+	// Rhino or Compute may have started during the build.
+	exitIfLocked();
 }
 
 for (const { staging, rhino } of targets) {

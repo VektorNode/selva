@@ -28,13 +28,30 @@ jobs:
     permissions:
       actions: read
       contents: read
+      pull-requests: read
       security-events: write
     steps:
+      # A required check, so a Markdown-only PR still runs this job, but the
+      # scan skips: skipping the job would leave the check pending.
+      - name: Detect a Markdown-only PR
+        id: scope
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+
       - uses: actions/checkout@v7
+        if: steps.scope.outputs.code != 'false'
 
       - uses: github/codeql-action/init@v4.39.5
+        if: steps.scope.outputs.code != 'false'
         with:
           languages: javascript-typescript
           build-mode: none
 
       - uses: github/codeql-action/analyze@v4.39.5
+        if: steps.scope.outputs.code != 'false'

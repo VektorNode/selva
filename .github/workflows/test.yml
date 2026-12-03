@@ -22,15 +22,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Skips the .NET and Supabase jobs when nothing they read changed.
+  # Skips the .NET and Supabase jobs when nothing they read changed, and most of
+  # the JS job on a PR that only touches Markdown.
   changes:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       dotnet: ${{ github.event_name == 'schedule' || steps.filter.outputs.dotnet == 'true' }}
       supabase: ${{ github.event_name == 'schedule' || steps.filter.outputs.supabase == 'true' }}
+      # Changesets are Markdown too, but the JS job validates them.
+      docs_only: ${{ github.event_name == 'pull_request' && steps.filter.outputs.non_markdown == 'false' && steps.filter.outputs.changesets == 'false' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -68,9 +72,23 @@ jobs:
             supabase:
               - '{packages/providers/supabase/{src,supabase}/**,packages/providers/supabase/vitest.config.ts,packages/platform/src/**,packages/schemas/src/**,packages/schemas/*-schema.json,pnpm-lock.yaml,.github/workflows/test.yml}'
               - '!**/*.md'
+            non_markdown:
+              - '**'
+              - '!**/*.md'
+            changesets:
+              - '.changeset/**'
 
+  # Required check, so a docs-only PR still runs it: skipping the job would
+  # leave the check pending. It then runs only what reads Markdown: Prettier,
+  # the fixture inventories, and the website's docs tests.
   test:
+    needs: changes
+    # A failed `changes` would otherwise skip this job, and a skipped required
+    # check passes. Without its output, FULL below is true.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    env:
+      FULL: ${{ needs.changes.outputs.docs_only != 'true' }}
     steps:
       # Must precede `uses: ./...` below — GitHub resolves local actions from
       # the runner's filesystem.
@@ -142,6 +160,7 @@ jobs:
       # beta's fork point: in CI the working tree always matches HEAD, so its
       # default HEAD comparison can never fire.
       - name: Verify generated code is up to date
+        if: env.FULL == 'true'
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git fetch --depth=1 origin "${{ github.base_ref }}"
@@ -166,6 +185,7 @@ jobs:
       # recent prefix match. Keyed on lockfile too: a dependency change
       # invalidates every task hash anyway, so old entries are dead weight.
       - uses: actions/cache@v6
+        if: env.FULL == 'true'
         with:
           path: .turbo/cache
           key: turbo-js-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.run_id }}
@@ -186,14 +206,24 @@ jobs:
 
       - run: pnpm format:check
       - run: pnpm lint
+        if: env.FULL == 'true'
       - run: pnpm lint:types
+        if: env.FULL == 'true'
       - run: pnpm type-check
+        if: env.FULL == 'true'
       - run: pnpm check
+        if: env.FULL == 'true'
 
       # Every package's test task. @selvajs/supabase-provider's live-stack
       # suites self-skip without Supabase creds (no .env.test in this job); the
       # `supabase` job below runs them.
       - run: pnpm exec turbo run test
+        if: env.FULL == 'true'
+
+      # The docs tree's structure and links. Runs from source, so no build.
+      - name: Test docs
+        if: env.FULL != 'true'
+        run: pnpm --filter @selvajs/website exec vitest run
 
       # actions/cache has no eviction: .turbo/cache would grow by every task
       # output every run until it crowds out the repo's 10GB budget. Keep the
