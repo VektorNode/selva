@@ -31,3 +31,12 @@ export type {
 	IdpRoleMapping
 } from './provisioning.js';
 export { grantSourceId } from './provisioning.js';
+export type {
+	BearerClientKind,
+	VerifiedBearer,
+	BearerFailure,
+	BrokerFailure,
+	BrokeredTokens,
+	BearerResult,
+	IBearerAuth
+} from './bearer.js';

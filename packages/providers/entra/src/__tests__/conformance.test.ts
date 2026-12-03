@@ -132,7 +132,11 @@ describe('EntraAuthProvider directory and provisioning', () => {
 	runProvisioningConformance({
 		name: 'EntraProvisioning',
 		providerId: 'entra',
-		defaultMapping: { appRole: 'Selva.Admin', permission: 'instance_admin' },
+		defaultMappings: [
+			{ appRole: 'Selva.Admin', permission: 'instance_admin' },
+			{ appRole: 'Selva.McpUser', permission: 'use_mcp' },
+			{ appRole: 'Selva.GrasshopperUser', permission: 'use_grasshopper' }
+		],
 		createFixture: () => {
 			const fake = new FakeEntra();
 			const provider = newProvider(fake, dataPath);

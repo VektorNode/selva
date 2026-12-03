@@ -38,6 +38,7 @@
 		'invite.revoked': 'Invite · revoked',
 		'api_token.created': 'API token · created',
 		'api_token.revoked': 'API token · revoked',
+		'oauth.client_authorized': 'MCP or Grasshopper · connected',
 		'user.created': 'User · created',
 		'user.deleted': 'User · deleted',
 		'user.disabled': 'User · disabled',

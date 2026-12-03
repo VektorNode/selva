@@ -160,7 +160,9 @@ interface ConfigFile {
 
 /** Used until an admin saves a mapping; never written back, so a changed default still applies. */
 export const DEFAULT_ROLE_MAPPINGS: readonly RoleMapping[] = [
-	{ appRole: 'Selva.Admin', platformPermissions: ['instance_admin'], org: null }
+	{ appRole: 'Selva.Admin', platformPermissions: ['instance_admin'], org: null },
+	{ appRole: 'Selva.McpUser', platformPermissions: ['use_mcp'], org: null },
+	{ appRole: 'Selva.GrasshopperUser', platformPermissions: ['use_grasshopper'], org: null }
 ];
 
 /** Linked groups, role mapping, new-user defaults and the last refresh and import. */

@@ -36,4 +36,15 @@ export class EntraProvisioning implements IProvisioning {
 	setRoleMappings(mappings: readonly IdpRoleMapping[]): Promise<void> {
 		return this.config.setRoleMappings(mappings);
 	}
+
+	/** Writes only on a change: every broker renewal calls this, about once an hour per client. */
+	async recordRoles(userId: string, roles: readonly string[]): Promise<boolean> {
+		const link = await this.links.byUserId(userId);
+		if (!link) return false;
+		const next = [...new Set(roles)].sort();
+		const stored = [...new Set(link.roles)].sort();
+		if (next.length === stored.length && next.every((r, i) => r === stored[i])) return false;
+		await this.links.update(userId, { roles: next, rolesAt: new Date().toISOString() });
+		return true;
+	}
 }

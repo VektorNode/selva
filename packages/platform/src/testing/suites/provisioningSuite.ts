@@ -28,15 +28,15 @@ export interface ProvisioningConformanceOptions {
 	name: string;
 	/** The id grants name as their source (`idp_role:<providerId>:<role>`). */
 	providerId: string;
-	/** The mapping a fresh provider applies before any admin saved one. */
-	defaultMapping: { appRole: string; permission: PlatformPermission };
+	/** What a fresh provider's mapping grants before any admin saved one, a row per role. */
+	defaultMappings: readonly { appRole: string; permission: PlatformPermission }[];
 	createFixture: () => Promise<ProvisioningFixture> | ProvisioningFixture;
 }
 
 const sorted = (ids: readonly string[]): string[] => [...ids].sort();
 
 export function runProvisioningConformance(opts: ProvisioningConformanceOptions): void {
-	const { name, providerId, defaultMapping, createFixture } = opts;
+	const { name, providerId, defaultMappings, createFixture } = opts;
 
 	describe(`IProvisioning conformance: ${name}`, () => {
 		it('an unknown user gets nothing', async () => {
@@ -50,18 +50,32 @@ export function runProvisioningConformance(opts: ProvisioningConformanceOptions)
 			expect(await fixture.provisioning.desiredGrants(userId)).toEqual([]);
 		});
 
-		it('the default mapping turns its role into its platform permission', async () => {
+		it.each(defaultMappings.map((m) => [m.appRole, m] as const))(
+			'the default mapping turns %s into its platform permission',
+			async (_role, mapping) => {
+				const fixture = await createFixture();
+				const userId = await fixture.seedUser();
+				await fixture.setRoles(userId, [mapping.appRole]);
+
+				expect(await fixture.provisioning.desiredGrants(userId)).toEqual([
+					{
+						scope: 'platform',
+						permission: mapping.permission,
+						source: { kind: 'idp_role', provider: providerId, role: mapping.appRole }
+					}
+				]);
+			}
+		);
+
+		it('recordRoles answers true on a change and false on the same set in another order', async () => {
 			const fixture = await createFixture();
 			const userId = await fixture.seedUser();
-			await fixture.setRoles(userId, [defaultMapping.appRole]);
 
-			expect(await fixture.provisioning.desiredGrants(userId)).toEqual([
-				{
-					scope: 'platform',
-					permission: defaultMapping.permission,
-					source: { kind: 'idp_role', provider: providerId, role: defaultMapping.appRole }
-				}
-			]);
+			expect(await fixture.provisioning.recordRoles(userId, ['B', 'A'])).toBe(true);
+			expect(await fixture.provisioning.recordRoles(userId, ['A', 'B'])).toBe(false);
+			expect(sorted(await fixture.provisioning.usersWithRole('A'))).toEqual([userId]);
+			expect(await fixture.provisioning.recordRoles(userId, ['A'])).toBe(true);
+			expect(await fixture.provisioning.usersWithRole('B')).toEqual([]);
 		});
 
 		it('a mapping with an org grants that org role, and never owner', async () => {

@@ -1,3 +1,4 @@
+import type { IBearerAuth } from './bearer.js';
 import type { AuthUser, LoginResult, UserManagementResult } from './types.js';
 import type { IDirectory } from './directory.js';
 import type { IProvisioning } from './provisioning.js';
@@ -266,6 +267,9 @@ export interface IAuthProvider {
 
 	/** Present when the provider derives grants from IdP claims. */
 	readonly provisioning?: IProvisioning;
+
+	/** Present when the provider issues and verifies bearer tokens for API clients. */
+	readonly bearer?: IBearerAuth;
 
 	/** Stamps `lastLoginAt`. Best-effort: a failure must not block sign-in. May debounce. */
 	touchLastLogin?(id: string): Promise<void>;

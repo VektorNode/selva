@@ -3503,6 +3503,8 @@ paths:
                           - manage_instance_users
                           - manage_updates
                           - manage_api_tokens
+                          - use_mcp
+                          - use_grasshopper
                       - type: string
                         enum:
                           - manage_org_members

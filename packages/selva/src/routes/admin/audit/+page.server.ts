@@ -51,6 +51,7 @@ const EVENT_TYPE_ALLOWLIST: Record<DomainEventType, true> = {
 	'invite.revoked': true,
 	'api_token.created': true,
 	'api_token.revoked': true,
+	'oauth.client_authorized': true,
 	'user.created': true,
 	'user.deleted': true,
 	'user.disabled': true,
@@ -363,6 +364,7 @@ function targetFor(event: DomainEvent): { kind: AuditTargetKind; id: string } | 
 		case 'user.disabled_by_directory':
 		case 'platform_permissions.changed':
 		case 'provisioned_access.changed':
+		case 'oauth.client_authorized':
 			return { kind: 'user', id: event.userId };
 		// Groups live in one org and have no name resolver here; the group id is in `data`.
 		case 'group.created':

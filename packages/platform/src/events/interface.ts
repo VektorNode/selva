@@ -1,4 +1,5 @@
 import type { ApiTokenRevokeReason } from '../apiTokens/types.js';
+import type { BearerClientKind } from '../auth/bearer.js';
 
 type DomainEventBody =
 	| { type: 'org.created'; orgId: string; actorId: string }
@@ -78,6 +79,15 @@ type DomainEventBody =
 			apiTokenId: string;
 			orgId: string;
 			userId: string;
+			actorId: string;
+	  }
+	// Ids and the kind only: a dynamically registered client's name is free text from anyone.
+	| {
+			type: 'oauth.client_authorized';
+			userId: string;
+			clientKind: BearerClientKind;
+			/** False for a DCR or CIMD client, whose name nobody verified. */
+			builtIn: boolean;
 			actorId: string;
 	  }
 	| {

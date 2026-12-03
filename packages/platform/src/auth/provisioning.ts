@@ -25,6 +25,12 @@ export interface IProvisioning {
 	/** The mapping `desiredGrants` reads: the saved one, else the provider's default. */
 	roleMappings(): Promise<IdpRoleMapping[]>;
 	setRoleMappings(mappings: readonly IdpRoleMapping[]): Promise<void>;
+
+	/**
+	 * Stores `roles` as the user's latest word from the IdP. True when they differ from what was
+	 * stored, so the caller reconciles only then. Order doesn't count.
+	 */
+	recordRoles(userId: string, roles: readonly string[]): Promise<boolean>;
 }
 
 /** What one IdP role grants. Never `owner`: the last-owner rules can't follow an IdP. */

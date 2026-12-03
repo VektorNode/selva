@@ -225,12 +225,12 @@ export class EntraAuthProvider implements IAuthProvider {
 	}
 
 	/** Missing `roles` means no roles: a role without a value never shows up in the claim. */
-	private recordClaims(userId: string, kind: 'member' | 'guest', claims: IdTokenClaims) {
-		return this.linkStore.update(userId, {
-			kind,
-			roles: Array.isArray(claims.roles) ? claims.roles.filter((r) => typeof r === 'string') : [],
-			rolesAt: new Date().toISOString()
-		});
+	private async recordClaims(userId: string, kind: 'member' | 'guest', claims: IdTokenClaims) {
+		await this.linkStore.update(userId, { kind });
+		const roles = Array.isArray(claims.roles)
+			? claims.roles.filter((r): r is string => typeof r === 'string')
+			: [];
+		await this.provisioning.recordRoles(userId, roles);
 	}
 
 	verifyToken(token: string): Promise<AuthUser | null> {
