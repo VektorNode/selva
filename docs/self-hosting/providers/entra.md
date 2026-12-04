@@ -2,28 +2,37 @@
 title: Microsoft Entra ID
 order: 4
 published: true
-description: 'Selva signs people in with Microsoft Entra ID itself, reads linked groups, and keeps a password admin as the way back in.'
+description: 'Selva signs people in with Microsoft Entra ID itself, reads linked groups, and keeps a password admin as the way back in, switched off until needed.'
 ---
 
 # Microsoft Entra ID
 
 `@selvajs/entra-provider` signs people in against your Entra tenant with OpenID Connect (authorization code with PKCE). No reverse proxy has to vouch for anyone: Selva checks the ID token itself. Unlike [header-auth](./header-auth-entra.md), the address Selva runs on can be reached without a proxy in front, and access follows Entra groups.
 
-It is auth only and needs `SELVA_DATA_PROVIDER=local`. Identities live in local's `auth-users.json`, so password sign-in keeps working for the admin who has to fix a wrong Entra setting.
+It is auth only and needs `SELVA_DATA_PROVIDER=local`. Identities live in local's `auth-users.json`. A password admin can exist next to the Microsoft accounts, but signs in only while the operator turns password sign-in on.
 
 ## What it does
 
-- **Sign-in.** `/login` shows a Microsoft button. A session lasts 8 hours; after that the next page load goes back through Microsoft without a prompt, as long as the browser still has its Microsoft session. Opening `/login` by hand shows the password form instead.
+- **Sign-in.** `/login` shows a Microsoft button. A session lasts 8 hours; after that the next page load goes back through Microsoft without a prompt, as long as the browser still has its Microsoft session. There is no password form unless `ENTRA_PASSWORD_LOGIN` is on.
 - **Accounts.** The first sign-in creates a Selva user and links it to the Entra account by its object id, never by name. A tenant member whose sign-in name matches a passwordless, unlinked account (an import, or one an admin added) takes that account over. Guests and password accounts are never taken over.
+- **No invites.** The directory decides who has an account, so Selva sends no invites and opens none made before the switch. Admins can still revoke old ones under Team → Members.
 - **Groups.** An admin links Entra groups on `/admin/directory`, then lets Selva groups follow them under Team → Groups. A Selva group grants an org role and project roles; whoever is in the Entra group gets them.
 - **App roles.** The `roles` claim maps to platform permissions and org roles. Unless you change it, `Selva.Admin` makes an instance admin.
 - **Refresh.** Each sign-in updates that person's groups. The **Refresh** button on `/admin/directory` reads every linked group, creates members who are missing, takes over renamed addresses, re-enables people who are back, and disables people who are in none of the linked groups any more.
 
-## Before you switch: keep a way back in
+## The way back in
 
-Every instance needs a local **password admin** who is also owner of the org. If the client secret expires or the tenant setting is wrong, nobody gets in through Microsoft, and that account is the way back. `/admin/directory` warns when there is none.
+If the client secret expires or the tenant setting is wrong, nobody gets in through Microsoft. The way back is a local **password admin**, created with `selva entra add-password-admin` (below). It signs in only while password sign-in is on:
 
-On a fresh instance, `/setup` creates one. Coming from header-auth, `selva entra add-password-admin` does (below).
+```bash
+ENTRA_PASSWORD_LOGIN=true   # in .env, then restart; also accepts 1 or yes
+```
+
+Leave it unset the rest of the time. Then `/login` shows only the Microsoft button, and a password admin's open session ends at its next request. Only the CLI creates password accounts: not `/setup`, not invites, not `/admin/users`. A password on an account that is linked to Entra never works.
+
+`/admin/directory` warns while password sign-in is on, and when no enabled instance admin is linked to Entra. Before you deploy with the switch off, make sure at least one person holds `instance_admin` and has signed in with Microsoft once.
+
+On a fresh instance, `/setup` signs the first admin in with Microsoft and the setup token.
 
 ## Part 1: App registration
 
@@ -125,7 +134,7 @@ selva start
 
 It prints what it imported and every conflict: an address that already belongs to another account, or an entry with neither UPN nor email. `/admin/directory` lists the same conflicts. Fix the allowlist or delete the stale account, then run the command again; it skips whoever is already there.
 
-`add-password-admin` creates a password account with `instance_admin` that owns the org. With several orgs, name one with `--org <id>`. It never prints the password.
+`add-password-admin` creates a password account with `instance_admin` that owns the org. With several orgs, name one with `--org <id>`. It never prints the password. The account signs in only while `ENTRA_PASSWORD_LOGIN` is on.
 
 `header-allowlist.json` is read, never written. Switching `SELVA_AUTH_PROVIDER` back to `header` is a working rollback; people who first arrived through Entra are missing from the allowlist.
 
@@ -135,7 +144,7 @@ Try it on a copy first: its own directory, port, `DATA_PATH` (a copy of the live
 
 - **Client secret expiry.** Rotate it in Entra before it runs out, put the new value in `.env`, restart.
 - **Someone left.** Remove them from the Entra group and run Refresh, or disable them in Selva right away. Their session ends at the latest after 8 hours; a disabled user is refused at the next request.
-- **Entra is broken.** Open `/login` and sign in with the password admin.
+- **Entra is broken.** Set `ENTRA_PASSWORD_LOGIN=true` and restart, sign in at `/login` with the password admin, fix the setting, then unset it and restart again.
 
 ## Troubleshooting
 

@@ -55,5 +55,18 @@ export const ENTRA_SETTINGS = composeManifest([
 		description:
 			'Resource prefix of the Selva.Mcp and Selva.Grasshopper scopes. Empty: ENTRA_CLIENT_ID. Set it to the Application ID URI only if the tenant refuses the client id form.',
 		impact: 'A wrong value makes every MCP and Grasshopper sign-in fail at Microsoft.'
+	}),
+	defineSetting({
+		key: 'ENTRA_PASSWORD_LOGIN',
+		label: 'Password sign-in',
+		type: 'bool',
+		default: false,
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		summary: true,
+		description:
+			'Lets accounts with a password and no Entra link sign in at /login: the way back in when Microsoft sign-in is broken.',
+		impact:
+			'While on, the password admin skips Entra’s MFA and Conditional Access. Turn it off once Microsoft sign-in works.'
 	})
 ]);

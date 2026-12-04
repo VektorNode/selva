@@ -127,8 +127,10 @@
 
 	function warningText(w: DirectoryWarning): string {
 		switch (w.code) {
-			case 'no_password_admin':
-				return 'No enabled instance admin with a password owns an organization. If Microsoft sign-in breaks, nobody can get in. Create one with `selva entra add-password-admin`.';
+			case 'password_login_on':
+				return `Password sign-in is on: ${w.count} account(s) with a password can sign in without Microsoft. Unset ENTRA_PASSWORD_LOGIN and restart once Microsoft sign-in works.`;
+			case 'no_directory_admin':
+				return 'No enabled instance admin is linked to the directory. With password sign-in off, nobody can administer this instance. Give someone Selva.Admin in Entra and let them sign in once.';
 			case 'defaults_missing':
 				return 'New users get no organization or project: the defaults below point nowhere.';
 			case 'import_conflicts':
@@ -298,6 +300,12 @@
 	{#each o.warnings as warning (warning.code)}
 		<Callout tone="warning">{warningText(warning)}</Callout>
 	{/each}
+	{#if !o.passwordSignIn}
+		<Callout tone="info">
+			Password sign-in is off: everyone signs in with Microsoft. To get in when Microsoft sign-in is
+			broken, set ENTRA_PASSWORD_LOGIN=true and restart.
+		</Callout>
+	{/if}
 
 	<Card.Root>
 		<Card.Header>

@@ -20,8 +20,10 @@ import type { SignInDeps } from './sign-in.js';
 // ============================================================================
 
 export type DirectoryWarning =
-	/** No enabled user with a password, `instance_admin` and an owned org: Entra down locks out. */
-	| { code: 'no_password_admin' }
+	/** Password sign-in is on next to the directory; `count` enabled accounts can use it. */
+	| { code: 'password_login_on'; count: number }
+	/** No enabled, directory-linked `instance_admin`: with password sign-in off, nobody administers. */
+	| { code: 'no_directory_admin' }
 	/** The new-user defaults point nowhere, or single tenancy found no `default` project. */
 	| { code: 'defaults_missing' }
 	| { code: 'import_conflicts'; count: number }
@@ -37,6 +39,8 @@ export interface DirectoryOverview {
 	lastRefresh: DirectoryRefreshSummary | null;
 	lastImport: DirectoryImportSummary | null;
 	hasDirectoryToken: boolean;
+	/** The provider offers password sign-in next to the directory. */
+	passwordSignIn: boolean;
 	warnings: DirectoryWarning[];
 }
 
@@ -62,8 +66,11 @@ export async function directoryOverview(
 		directory.lastImport()
 	]);
 
+	const passwordSignIn = !!deps.auth.passwordAuth;
+	const { passwordAccounts, directoryAdmin } = await scanAccounts(deps, directory);
 	const warnings: DirectoryWarning[] = [];
-	if (!(await hasPasswordAdmin(deps, directory))) warnings.push({ code: 'no_password_admin' });
+	if (passwordSignIn) warnings.push({ code: 'password_login_on', count: passwordAccounts });
+	if (!directoryAdmin) warnings.push({ code: 'no_directory_admin' });
 	if (await defaultsMissing(deps, directory, newUserDefaults)) {
 		warnings.push({ code: 'defaults_missing' });
 	}
@@ -86,6 +93,7 @@ export async function directoryOverview(
 		lastRefresh,
 		lastImport,
 		hasDirectoryToken: directory.hasDirectoryToken(actorId),
+		passwordSignIn,
 		warnings
 	};
 }
@@ -102,38 +110,29 @@ async function defaultsMissing(
 	return !org || !!org.deletedAt || !project || !!project.deletedAt || project.orgId !== org.id;
 }
 
-async function hasPasswordAdmin(deps: SignInDeps, directory: IDirectory): Promise<boolean> {
+/** Enabled accounts with a password, and whether any enabled, linked one holds `instance_admin`. */
+async function scanAccounts(
+	deps: SignInDeps,
+	directory: IDirectory
+): Promise<{ passwordAccounts: number; directoryAdmin: boolean }> {
+	let passwordAccounts = 0;
+	let directoryAdmin = false;
 	let cursor: string | undefined;
 	for (let page = 0; page < MAX_USER_PAGES; page++) {
 		const users = await deps.auth.listUsers({ limit: USER_PAGE, cursor });
-		if (!users) return true; // Can't enumerate: no grounds for a warning.
+		// Can't enumerate: no grounds for a warning.
+		if (!users) return { passwordAccounts, directoryAdmin: true };
 		for (const user of users.items) {
-			if (await isPasswordAdmin(deps, directory, user)) return true;
+			if (user.disabled) continue;
+			if (await directory.hasLocalCredential(user.id)) passwordAccounts++;
+			else if (!directoryAdmin && (await directory.getLink(user.id))) {
+				directoryAdmin = (await deps.permissions.getFor(S, user.id)).includes('instance_admin');
+			}
 		}
 		cursor = users.nextCursor;
-		if (!cursor) return false;
+		if (!cursor) break;
 	}
-	return false;
-}
-
-async function isPasswordAdmin(
-	deps: SignInDeps,
-	directory: IDirectory,
-	user: AuthUser
-): Promise<boolean> {
-	if (user.disabled || !(await directory.hasLocalCredential(user.id))) return false;
-	if (!(await deps.permissions.getFor(S, user.id)).includes('instance_admin')) return false;
-	let cursor: string | undefined;
-	for (let page = 0; page < MAX_USER_PAGES; page++) {
-		const orgs = await deps.orgs.listOrgs(S, { limit: USER_PAGE, cursor });
-		for (const org of orgs.items) {
-			const member = await deps.orgs.getOrgMember(S, org.id, user.id);
-			if (member?.role === 'owner' && !member.deletedAt) return true;
-		}
-		cursor = orgs.nextCursor;
-		if (!cursor) return false;
-	}
-	return false;
+	return { passwordAccounts, directoryAdmin };
 }
 
 // ============================================================================

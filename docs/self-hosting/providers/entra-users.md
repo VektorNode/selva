@@ -19,6 +19,8 @@ If your browser holds several Microsoft accounts, Microsoft asks which one to us
 
 What you can see and do comes from your groups in Entra, which your admin links to Selva groups. A new account with no rights yet means nobody linked a group for you: ask your admin.
 
+There are no invitation links. To get access, ask your admin to add you to the right Entra group.
+
 There are no personal API tokens on such an instance. **Team → API tokens** isn't in the menu, and a token from before the switch no longer works. Apps sign in with Microsoft instead, as below.
 
 ## Connecting an MCP client

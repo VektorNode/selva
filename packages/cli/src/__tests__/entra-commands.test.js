@@ -68,6 +68,15 @@ test('add-password-admin asks twice and passes the password only to the core', a
 	assert.equal(asked.length, 2);
 	assert.deepEqual(calls, [{ email: 'a@b.test', password: PASSWORD, orgId: undefined }]);
 	assert.ok(!result.lines.join('\n').includes(PASSWORD));
+	assert.match(result.lines.join('\n'), /Password sign-in is off.*ENTRA_PASSWORD_LOGIN=true/);
+
+	const on = await addPasswordAdminCommand(
+		{ ENTRA_PASSWORD_LOGIN: 'true' },
+		{ email: 'a@b.test' },
+		prompter(PASSWORD, PASSWORD).ask,
+		fake
+	);
+	assert.match(on.lines.join('\n'), /Sign in with the password at \/login/);
 });
 
 test('add-password-admin writes nothing on a mismatch, a short password or a cancel', async () => {

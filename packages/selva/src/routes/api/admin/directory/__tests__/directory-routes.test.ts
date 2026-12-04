@@ -276,13 +276,31 @@ describe('/api/admin/directory/*', () => {
 		expect(fake.state.linked).toHaveLength(1);
 	});
 
-	it('GET /directory warns when no password admin owns an org', async () => {
+	it('GET /directory warns while password sign-in is on and no linked admin exists', async () => {
 		const { usersAdmin } = await setup({ directory: true });
 		const res = await call(overview, { locals: usersAdmin });
 		expect(res.status).toBe(200);
-		const body = res.json as { warnings: { code: string }[]; consentUrl: string };
-		expect(body.warnings.map((w) => w.code)).toContain('no_password_admin');
+		const body = res.json as {
+			warnings: { code: string; count?: number }[];
+			passwordSignIn: boolean;
+			consentUrl: string;
+		};
+		// The test provider is local, so password sign-in is on; the fake has no password accounts.
+		expect(body.passwordSignIn).toBe(true);
+		expect(body.warnings).toContainEqual({ code: 'password_login_on', count: 0 });
+		expect(body.warnings.map((w) => w.code)).toContain('no_directory_admin');
 		expect(body.consentUrl).toContain('/auth/oauth/start');
+	});
+
+	it('GET /directory says nothing about passwords when the provider has none', async () => {
+		const { tp, admin, usersAdmin, fake } = await setup({ directory: true });
+		(tp.config.auth as { passwordAuth?: unknown }).passwordAuth = undefined;
+		fake.state.links.push({ userId: admin.user!.id } as never);
+		const res = await call(overview, { locals: usersAdmin });
+		const body = res.json as { warnings: { code: string }[]; passwordSignIn: boolean };
+		expect(body.passwordSignIn).toBe(false);
+		expect(body.warnings.map((w) => w.code)).not.toContain('password_login_on');
+		expect(body.warnings.map((w) => w.code)).not.toContain('no_directory_admin');
 	});
 });
 

@@ -59,6 +59,15 @@ export async function importHeaderAuthCommand(env, cores) {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Same reading as the Entra provider's. */
+function passwordLoginOn(env) {
+	return ['true', '1', 'yes'].includes(
+		String(env.ENTRA_PASSWORD_LOGIN ?? '')
+			.trim()
+			.toLowerCase()
+	);
+}
+
 /**
  * `askPassword(message)` returns the typed string, or null when the operator cancels. The password
  * goes to the core and nowhere else: never into a message, a log line or an error.
@@ -99,7 +108,11 @@ export async function addPasswordAdminCommand(env, input, askPassword, cores) {
 				ok: true,
 				lines: [
 					`${pc.green('Created')} ${email}: instance_admin and owner of org ${outcome.orgId}.`,
-					pc.dim('Sign in with the password at /login, which skips the Microsoft sign-in.')
+					pc.dim(
+						passwordLoginOn(env)
+							? 'Sign in with the password at /login, which skips the Microsoft sign-in.'
+							: 'Password sign-in is off on this instance; set ENTRA_PASSWORD_LOGIN=true and restart to use it.'
+					)
 				]
 			};
 		case 'org_required':
