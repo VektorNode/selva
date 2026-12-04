@@ -3,9 +3,36 @@ export type { SeedUserFn, SeedUserResult } from './suites/helpers.js';
 export {
 	runAuthCoreConformance,
 	runAuthProviderConformance,
-	runPasswordAuthConformance
+	runPasswordAuthConformance,
+	runEnableUserConformance
 } from './suites/authProviderSuite.js';
-export type { AuthProviderConformanceOptions } from './suites/authProviderSuite.js';
+export type {
+	AuthProviderConformanceOptions,
+	EnableUserConformanceOptions
+} from './suites/authProviderSuite.js';
+
+export { runDirectoryConformance } from './suites/directorySuite.js';
+export type {
+	DirectoryConformanceOptions,
+	DirectoryFixture,
+	FakeDirectoryGroup,
+	FakeDirectoryUser
+} from './suites/directorySuite.js';
+
+export { runBearerAuthConformance } from './suites/bearerAuthSuite.js';
+export type { BearerAuthConformanceOptions, BearerAuthFixture } from './suites/bearerAuthSuite.js';
+export { runProvisioningConformance } from './suites/provisioningSuite.js';
+export type {
+	ProvisioningConformanceOptions,
+	ProvisioningFixture,
+	ProvisioningRoleMapping
+} from './suites/provisioningSuite.js';
+
+export { runGroupStoreConformance } from './suites/groupStoreSuite.js';
+export type { GroupStoreConformanceOptions } from './suites/groupStoreSuite.js';
+
+export { runProvenanceStoreConformance } from './suites/provenanceStoreSuite.js';
+export type { ProvenanceStoreConformanceOptions } from './suites/provenanceStoreSuite.js';
 
 export { runOAuthAuthConformance } from './suites/oauthAuthSuite.js';
 export type { OAuthAuthConformanceOptions } from './suites/oauthAuthSuite.js';

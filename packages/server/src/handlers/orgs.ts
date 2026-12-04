@@ -12,7 +12,9 @@ import {
 	parseListOptions,
 	type ApiHandler
 } from '../api/index.js';
+import { SYSTEM_CONTEXT } from '@selvajs/platform';
 import { requireActingOrg } from '../access/index.js';
+import { managedViews } from '../provisioning/index.js';
 
 /** The acting org's record — name, slug, and branding asset URLs. */
 export const getOrg: ApiHandler = async (req) => {
@@ -31,5 +33,19 @@ export const getOrg: ApiHandler = async (req) => {
 export const listOrgMembers: ApiHandler = async (req) => {
 	const { ctx, orgId } = requireActingOrg(req, req.params.orgId);
 
-	return collection(await req.deps.orgs.listOrgMembers(ctx, orgId, parseListOptions(req.url)));
+	const page = await req.deps.orgs.listOrgMembers(ctx, orgId, parseListOptions(req.url));
+	const { groups, provenance } = req.deps.data;
+	if (!provenance) return collection(page);
+	// As system: the gate above confines the read to the caller's org.
+	const records = (await provenance.listForOrg(SYSTEM_CONTEXT, orgId)).filter(
+		(r) => r.target.kind === 'org'
+	);
+	const managed = await managedViews(groups, records);
+	return collection({
+		...page,
+		items: page.items.map((m) => {
+			const view = managed.get(m.userId);
+			return view ? { ...m, managed: view } : m;
+		})
+	});
 };

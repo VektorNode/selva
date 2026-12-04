@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SYSTEM_CONTEXT, definitionPaths, orgPaths } from '@selvajs/platform';
 import { freshHarness, type HandlerHarness } from '../../__tests__/local-harness.js';
 import { deleteOrgWithBlobs, deleteProjectWithBlobs } from '../delete-with-blobs.js';
-import { seedAcme, seedDefinition } from '../../testing/index.js';
+import { seedAcme, seedDefinition, seedUser, silentLog } from '../../testing/index.js';
+import { reconcileProvisionedAccess, type ReconcileDeps } from '../../provisioning/index.js';
 
 let tp: HandlerHarness | null = null;
 
@@ -93,5 +94,46 @@ describe('deleteOrgWithBlobs', () => {
 
 		expect(await tp.config.storage.get(logo)).toBeNull();
 		expect(await tp.config.storage.get(definition)).toBeNull();
+	});
+});
+
+describe('deleteProjectWithBlobs: group grants and provenance', () => {
+	it('drops the project’s records and group grants, then the implied org row', async () => {
+		tp = await freshHarness();
+		const { acme, alicesPrivate } = await seedAcme(tp);
+		const carol = await seedUser(tp, 'carol@acme.test');
+		const { auth, data, events } = tp.config;
+		const provisioning: ReconcileDeps = {
+			auth,
+			orgs: data.orgs,
+			projects: data.projects,
+			permissions: data.permissions,
+			groups: data.groups,
+			provenance: data.provenance,
+			events: events!,
+			log: silentLog
+		};
+		const now = new Date().toISOString();
+		const groupId = crypto.randomUUID();
+		await data.groups!.createGroup(SYSTEM_CONTEXT, {
+			id: groupId,
+			orgId: acme.id,
+			name: 'Team',
+			directory: null,
+			grants: { orgRole: null, projects: [{ projectId: alicesPrivate.id, role: 'viewer' }] },
+			createdAt: now,
+			createdBy: 'system',
+			updatedAt: now,
+			updatedBy: 'system'
+		});
+		await data.groups!.setMembers(SYSTEM_CONTEXT, groupId, [carol.id]);
+		await reconcileProvisionedAccess(provisioning, carol.id);
+		expect(await data.orgs.getOrgMember(SYSTEM_CONTEXT, acme.id, carol.id)).not.toBeNull();
+
+		await deleteProjectWithBlobs({ ...stores(tp), provisioning }, SYSTEM_CONTEXT, alicesPrivate.id);
+
+		expect((await data.groups!.getGroup(SYSTEM_CONTEXT, groupId))?.grants.projects).toEqual([]);
+		expect(await data.provenance!.listForProject(SYSTEM_CONTEXT, alicesPrivate.id)).toEqual([]);
+		expect(await data.orgs.getOrgMember(SYSTEM_CONTEXT, acme.id, carol.id)).toBeNull();
 	});
 });

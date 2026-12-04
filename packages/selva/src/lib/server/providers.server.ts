@@ -17,6 +17,7 @@ import { createSelvaProviders, type ProviderRegistry } from '@selvajs/server/pro
 import * as local from '@selvajs/local-provider';
 import * as supa from '@selvajs/supabase-provider';
 import * as header from '@selvajs/header-auth-provider';
+import * as entra from '@selvajs/entra-provider';
 import { DefinitionService } from '@selvajs/server/definitions';
 import { MAX_SOLVE_DEADLINE_MS } from '@selvajs/solve/server';
 import { OrgAssetService } from '@selvajs/server/organizations';
@@ -55,7 +56,8 @@ const registry: ProviderRegistry = {
 				// server runs it.
 				delegatedSessionTtlSeconds: MAX_SOLVE_DEADLINE_MS / 1000 + 60
 			}),
-		header: (e) => header.HeaderAuthProvider.fromEnv(e, lazyLogger)
+		header: (e) => header.HeaderAuthProvider.fromEnv(e, lazyLogger),
+		entra: (e) => entra.EntraAuthProvider.fromEnv(e, lazyLogger)
 	},
 	data: {
 		local: (e) => local.LocalDataProvider.fromEnv(e),

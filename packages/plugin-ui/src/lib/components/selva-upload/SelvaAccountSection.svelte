@@ -154,14 +154,17 @@
 				{#if checkingAddress}<Spinner />{/if}
 				Sign in
 			</Button>
-			<button
-				type="button"
-				class="text-muted-foreground hover:text-foreground text-xs underline-offset-4 hover:underline disabled:pointer-events-none disabled:opacity-50"
-				disabled={!upload.connected || !uploadState.originInput.trim() || checkingAddress}
-				onclick={upload.useApiKey}
-			>
-				Use an API key
-			</button>
+			<!-- An instance on Microsoft Entra ID refuses pasted keys. -->
+			{#if account.apiKeys !== false}
+				<button
+					type="button"
+					class="text-muted-foreground hover:text-foreground text-xs underline-offset-4 hover:underline disabled:pointer-events-none disabled:opacity-50"
+					disabled={!upload.connected || !uploadState.originInput.trim() || checkingAddress}
+					onclick={upload.useApiKey}
+				>
+					Use an API key
+				</button>
+			{/if}
 		</div>
 		<p class="text-muted-foreground text-xs">Your browser opens to sign in.</p>
 	</form>

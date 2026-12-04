@@ -235,6 +235,10 @@ export interface SelvaAccount {
 	 * Why the last sign-in or sign-out ended the way it did, when it needs saying.
 	 */
 	message?: string;
+	/**
+	 * Whether the instance takes a pasted Selva key. False on an instance that signs in with Microsoft Entra ID; absent from an older plugin, which means true.
+	 */
+	apiKeys?: boolean;
 }
 export interface SelvaUser {
 	email: string;

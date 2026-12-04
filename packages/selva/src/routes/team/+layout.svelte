@@ -10,7 +10,8 @@
 		SlidersHorizontal,
 		RotateCcw,
 		Server,
-		KeyRound
+		KeyRound,
+		UsersRound
 	} from '@lucide/svelte';
 	import AppHeader from '#lib/components/AppHeader.svelte';
 	import { isSingleOrg, singleOrgNavItems } from '#lib/settings-area.js';
@@ -38,6 +39,13 @@
 				icon: Users,
 				match: 'prefix' as const,
 				show: can('manage_org_members')
+			},
+			{
+				href: '/team/groups',
+				label: 'Groups',
+				icon: UsersRound,
+				match: 'prefix' as const,
+				show: !!page.data.flags?.groups && can('manage_org_members')
 			},
 			{
 				href: '/team/projects',

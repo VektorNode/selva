@@ -16,7 +16,10 @@ export {
 	LocalApiTokenStore,
 	LocalComputeServerStore,
 	LocalShareLinkStore,
-	LocalPlatformProjectGrantStore
+	LocalPlatformProjectGrantStore,
+	LocalGroupStore,
+	LocalProvenanceStore,
+	CachedJsonFile
 } from './data/index.js';
 export type {
 	LocalOrgStoreData,

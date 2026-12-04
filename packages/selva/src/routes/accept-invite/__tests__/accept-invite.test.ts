@@ -625,3 +625,22 @@ describe('accept-invite display name', () => {
 		expect(profile?.displayName ?? null).toBeNull();
 	});
 });
+
+describe('accept-invite when the provider takes no invites', () => {
+	it('refuses in load and in the action, and creates no account', async () => {
+		tp = await freshProviders();
+		const token = await mintFor(tp);
+		(tp.config.auth as { allowsInvites?: boolean }).allowsInvites = false;
+
+		const loaded = (await load({
+			url: new URL(`http://test.local/accept-invite?token=${token}`)
+		} as never)) as { ok: boolean; reason?: string; email?: string };
+		expect(loaded.ok).toBe(false);
+		expect(loaded.reason).toMatch(/not used on this instance/i);
+		expect(loaded.email).toBeUndefined();
+
+		const res = await submit(token, { password: PASSWORD, confirm: PASSWORD });
+		expect(res.status).toBe(410);
+		expect(await findAuthUserByEmail(tp.config.auth, INVITEE)).toBeNull();
+	});
+});

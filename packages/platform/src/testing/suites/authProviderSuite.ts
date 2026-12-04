@@ -2,6 +2,8 @@
 
 import { describe, it, expect } from 'vitest';
 import type { IAuthProvider } from '../../auth/index.js';
+import type { IPlatformPermissionStore } from '../../permissions/interface.js';
+import { SYSTEM_CONTEXT } from '../../context.js';
 import { makeUuid } from './helpers.js';
 
 export interface AuthProviderConformanceOptions {
@@ -288,5 +290,67 @@ export function runSignInContract(opts: AuthProviderConformanceOptions): void {
 				expect(await provider.sessionRefresh!.refreshSession(refreshToken)).toBeNull();
 			});
 		}
+	});
+}
+
+export interface EnableUserConformanceOptions {
+	name: string;
+	/**
+	 * A fresh provider with `enableUser`. `permissions` is the platform permission store of the
+	 * same deployment; given, the suite checks that enabling leaves it alone.
+	 */
+	createProvider: () =>
+		| Promise<{ provider: IAuthProvider; permissions?: IPlatformPermissionStore }>
+		| { provider: IAuthProvider; permissions?: IPlatformPermissionStore };
+	/**
+	 * Creates an enabled user the provider can sign in. `signIn` signs them in the provider's
+	 * own way (password and `verifyToken`, proxy headers) and says whether it let them in.
+	 */
+	createUser: (
+		provider: IAuthProvider
+	) => Promise<{ userId: string; signIn: () => Promise<boolean> }>;
+}
+
+/** `IAuthProvider.enableUser`: it lifts `disableUser` and touches nothing else. */
+export function runEnableUserConformance(opts: EnableUserConformanceOptions): void {
+	const { name, createProvider, createUser } = opts;
+
+	describe(`IAuthProvider.enableUser conformance: ${name}`, () => {
+		it('a disabled user signs in again after enableUser', async () => {
+			const { provider } = await createProvider();
+			const { userId, signIn } = await createUser(provider);
+
+			expect(await provider.disableUser(userId)).toBe('ok');
+			expect(await signIn()).toBe(false);
+
+			expect(await provider.enableUser!(userId)).toBe('ok');
+
+			expect((await provider.getUser(userId))?.disabled).toBeFalsy();
+			expect(await signIn()).toBe(true);
+		});
+
+		it('enabling an enabled user is ok', async () => {
+			const { provider } = await createProvider();
+			const { userId } = await createUser(provider);
+			expect(await provider.enableUser!(userId)).toBe('ok');
+			expect((await provider.getUser(userId))?.disabled).toBeFalsy();
+		});
+
+		it('returns not_found for an unknown user', async () => {
+			const { provider } = await createProvider();
+			expect(await provider.enableUser!(makeUuid())).toBe('not_found');
+		});
+
+		it('leaves platform permissions alone', async (testCtx) => {
+			const { provider, permissions } = await createProvider();
+			if (!permissions) return testCtx.skip();
+			const { userId } = await createUser(provider);
+			expect(await permissions.set(SYSTEM_CONTEXT, userId, ['manage_compute'])).toBe('ok');
+
+			await provider.disableUser(userId);
+			await provider.enableUser!(userId);
+
+			expect(await permissions.getFor(SYSTEM_CONTEXT, userId)).toEqual(['manage_compute']);
+		});
 	});
 }

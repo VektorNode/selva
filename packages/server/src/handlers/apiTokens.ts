@@ -320,6 +320,14 @@ export const revokeOwnApiToken: ApiHandler = async (req) => {
 			'Only an API token can revoke itself. Revoke tokens from the web app instead.'
 		);
 	}
+	// Its tokenId is a connection id, not a key the store knows.
+	if (ctx.apiScope.source === 'provider') {
+		apiError(
+			400,
+			ApiErrorCode.VALIDATION_FAILED,
+			'This token comes from Microsoft Entra ID and can’t be revoked here. Sign out in the app.'
+		);
+	}
 	await storeOf(req).revoke(ctx, ctx.apiScope.tokenId, 'owner');
 	req.deps.tokens.resolutionCache?.forget(ctx.apiScope.tokenId);
 	return noContent();

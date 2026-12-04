@@ -18,7 +18,8 @@ const COMMANDS = {
 	'setup-proxy': () => import('./commands/proxy.js').then((m) => m.runSetupProxy),
 	'setup-url': () => import('./commands/setup-url.js').then((m) => m.runSetupUrl),
 	keys: () => import('./commands/keys.js').then((m) => keysDispatch(m)),
-	config: () => import('./commands/config.js').then((m) => m.runConfig)
+	config: () => import('./commands/config.js').then((m) => m.runConfig),
+	entra: () => import('./commands/entra.js').then((m) => m.runEntra)
 };
 
 // `selva doctor --help` used to run the full doctor: commands own their argv,
@@ -78,6 +79,13 @@ const USAGE = {
 		blurb:
 			'Show what .env sets, what is default and what is wrong; set or unset one\nkey after checking it. Edits only that line and keeps a backup.',
 		flags: [['--all', 'show: list every setting, defaults included.']]
+	},
+	entra: {
+		usage:
+			'selva entra import-header-auth\n       selva entra add-password-admin <email> [--org <id>]',
+		blurb:
+			'Prepare the switch from header to entra. Run both with the instance stopped,\nbefore SELVA_AUTH_PROVIDER changes. import-header-auth copies the header-auth\nusers under their ids; add-password-admin creates the password admin who owns\nthe org, the way in when the Entra settings are wrong. Asks for the password twice.',
+		flags: [['--org', 'add-password-admin: the org to own. Needed when there are several.']]
 	},
 	keys: {
 		usage: 'selva keys rotate <hmac|at-rest> [--finish | --leaked]',
@@ -164,6 +172,7 @@ function printHelp() {
 			'  setup-url               Print the link that creates the first admin',
 			'  config show|set|unset   What .env sets; change one key safely',
 			'  keys rotate <hmac|at-rest>   Rotate a secret; the old one keeps working',
+			'  entra import-header-auth|add-password-admin   Prepare the switch to Entra',
 			'',
 			pc.dim('`npx selva <command> --help` explains one command.'),
 			'',

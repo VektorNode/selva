@@ -1,4 +1,7 @@
+import type { IBearerAuth } from './bearer.js';
 import type { AuthUser, LoginResult, UserManagementResult } from './types.js';
+import type { IDirectory } from './directory.js';
+import type { IProvisioning } from './provisioning.js';
 import type { ListOptions, Page } from '../pagination.js';
 
 /** Password sign-in, for providers that own credentials. */
@@ -13,6 +16,47 @@ export interface IPasswordAuth {
 	registerUser?(email: string, password: string): Promise<AuthUser | null>;
 }
 
+export interface OAuthAuthorizationRequest {
+	/** Opaque CSRF value; the IdP echoes it to the callback. */
+	state: string;
+	/** Bound into the ID token; checked on exchange. */
+	nonce: string;
+	/** base64url(SHA-256(verifier)), method S256. */
+	codeChallenge: string;
+	/** Exact, registered callback URL. */
+	redirectUri: string;
+	/** Delegated scopes beyond sign-in, for an admin's directory token. */
+	extraScopes?: readonly string[];
+}
+
+export interface OAuthCodeExchange {
+	codeVerifier: string;
+	nonce: string;
+	redirectUri: string;
+	/** Same list the authorize request carried. */
+	extraScopes?: readonly string[];
+	/**
+	 * The Selva user who must come back from the IdP, for a round trip that only re-consents an
+	 * account that is already signed in. Any other account returns `null` before the adapter
+	 * creates, links or updates anything.
+	 */
+	expectedUserId?: string;
+}
+
+export interface OAuthExchangeResult {
+	user: AuthUser;
+	sessionToken: string;
+	/** Absent for providers with no refresh session. */
+	refreshToken?: string;
+	/** True when this exchange created the Selva user. Drives the new-user defaults. */
+	created?: boolean;
+	/**
+	 * False when `user.email` is a claim the IdP does not vouch for (an Entra guest), so the
+	 * bootstrap never matches it against `BOOTSTRAP_INSTANCE_ADMIN_EMAIL`. Absent means verified.
+	 */
+	emailVerified?: boolean;
+}
+
 /**
  * OAuth authorization-code flow, for providers that broker one. A code that can never work
  * returns `null` rather than throwing, so the caller can tell "sign in again" from a fault.
@@ -22,20 +66,31 @@ export interface IOAuthAuth {
 	listProviders(): readonly string[];
 
 	/**
+	 * Which routes drive this provider. `'supabase'` (the default when absent) keeps its own
+	 * nonce on the callback URL. `'oidc'` adapters enforce `state`, `nonce` and PKCE from the
+	 * request objects, and refuse an exchange without them.
+	 */
+	readonly flow?: 'supabase' | 'oidc';
+
+	/**
 	 * The IdP URL to send the browser to. `redirectTo` is the route that exchanges the
 	 * returned `?code=`. The caller validates `provider`: an unconfigured one may fail upstream.
 	 */
 	getOAuthAuthorizationUrl(
 		provider: 'google' | 'github' | 'azure' | 'gitlab',
-		redirectTo: string
+		redirectTo: string,
+		request?: OAuthAuthorizationRequest
 	): Promise<string>;
 
-	/** The identity and session pair for a code; `null` if it is invalid, expired or redeemed. */
-	exchangeOAuthCode(code: string): Promise<{
-		user: AuthUser;
-		sessionToken: string;
-		refreshToken: string;
-	} | null>;
+	/**
+	 * The identity and session for a code; `null` if it is invalid, expired or redeemed. An
+	 * `'oidc'` adapter also returns `null` when `exchange` is missing: a code without its
+	 * verifier and nonce is never redeemed.
+	 */
+	exchangeOAuthCode(
+		code: string,
+		exchange?: OAuthCodeExchange
+	): Promise<OAuthExchangeResult | null>;
 }
 
 /**
@@ -178,6 +233,12 @@ export interface IAuthProvider {
 	/** When set, signing out is the proxy's job and Selva offers no sign-out. */
 	readonly proxyAuth?: IProxyAuth;
 
+	/**
+	 * False when the provider owns who has an account (a directory), so invites don't apply.
+	 * Undefined means true.
+	 */
+	readonly allowsInvites?: boolean;
+
 	/** For providers whose stores scope by a user session: API-token requests act as the owner. */
 	readonly delegatedSession?: IDelegatedSession;
 
@@ -205,6 +266,22 @@ export interface IAuthProvider {
 	 * revalidates it; also call `sessionRefresh.revokeSession` for an immediate cutoff.
 	 */
 	disableUser(id: string): Promise<UserManagementResult>;
+
+	/**
+	 * Lifts `disableUser`. Restores sign-in only: platform permissions, API tokens and
+	 * memberships are the caller's business. Same result codes as `disableUser`; enabling an
+	 * enabled user is `ok`.
+	 */
+	enableUser?(id: string): Promise<UserManagementResult>;
+
+	/** Present when the provider can read an external directory. */
+	readonly directory?: IDirectory;
+
+	/** Present when the provider derives grants from IdP claims. */
+	readonly provisioning?: IProvisioning;
+
+	/** Present when the provider issues and verifies bearer tokens for API clients. */
+	readonly bearer?: IBearerAuth;
 
 	/** Stamps `lastLoginAt`. Best-effort: a failure must not block sign-in. May debounce. */
 	touchLastLogin?(id: string): Promise<void>;

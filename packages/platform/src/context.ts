@@ -38,7 +38,13 @@ export interface RequestContext {
 	 * Set when the request authenticated with an API token. `scopeAllows` reads
 	 * it; a request without it is a browser or proxy session.
 	 */
-	apiScope?: { tokenId: string; scopes: readonly ApiScope[]; expiresAt: string };
+	apiScope?: {
+		tokenId: string;
+		scopes: readonly ApiScope[];
+		expiresAt: string;
+		/** `'provider'`: a token the auth provider issued, not a Selva key. Absent for keys. */
+		source?: 'provider';
+	};
 	/** Opaque adapter payload — the Supabase adapter passes the user JWT through for RLS; local ignores it. */
 	adapterContext?: unknown;
 }

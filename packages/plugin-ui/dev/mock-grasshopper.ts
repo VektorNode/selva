@@ -972,7 +972,8 @@ function signedOut(origin: string | null, message: string | null = null): WireNu
 		expiresAt: null,
 		extraScopes: [],
 		storage: 'keychain',
-		message
+		message,
+		apiKeys: true
 	};
 }
 

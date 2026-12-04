@@ -93,6 +93,19 @@ export interface LocalAuthUserStore {
 	listUsers(): Promise<Omit<StoredAuthUser, 'passwordHash'>[]>;
 	/** password null = OAuth allowlist entry (no password stored) */
 	createUser(email: string, password: string | null): Promise<StoredAuthUser>;
+	/**
+	 * Inserts a user with a given id and no password, for an import that must keep the id every
+	 * other row points at. 409 when the id or the email exists: it never overwrites.
+	 */
+	importUser(user: {
+		id: string;
+		email: string;
+		createdAt: string;
+		lastLoginAt?: string;
+		disabled?: boolean;
+	}): Promise<StoredAuthUser>;
+	/** Changes a user's address. 404 for an unknown id; 409 when another user holds it. */
+	setEmail(id: string, email: string): Promise<void>;
 	setDisabled(id: string, disabled: boolean): Promise<void>;
 	touchLastLogin(id: string): Promise<void>;
 	upgradePasswordHash(id: string, previous: string, password: string): Promise<void>;
@@ -153,6 +166,40 @@ export function createLocalAuthUserStore(usersFilePath: string): LocalAuthUserSt
 			file.users.push(user);
 			await persist(file);
 			return user;
+		},
+
+		async importUser({ id, email, createdAt, lastLoginAt, disabled }) {
+			const file = await load();
+			if (file.users.some((u) => u.id === id)) {
+				throw new ProviderError(`User "${id}" already exists`, 409);
+			}
+			if (file.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
+				throw new ProviderError(`User with email "${email}" already exists`, 409);
+			}
+			const user: StoredAuthUser = {
+				id,
+				email,
+				passwordHash: null,
+				createdAt,
+				...(lastLoginAt ? { lastLoginAt } : {}),
+				...(disabled ? { disabled: true } : {})
+			};
+			file.users.push(user);
+			await persist(file);
+			return user;
+		},
+
+		async setEmail(id, email) {
+			const file = await load();
+			const user = file.users.find((u) => u.id === id);
+			if (!user) throw new ProviderError(`User "${id}" not found`, 404);
+			if (user.email === email) return;
+			const taken = file.users.some(
+				(u) => u.id !== id && u.email.toLowerCase() === email.toLowerCase()
+			);
+			if (taken) throw new ProviderError(`User with email "${email}" already exists`, 409);
+			user.email = email;
+			await persist(file);
 		},
 
 		async setDisabled(id, disabled) {

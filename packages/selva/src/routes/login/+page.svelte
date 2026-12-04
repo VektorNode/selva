@@ -25,6 +25,7 @@
 		// forwards while deployments are still being wired. Null otherwise.
 		requestHeaders: Array<{ name: string; value: string }> | null;
 		oauthProviders: string[];
+		oauthFlow: 'supabase' | 'oidc';
 	}
 
 	interface Props {
@@ -52,7 +53,7 @@
 		const qs = `provider=${encodeURIComponent(provider)}${
 			redirectTo ? `&redirectTo=${encodeURIComponent(redirectTo)}` : ''
 		}`;
-		return `/auth/supabase/start?${qs}`;
+		return `/auth/${data.oauthFlow === 'oidc' ? 'oauth' : 'supabase'}/start?${qs}`;
 	}
 
 	function providerLabel(p: string): string {
@@ -64,6 +65,14 @@
 		};
 		return labels[p] ?? p;
 	}
+
+	// Set by the OIDC callback, which can't render a form error itself.
+	const SIGN_IN_ERRORS: Record<string, string> = {
+		signin_refused: 'The sign-in was cancelled or refused. Try again.',
+		signin_failed: 'The sign-in could not be completed. Try again, or ask an admin.',
+		account_disabled: 'This account is disabled. Ask an admin to enable it.'
+	};
+	const signInError = $derived(SIGN_IN_ERRORS[page.url.searchParams.get('error') ?? ''] ?? null);
 
 	const noAuthMethods = $derived(
 		!data.hasPasswordAuth && !data.hasEmailLink && data.oauthProviders.length === 0
@@ -101,6 +110,10 @@
 
 		{#if page.url.searchParams.get('reauth') === '1' && !form?.error}
 			<Callout tone="info">Your sign-in is too old for this. Sign in again to continue.</Callout>
+		{/if}
+
+		{#if signInError && !form?.error}
+			<Callout tone="danger" aria-live="assertive">{signInError}</Callout>
 		{/if}
 
 		{#if form?.error}

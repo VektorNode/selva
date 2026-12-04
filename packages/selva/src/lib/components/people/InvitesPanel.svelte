@@ -16,6 +16,8 @@
 		mailConfigured: boolean;
 		/** False under header-auth: the proxy signs the invitee in, so there is no password to set. */
 		inviteeSetsCredentials: boolean;
+		/** False when the provider's directory decides who has an account: old invites can only be revoked. */
+		allowsInvites?: boolean;
 		showForm: boolean;
 	}
 	let {
@@ -25,6 +27,7 @@
 		actorRole,
 		mailConfigured,
 		inviteeSetsCredentials,
+		allowsInvites = true,
 		showForm = $bindable()
 	}: Props = $props();
 
@@ -159,7 +162,7 @@
 	}
 </script>
 
-{#if showForm}
+{#if showForm && allowsInvites}
 	<Card.Root>
 		<Card.Content class="space-y-3 pt-6">
 			<div>
@@ -291,21 +294,23 @@
 						</div>
 						<div class="flex shrink-0 items-center gap-1">
 							<!-- Expired invites can be resent too: the link is unrecoverable once minted. -->
-							<Button
-								size="sm"
-								variant="ghost"
-								disabled={resendingId === invite.id}
-								onclick={() => {
-									confirmingResend = invite;
-									showResendConfirm = true;
-								}}
-								title={mailConfigured
-									? 'Email a fresh link (the current one stops working)'
-									: 'Issue a fresh link (the current one stops working)'}
-							>
-								<Send class="mr-1.5 h-3.5 w-3.5" />
-								{resendingId === invite.id ? 'Sending…' : 'Resend'}
-							</Button>
+							{#if allowsInvites}
+								<Button
+									size="sm"
+									variant="ghost"
+									disabled={resendingId === invite.id}
+									onclick={() => {
+										confirmingResend = invite;
+										showResendConfirm = true;
+									}}
+									title={mailConfigured
+										? 'Email a fresh link (the current one stops working)'
+										: 'Issue a fresh link (the current one stops working)'}
+								>
+									<Send class="mr-1.5 h-3.5 w-3.5" />
+									{resendingId === invite.id ? 'Sending…' : 'Resend'}
+								</Button>
+							{/if}
 							<Button
 								size="sm"
 								variant="ghost"

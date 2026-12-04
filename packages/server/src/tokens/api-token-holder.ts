@@ -68,3 +68,6 @@ export async function canHoldApiTokens(
 }
 
 const NARROW_ACTIONS: ReadonlySet<ApiScopeAction> = new Set(['read', 'upload', 'create_projects']);
+
+/** For an auth provider that issues its own tokens: Selva keys are off. Revokes nothing. */
+export const refuseAllApiTokens: ApiTokenHolderPolicy = () => false;

@@ -51,10 +51,23 @@ const EVENT_TYPE_ALLOWLIST: Record<DomainEventType, true> = {
 	'invite.revoked': true,
 	'api_token.created': true,
 	'api_token.revoked': true,
+	'oauth.client_authorized': true,
 	'user.created': true,
 	'user.deleted': true,
 	'user.disabled': true,
+	'user.enabled': true,
+	'user.disabled_by_directory': true,
 	'platform_permissions.changed': true,
+	'group.created': true,
+	'group.updated': true,
+	'group.deleted': true,
+	'group.members_changed': true,
+	'provisioned_access.changed': true,
+	'directory.refreshed': true,
+	'directory.group_linked': true,
+	'directory.group_unlinked': true,
+	'directory.role_mappings_changed': true,
+	'directory.defaults_changed': true,
 	'system.update.started': true,
 	'system.update.finished': true,
 	'system.update.rolled_back': true,
@@ -347,8 +360,25 @@ function targetFor(event: DomainEvent): { kind: AuditTargetKind; id: string } | 
 		case 'user.created':
 		case 'user.deleted':
 		case 'user.disabled':
+		case 'user.enabled':
+		case 'user.disabled_by_directory':
 		case 'platform_permissions.changed':
+		case 'provisioned_access.changed':
+		case 'oauth.client_authorized':
 			return { kind: 'user', id: event.userId };
+		// Groups live in one org and have no name resolver here; the group id is in `data`.
+		case 'group.created':
+		case 'group.updated':
+		case 'group.deleted':
+		case 'group.members_changed':
+			return { kind: 'org', id: event.orgId };
+		case 'directory.refreshed':
+		case 'directory.group_linked':
+		case 'directory.group_unlinked':
+		case 'directory.role_mappings_changed':
+		case 'directory.defaults_changed':
+			// Instance-level: the directory has no Selva entity to resolve.
+			return null;
 		case 'system.update.started':
 		case 'system.update.finished':
 		case 'system.update.rolled_back':

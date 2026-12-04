@@ -380,6 +380,12 @@ namespace Selva.Schema.Models
 /// </summary>
         [JsonProperty("message")]
         public string Message { get; set; }
+
+/// <summary>
+/// Whether the instance takes a pasted Selva key. False on an instance that signs in with Microsoft Entra ID; absent from an older plugin, which means true.
+/// </summary>
+        [JsonProperty("apiKeys")]
+        public bool? ApiKeys { get; set; }
     }
 
     public class SelvaUser

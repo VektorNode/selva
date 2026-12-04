@@ -4,7 +4,8 @@ import {
 	setSessionCookie,
 	reserveLoginAttempt,
 	warnIfAddressKeysCollapse,
-	safeRedirectTarget
+	safeRedirectTarget,
+	clearIdpMarker
 } from '#lib/server/admin-auth.server.js';
 import { getAuthProvider } from '#lib/server/providers.server.js';
 import { endSessionForReauth } from '#lib/server/signInMaxAge.server.js';
@@ -43,6 +44,10 @@ export const load: PageServerLoad = async ({ locals, url, request, cookies }) =>
 		redirect(303, '/setup');
 	}
 
+	// Rendering the form ends the silent OIDC restart. It is also the way out when the IdP is
+	// set up wrong: it then shows its own error page, never calls back, and so never clears it.
+	clearIdpMarker(cookies);
+
 	const auth = getAuthProvider();
 
 	// Under forward-auth, landing here means identification failed in
@@ -72,7 +77,8 @@ export const load: PageServerLoad = async ({ locals, url, request, cookies }) =>
 		hasProxyAuth: Boolean(auth.proxyAuth),
 		proxyHeadersMissing,
 		requestHeaders,
-		oauthProviders: auth.oauth?.listProviders() ?? []
+		oauthProviders: auth.oauth?.listProviders() ?? [],
+		oauthFlow: auth.oauth?.flow ?? 'supabase'
 	};
 };
 

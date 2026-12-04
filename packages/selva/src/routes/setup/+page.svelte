@@ -13,6 +13,7 @@
 		pinned: boolean;
 		bootstrapEmail: string | null;
 		oauthProviders: string[];
+		oauthFlow: 'supabase' | 'oidc';
 		setupToken: string | null;
 		devSetupToken: string | null;
 	}
@@ -42,7 +43,7 @@
 	function oauthHref(provider: string): string {
 		// The callback grants instance_admin when no admin exists yet. Plain string
 		// concat — Svelte's lint flags a mutable URLSearchParams here.
-		return `/auth/supabase/start?provider=${encodeURIComponent(provider)}&redirectTo=%2Fadmin`;
+		return `/auth/${data.oauthFlow === 'oidc' ? 'oauth' : 'supabase'}/start?provider=${encodeURIComponent(provider)}&redirectTo=%2Fadmin`;
 	}
 
 	function providerLabel(p: string): string {

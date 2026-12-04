@@ -13,6 +13,7 @@ import {
 } from '@selvajs/platform/config';
 import { ENGINE_SETTINGS } from '@selvajs/server/config';
 import { HEADER_AUTH_SETTINGS } from '@selvajs/header-auth-provider/config';
+import { ENTRA_SETTINGS } from '@selvajs/entra-provider/config';
 import { LOCAL_SETTINGS } from '@selvajs/local-provider/config';
 import { SUPABASE_SETTINGS } from '@selvajs/supabase-provider/config';
 
@@ -280,7 +281,8 @@ export function deploymentManifest(env: EnvRecord): Manifest {
 		APP_SETTINGS,
 		...(chosen.has('local') ? [LOCAL_SETTINGS] : []),
 		...(chosen.has('supabase') ? [SUPABASE_SETTINGS] : []),
-		...(chosen.has('header') ? [HEADER_AUTH_SETTINGS] : [])
+		...(chosen.has('header') ? [HEADER_AUTH_SETTINGS] : []),
+		...(chosen.has('entra') ? [ENTRA_SETTINGS] : [])
 	]);
 }
 
@@ -290,7 +292,8 @@ export const ALL_SETTINGS: Manifest = composeManifest([
 	APP_SETTINGS,
 	LOCAL_SETTINGS,
 	SUPABASE_SETTINGS,
-	HEADER_AUTH_SETTINGS
+	HEADER_AUTH_SETTINGS,
+	ENTRA_SETTINGS
 ]);
 
 /** The report for this deployment. Keys of providers it doesn't use are known, not typos. */

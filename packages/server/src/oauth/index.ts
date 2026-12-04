@@ -7,6 +7,11 @@
  * module seals the raw key into the authorization code and hands it over at the
  * token endpoint. So `/mcp` and `/api/v1` keep one credential type.
  *
+ * Under an auth provider that issues its own tokens (`auth.bearer`), a broker
+ * replaces the mint: the code carries the IdP's refresh token, the client gets
+ * the IdP's access token, and a sealed envelope around the refresh token
+ * renews it at this token endpoint.
+ *
  * Nothing here is stored. A registered client's id is its own signed metadata,
  * and a code is its own encrypted grant, bound to the issuing origin. The only
  * state is the set of redeemed codes, in the host's memory, so on several
@@ -23,6 +28,7 @@ import {
 	randomBytes,
 	timingSafeEqual
 } from 'node:crypto';
+import type { BearerClientKind } from '@selvajs/platform';
 
 /** The scopes a grant can carry. Each maps to one org-wide API scope. */
 export const OAUTH_SCOPES = ['read', 'solve', 'write', 'upload', 'create_projects'] as const;
@@ -63,6 +69,22 @@ const GRASSHOPPER_CLIENT: OAuthClient = {
 };
 
 export const MCP_PATH = '/mcp';
+
+export type ClientKind = BearerClientKind;
+
+/** The built-in plugin client is Grasshopper; every DCR and CIMD client is MCP. */
+export function clientKind(clientId: string): ClientKind {
+	return clientId === GRASSHOPPER_CLIENT_ID ? 'grasshopper' : 'mcp';
+}
+
+/**
+ * What a brokered token may do, per kind. The one table: the request resolver and the token
+ * answer both read it.
+ */
+export const CLIENT_KIND_SCOPES: Record<ClientKind, readonly OAuthScope[]> = {
+	mcp: ['read', 'solve', 'write'],
+	grasshopper: GRASSHOPPER_CLIENT.scopes
+};
 
 export const CODE_TTL_MS = 60_000;
 const CLIENT_NAME_MAX = 100;
@@ -112,11 +134,50 @@ export interface AuthorizeRequest {
 }
 
 /** What the host minted at consent. `secret` is the raw API key. */
-export interface Grant {
+export interface KeyGrant {
+	/** Absent on codes sealed before brokered grants existed. */
+	kind?: 'key';
 	tokenId: string;
 	secret: string;
 	scopes: OAuthScope[];
 	expiresAt: string;
+}
+
+/** The IdP signed the user in for the client. */
+export interface BrokeredGrant {
+	kind: 'broker';
+	userId: string;
+	/** The IdP's refresh token. Only ever inside a sealed code or envelope. */
+	refreshToken: string;
+}
+
+export type Grant = KeyGrant | BrokeredGrant;
+
+export type BrokerRedeemResult =
+	| { ok: true; accessToken: string; expiresIn: number; refreshToken: string }
+	| { ok: false; error: 'invalid_grant' | 'temporarily_unavailable'; description: string };
+
+export interface OAuthBroker {
+	/** Trades the IdP refresh token for a fresh pair, after every access check. */
+	redeem(input: {
+		clientId: string;
+		kind: ClientKind;
+		userId: string;
+		refreshToken: string;
+	}): Promise<BrokerRedeemResult>;
+}
+
+/** The refresh token a brokered client holds. Opaque to it; no `selva_` prefix. */
+interface RefreshEnvelope {
+	v: 1;
+	/** The client it was issued to. */
+	c: string;
+	/** The user who consented. */
+	u: string;
+	/** The IdP's refresh token. */
+	rt: string;
+	/** When the user consented, carried over unchanged by every rotation. */
+	i: number;
 }
 
 export interface OAuthServerOptions {
@@ -143,8 +204,10 @@ export interface OAuthServerOptions {
 	 * rebuilt server (a new origin, a rotated secret) still refuses a replay.
 	 */
 	redeemedCodes?: Map<string, number>;
-	/** Called once a code is exchanged, with the token its grant carries. */
+	/** Called once a key grant's code is exchanged, with the token it carries. */
 	onRedeemed?: (tokenId: string) => void;
+	/** Present on a host whose auth provider brokers sign-in (`auth.bearer`). */
+	broker?: OAuthBroker;
 	now?: () => number;
 }
 
@@ -190,7 +253,8 @@ export function protectedResourceMetadata(
  */
 export function authorizationServerMetadata(
 	origin: string,
-	registeredScopes: readonly RegisteredClientScope[] = REGISTERED_CLIENT_SCOPES
+	registeredScopes: readonly RegisteredClientScope[] = REGISTERED_CLIENT_SCOPES,
+	opts: { broker?: boolean } = {}
 ) {
 	return {
 		issuer: origin,
@@ -198,7 +262,9 @@ export function authorizationServerMetadata(
 		token_endpoint: `${origin}/oauth/token`,
 		registration_endpoint: `${origin}/oauth/register`,
 		response_types_supported: ['code'],
-		grant_types_supported: ['authorization_code'],
+		grant_types_supported: opts.broker
+			? ['authorization_code', 'refresh_token']
+			: ['authorization_code'],
 		code_challenge_methods_supported: ['S256'],
 		token_endpoint_auth_methods_supported: ['none'],
 		scopes_supported: OAUTH_SCOPES.filter(
@@ -207,7 +273,9 @@ export function authorizationServerMetadata(
 				(registeredScopes as readonly OAuthScope[]).includes(s)
 		),
 		client_id_metadata_document_supported: true,
-		authorization_response_iss_parameter_supported: true
+		authorization_response_iss_parameter_supported: true,
+		// RFC 8414 extension. Absent means keys work, which every older Selva says by silence.
+		...(opts.broker ? { selva_api_keys_supported: false } : {})
 	};
 }
 
@@ -240,6 +308,11 @@ export function createOAuthServer(options: OAuthServerOptions) {
 	const previous = options.previousSecret;
 	const previousSignKey = previous ? derive(previous, 'selva-oauth-client') : undefined;
 	const previousCodeKey = previous ? derive(previous, `selva-oauth-code:${origin}`) : undefined;
+	const refreshKey = derive(options.secret, `selva-oauth-refresh:${origin}`);
+	const previousRefreshKey = previous
+		? derive(previous, `selva-oauth-refresh:${origin}`)
+		: undefined;
+	const { broker } = options;
 	const redeemed = options.redeemedCodes ?? new Map<string, number>();
 	const registeredScopes = checkRegisteredScopes(
 		options.registeredClientScopes ?? REGISTERED_CLIENT_SCOPES
@@ -383,9 +456,11 @@ export function createOAuthServer(options: OAuthServerOptions) {
 		return withParams(request.redirectUri, { code, state: request.state, iss: origin });
 	}
 
-	function deny(request: AuthorizeRequest): string {
+	/** `description` is a fixed sentence from Selva, never text from the IdP. */
+	function deny(request: AuthorizeRequest, description?: string): string {
 		return withParams(request.redirectUri, {
 			error: 'access_denied',
+			error_description: description,
 			state: request.state,
 			iss: origin
 		});
@@ -395,10 +470,17 @@ export function createOAuthServer(options: OAuthServerOptions) {
 	// Token endpoint
 	// ==========================================================================
 
-	function exchange(form: URLSearchParams): HttpResult {
+	async function exchange(form: URLSearchParams): Promise<HttpResult> {
 		try {
-			if (form.get('grant_type') !== 'authorization_code') {
-				throw new OAuthError('unsupported_grant_type', 'Only authorization_code is supported.');
+			const grantType = form.get('grant_type');
+			if (grantType === 'refresh_token' && broker) return await refresh(form, broker);
+			if (grantType !== 'authorization_code') {
+				throw new OAuthError(
+					'unsupported_grant_type',
+					broker
+						? 'Only authorization_code and refresh_token are supported.'
+						: 'Only authorization_code is supported.'
+				);
 			}
 			const code = form.get('code') ?? '';
 			const sealed = (open(codeKey, code) ??
@@ -423,10 +505,16 @@ export function createOAuthServer(options: OAuthServerOptions) {
 			if (resource !== null && !isThisResource(resource)) {
 				throw new OAuthError('invalid_target', 'The resource is not this server.');
 			}
+			// Marked before a brokered redeem, so two requests can't race one code to the IdP.
+			// A redeem that then fails costs the code: the client signs in again.
 			if (!markRedeemed(code, sealed.x)) {
 				throw new OAuthError('invalid_grant', 'The code was already used.');
 			}
 			const { g } = sealed;
+			if (g.kind === 'broker') {
+				if (!broker) throw new OAuthError('invalid_grant', 'The code is invalid or expired.');
+				return await brokered(broker, sealed.c, g.userId, g.refreshToken, now());
+			}
 			options.onRedeemed?.(g.tokenId);
 			return {
 				status: 200,
@@ -441,6 +529,61 @@ export function createOAuthServer(options: OAuthServerOptions) {
 			if (err instanceof OAuthError) return { status: err.status, body: err.toBody() };
 			throw err;
 		}
+	}
+
+	/** A `scope` parameter is ignored: a brokered token can't be narrowed. */
+	async function refresh(form: URLSearchParams, broker: OAuthBroker): Promise<HttpResult> {
+		const raw = form.get('refresh_token') ?? '';
+		const envelope = (open(refreshKey, raw) ??
+			(previousRefreshKey ? open(previousRefreshKey, raw) : null)) as RefreshEnvelope | null;
+		const clientId = form.get('client_id') ?? '';
+		if (!envelope || envelope.v !== 1 || envelope.c !== clientId) {
+			throw new OAuthError('invalid_grant', 'The refresh token is invalid.');
+		}
+		try {
+			// A DCR id whose signing key rotated out, or a metadata document gone bad.
+			await resolveClient(clientId);
+		} catch (err) {
+			if (err instanceof OAuthError) {
+				throw new OAuthError('invalid_grant', 'The client is no longer known.');
+			}
+			throw err;
+		}
+		return brokered(broker, clientId, envelope.u, envelope.rt, envelope.i);
+	}
+
+	async function brokered(
+		broker: OAuthBroker,
+		clientId: string,
+		userId: string,
+		refreshToken: string,
+		consentedAt: number
+	): Promise<HttpResult> {
+		const kind = clientKind(clientId);
+		const result = await broker.redeem({ clientId, kind, userId, refreshToken });
+		if (!result.ok) {
+			return {
+				status: result.error === 'temporarily_unavailable' ? 503 : 400,
+				body: { error: result.error, error_description: result.description }
+			};
+		}
+		const envelope: RefreshEnvelope = {
+			v: 1,
+			c: clientId,
+			u: userId,
+			rt: result.refreshToken,
+			i: consentedAt
+		};
+		return {
+			status: 200,
+			body: {
+				access_token: result.accessToken,
+				token_type: 'Bearer',
+				expires_in: result.expiresIn,
+				scope: CLIENT_KIND_SCOPES[kind].join(' '),
+				refresh_token: seal(refreshKey, envelope)
+			}
+		};
 	}
 
 	function markRedeemed(code: string, expiresAt: number): boolean {
@@ -466,8 +609,11 @@ export function createOAuthServer(options: OAuthServerOptions) {
 		exchange,
 		/** All a registered client can be granted: the MCP 401 challenge's scopes. */
 		registeredScopes: registeredScopes as readonly RegisteredClientScope[],
+		/** True when the auth provider brokers sign-in and Selva keys are off. */
+		brokered: broker !== undefined,
 		protectedResourceMetadata: () => protectedResourceMetadata(origin, registeredScopes),
-		authorizationServerMetadata: () => authorizationServerMetadata(origin, registeredScopes)
+		authorizationServerMetadata: () =>
+			authorizationServerMetadata(origin, registeredScopes, { broker: broker !== undefined })
 	};
 }
 
@@ -664,3 +810,12 @@ function safeEqual(a: string, b: string): boolean {
 	const y = Buffer.from(b);
 	return x.length === y.length && timingSafeEqual(x, y);
 }
+
+export {
+	admitUser,
+	connectionIdFor,
+	createIssuedTokenList,
+	createOAuthBroker,
+	groupReadDue
+} from './broker.js';
+export type { AdmitOutcome, BrokerDeps, IssuedToken, IssuedTokenList } from './broker.js';

@@ -30,6 +30,12 @@ import {
 } from '@selvajs/platform';
 import { requireCanManage, requireTargetIsOrgMember } from '../access/index.js';
 import { serializeOwnerChanges } from './ownerChanges.js';
+import {
+	applyHandEdit,
+	managedViews,
+	reconcileDepsOf,
+	refuseManagedMembership
+} from '../provisioning/index.js';
 
 export const listProjectMembers: ApiHandler = async (req) => {
 	const { id } = requireParams(req.params, 'id');
@@ -43,9 +49,16 @@ export const listProjectMembers: ApiHandler = async (req) => {
 		page.items.map((m) => m.userId)
 	);
 	const names = new Map(profiles.map((p) => [p.userId, p.displayName]));
+	const { groups, provenance } = req.deps.data;
+	const managed = provenance
+		? await managedViews(groups, await provenance.listForProject(SYSTEM_CONTEXT, id))
+		: new Map();
 	return collection({
 		...page,
-		items: page.items.map((m) => ({ ...m, displayName: names.get(m.userId) ?? null }))
+		items: page.items.map((m) => {
+			const view = managed.get(m.userId);
+			return { ...m, displayName: names.get(m.userId) ?? null, ...(view ? { managed: view } : {}) };
+		})
 	});
 };
 
@@ -73,8 +86,24 @@ export const addProjectMember: ApiHandler = async (req) => {
 		deletedAt: null
 	};
 
-	await req.deps.projects.addProjectMember(ctx, member);
-	return created(member);
+	// The store upserts, so an add on an existing row is a role change.
+	return serializeOwnerChanges(id, async () => {
+		const outcome = await applyHandEdit(
+			reconcileDepsOf(req.deps, req.log),
+			input.userId,
+			{
+				kind: 'set_role',
+				target: { kind: 'project', projectId: id, orgId: project.orgId },
+				role: input.role
+			},
+			ctx
+		);
+		if (outcome.kind === 'applied') {
+			return created({ ...member, role: outcome.effective as ProjectRole });
+		}
+		await req.deps.projects.addProjectMember(ctx, member);
+		return created(member);
+	});
 };
 
 /**
@@ -132,6 +161,15 @@ export const updateProjectMemberRole: ApiHandler = async (req) => {
 			}
 		}
 
+		const outcome = await applyHandEdit(
+			reconcileDepsOf(req.deps, req.log),
+			userId,
+			{ kind: 'set_role', target: await projectTarget(req, id), role },
+			ctx
+		);
+		// The row may still hold a higher role a group grants; say which one it kept.
+		if (outcome.kind === 'applied') return { body: { role: outcome.effective } };
+
 		await req.deps.projects.updateProjectMemberRole(ctx, id, userId, role);
 		return noContent();
 	});
@@ -151,7 +189,27 @@ export const removeProjectMember: ApiHandler = async (req) => {
 			await assertOwnerRemovable(req, id, target, 'remove');
 		}
 
+		const deps = reconcileDepsOf(req.deps, req.log);
+		const outcome = await applyHandEdit(
+			deps,
+			userId,
+			{ kind: 'remove', target: await projectTarget(req, id) },
+			ctx
+		);
+		if (outcome.kind === 'managed') await refuseManagedMembership(deps, outcome.sources);
+
 		await req.deps.projects.removeProjectMember(ctx, id, userId);
 		return noContent();
 	});
 };
+
+async function projectTarget(
+	req: ApiRequest,
+	projectId: string
+): Promise<{ kind: 'project'; projectId: string; orgId: string }> {
+	// As system: the caller passed `requireCanManage`, and an instance admin's own session does
+	// not see a private project it is not in.
+	const project = await req.deps.projects.getProject(SYSTEM_CONTEXT, projectId);
+	if (!project) apiError(404, ApiErrorCode.NOT_FOUND, 'Project not found');
+	return { kind: 'project', projectId, orgId: project.orgId };
+}

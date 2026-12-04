@@ -205,7 +205,8 @@ public class WireFixtureContractTests
                     ExpiresAt = "2026-02-14T12:00:00Z",
                     ExtraScopes = new List<string>(),
                     Storage = "keychain",
-                    Verified = true
+                    Verified = true,
+                    ApiKeys = true
                 })),
 
             ["selva-targets.json"] = ("SelvaTargets",

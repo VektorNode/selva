@@ -44,6 +44,7 @@ import {
 	requireCanManage
 } from '../access/index.js';
 import { createProjectWithUniqueSlug, deleteProjectWithBlobs } from '../projects/index.js';
+import { reconcileDepsOf } from '../provisioning/index.js';
 
 /**
  * Projects the caller can view. `canCreateDefinitions` says whether
@@ -244,7 +245,8 @@ export const deleteProject: ApiHandler = async (req) => {
 		{
 			projects: req.deps.projects,
 			definitions: req.deps.definitionMeta,
-			storage: req.deps.storage
+			storage: req.deps.storage,
+			provisioning: reconcileDepsOf(req.deps, req.log)
 		},
 		ctx,
 		id

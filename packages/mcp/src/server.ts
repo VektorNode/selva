@@ -81,6 +81,8 @@ export interface McpServerOptions extends Omit<ApiClientOptions, 'apiKey'> {
 	grantedActions?: (api: UntypedApi) => Promise<Iterable<ScopeAction>>;
 	/** Advertised on 401 and 403, so OAuth clients can find the authorization server. */
 	challenge?: { resourceMetadataUrl: string; scopes: string[] };
+	/** Which bearers count as credentials. Default: a `selva_` key. */
+	acceptsBearer?: (bearer: string) => boolean;
 	/**
 	 * Told of every tool call once it settles: for logs and traces. Its record carries
 	 * argument names and sizes, never values. Must not throw; a throw is dropped.
@@ -450,7 +452,8 @@ export function createMcpServer(options: McpServerOptions): SelvaMcpServer {
 		async handle(request, overrides) {
 			const refused = refuseEarly(request, {
 				trustedOrigins: trusted,
-				challenge: options.challenge
+				challenge: options.challenge,
+				acceptsBearer: options.acceptsBearer
 			});
 			if (refused) return refused;
 			const apiKey = bearerOf(request)!;
@@ -481,21 +484,34 @@ export function createMcpServer(options: McpServerOptions): SelvaMcpServer {
 
 /**
  * The refusals `handle` makes before any work: a browser origin outside
- * `trustedOrigins`, or no Selva key. A host that builds a server per request
+ * `trustedOrigins`, or no bearer `acceptsBearer` takes. A host that builds a server per request
  * origin calls this first, with its configured origins, so an anonymous request
  * can't make it build one.
  */
 export function refuseEarly(
 	request: Request,
-	{ trustedOrigins, challenge }: { trustedOrigins: ReadonlySet<string>; challenge?: Challenge }
+	{
+		trustedOrigins,
+		challenge,
+		acceptsBearer = isSelvaKey
+	}: {
+		trustedOrigins: ReadonlySet<string>;
+		challenge?: Challenge;
+		acceptsBearer?: (bearer: string) => boolean;
+	}
 ): Response | undefined {
 	// DNS rebinding: a page on another origin that resolves to this host.
 	const origin = request.headers.get('Origin');
 	if (origin && !trustedOrigins.has(origin)) return originRefused();
 	// Anything else would reach /api/v1 as "no key" and, on a host whose fetch
 	// forwards cookies, run as the browser session instead.
-	if (!bearerOf(request)?.startsWith(API_KEY_PREFIX)) return keyRequired(challenge);
+	const bearer = bearerOf(request);
+	if (!bearer || !acceptsBearer(bearer)) return keyRequired(challenge);
 	return undefined;
+}
+
+function isSelvaKey(bearer: string): boolean {
+	return bearer.startsWith(API_KEY_PREFIX);
 }
 
 function bearerOf(request: Request): string | undefined {
@@ -522,10 +538,10 @@ function bearerChallenge(params: [string, string | undefined][]): string {
 	return set.length ? `Bearer ${set.join(', ')}` : 'Bearer';
 }
 
-function keyRequired(challenge: Challenge, error?: 'invalid_token'): Response {
+export function keyRequired(challenge: Challenge, error?: 'invalid_token'): Response {
 	return new Response(
 		JSON.stringify({
-			message: 'Send a Selva API key as `Authorization: Bearer selva_…`.',
+			message: 'Sign in to Selva, or send a Selva API key as `Authorization: Bearer selva_…`.',
 			code: 'UNAUTHORIZED'
 		}),
 		{
@@ -543,7 +559,7 @@ function keyRequired(challenge: Challenge, error?: 'invalid_token'): Response {
 }
 
 /** Every scope the tool needs in one challenge, so the client re-authorizes once. */
-function insufficientScope(actions: ScopeAction[], challenge: Challenge): Response {
+export function insufficientScope(actions: ScopeAction[], challenge: Challenge): Response {
 	const needed = [...new Set(['read', ...actions])].join(' ');
 	return new Response(
 		JSON.stringify({

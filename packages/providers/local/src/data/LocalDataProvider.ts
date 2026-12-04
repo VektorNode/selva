@@ -10,6 +10,8 @@ import type {
 	IUserProfileStore,
 	IPlatformPermissionStore,
 	IPlatformProjectGrantStore,
+	IGroupStore,
+	IProvenanceStore,
 	IEventSink,
 	RequestContext,
 	UserErasureOptions
@@ -24,6 +26,8 @@ import { LocalInviteStore } from './LocalInviteStore.js';
 import { LocalApiTokenStore } from './LocalApiTokenStore.js';
 import { LocalShareLinkStore } from './LocalShareLinkStore.js';
 import { LocalPlatformProjectGrantStore } from './LocalPlatformProjectGrantStore.js';
+import { LocalGroupStore } from './LocalGroupStore.js';
+import { LocalProvenanceStore } from './LocalProvenanceStore.js';
 import { LocalUserProfileProvider } from '../userProfile/LocalUserProfileProvider.js';
 import { LocalPlatformPermissionStore } from '../permissions/LocalPlatformPermissionStore.js';
 import { createLocalUserDataStore, type LocalUserDataStore } from './userData.js';
@@ -56,6 +60,8 @@ export class LocalDataProvider implements IDataProvider {
 	readonly userProfile: IUserProfileStore;
 	readonly permissions: IPlatformPermissionStore;
 	readonly platformProjectGrants: IPlatformProjectGrantStore;
+	readonly groups: IGroupStore;
+	readonly provenance: IProvenanceStore;
 	readonly events?: IEventSink;
 
 	private readonly userData: LocalUserDataStore;
@@ -72,8 +78,14 @@ export class LocalDataProvider implements IDataProvider {
 			| 'invites'
 			| 'shareLinks'
 			| 'platformProjectGrants'
+			| 'groups'
+			| 'provenance'
 		> &
-			ErasableStores & { apiTokens: IApiTokenStore },
+			ErasableStores & {
+				apiTokens: IApiTokenStore;
+				groups: IGroupStore;
+				provenance: IProvenanceStore;
+			},
 		userData: LocalUserDataStore
 	) {
 		this.erasable = stores;
@@ -88,6 +100,8 @@ export class LocalDataProvider implements IDataProvider {
 		this.userProfile = stores.userProfile;
 		this.permissions = stores.permissions;
 		this.platformProjectGrants = stores.platformProjectGrants;
+		this.groups = stores.groups;
+		this.provenance = stores.provenance;
 		this.userData = userData;
 	}
 
@@ -124,6 +138,8 @@ export class LocalDataProvider implements IDataProvider {
 		await this.erasable.invites.eraseUser(userId, opts?.email);
 		await this.erasable.shareLinks.eraseUser(userId);
 		await this.erasable.platformProjectGrants.eraseUser(userId);
+		await this.groups.eraseUser(ctx, userId);
+		await this.provenance.eraseUser(ctx, userId);
 	}
 
 	static fromEnv(
@@ -139,6 +155,8 @@ export class LocalDataProvider implements IDataProvider {
 		const invites = LocalInviteStore.fromEnv(env, events);
 		const apiTokens = LocalApiTokenStore.fromEnv(env, events);
 		const computeServer = LocalComputeServerStore.fromEnv(env);
+		const groups = LocalGroupStore.fromEnv(env);
+		const provenance = LocalProvenanceStore.fromEnv(env);
 		const projects = new LocalProjectStore({ loader, grants: platformProjectGrants, events });
 		const definitions = new LocalDefinitionStore(dataPath, undefined, events);
 		const shareLinks = new LocalShareLinkStore({
@@ -151,6 +169,8 @@ export class LocalDataProvider implements IDataProvider {
 			apiTokens,
 			computeServer,
 			grants: platformProjectGrants,
+			groups,
+			provenance,
 			events
 		});
 
@@ -181,6 +201,8 @@ export class LocalDataProvider implements IDataProvider {
 				userProfile: new LocalUserProfileProvider(userData),
 				permissions: new LocalPlatformPermissionStore(userData),
 				platformProjectGrants,
+				groups,
+				provenance,
 				events
 			},
 			userData

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { AuthUser } from '@selvajs/platform';
-import { runAuthCoreConformance } from '@selvajs/platform/testing';
+import { runAuthCoreConformance, runEnableUserConformance } from '@selvajs/platform/testing';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -40,6 +40,25 @@ runAuthCoreConformance({
 		provider: new HeaderAuthProvider({ allowlistFilePath }),
 		adminPassword: ''
 	})
+});
+
+runEnableUserConformance({
+	name: 'HeaderAuthProvider',
+	createProvider: () => ({ provider: new HeaderAuthProvider({ allowlistFilePath }) }),
+	createUser: async (provider) => {
+		const header = provider as HeaderAuthProvider;
+		const upn = `enable-${crypto.randomUUID()}@example.com`;
+		const user = await header.createUser(upn);
+		return {
+			userId: user.id,
+			signIn: async () =>
+				(
+					await header.proxyAuth.identifyFromHeaders(
+						makeRequestHeaders({ [DEFAULT_HEADERS.upn]: upn })
+					)
+				)?.id === user.id
+		};
+	}
 });
 
 // ============================================================================

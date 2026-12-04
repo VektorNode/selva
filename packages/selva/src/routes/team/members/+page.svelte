@@ -31,6 +31,8 @@
 		mailConfigured: boolean;
 		/** False under header-auth: the proxy signs the invitee in, so there is no password to set. */
 		inviteeSetsCredentials: boolean;
+		/** False when the provider's directory decides who has an account. */
+		allowsInvites: boolean;
 	}
 	let { data }: { data: PageData } = $props();
 
@@ -168,7 +170,7 @@
 			: 'No active organization. Switch orgs from the user menu.'}
 	>
 		{#snippet actions()}
-			{#if data.orgId}
+			{#if data.orgId && data.allowsInvites}
 				<Button
 					onclick={() => (showInviteForm = !showInviteForm)}
 					variant={showInviteForm ? 'outline' : 'default'}
@@ -187,6 +189,7 @@
 			actorRole={data.actorRole}
 			mailConfigured={data.mailConfigured}
 			inviteeSetsCredentials={data.inviteeSetsCredentials}
+			allowsInvites={data.allowsInvites}
 			bind:showForm={showInviteForm}
 		/>
 
@@ -265,7 +268,9 @@
 											id={member.userId}
 											role={member.role}
 											lastLoginAt={member.lastLoginAt}
-											subtitle={`Joined ${new Date(member.joinedAt).toLocaleDateString()}`}
+											subtitle={member.managedBy
+												? `Joined ${new Date(member.joinedAt).toLocaleDateString()} · ${member.managedBy}`
+												: `Joined ${new Date(member.joinedAt).toLocaleDateString()}`}
 										>
 											{#snippet roleBadge()}
 												{#if canEditRole}

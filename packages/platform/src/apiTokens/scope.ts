@@ -60,7 +60,7 @@ function resourceCovers(scope: ApiScope, ctx: RequestContext, target?: ScopeTarg
  */
 export function narrowApiTokenContext(
 	ctx: RequestContext,
-	token: Pick<ApiToken, 'id' | 'orgId' | 'scopes' | 'expiresAt'>
+	token: Pick<ApiToken, 'id' | 'orgId' | 'scopes' | 'expiresAt'> & { source?: 'provider' }
 ): RequestContext {
 	if (ctx.actingOrgId !== token.orgId) {
 		throw new ProviderError('API token context must act in the token’s org', 500);
@@ -69,7 +69,12 @@ export function narrowApiTokenContext(
 	return {
 		...ctx,
 		platformPermissions: [],
-		apiScope: { tokenId: token.id, scopes, expiresAt: token.expiresAt }
+		apiScope: {
+			tokenId: token.id,
+			scopes,
+			expiresAt: token.expiresAt,
+			...(token.source ? { source: token.source } : {})
+		}
 	};
 }
 

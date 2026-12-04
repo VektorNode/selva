@@ -108,7 +108,7 @@ describe('a host that grants registered clients write', () => {
 				expiresAt: minted.token.expiresAt
 			})
 		).searchParams.get('code')!;
-		const exchanged = server.exchange(
+		const exchanged = await server.exchange(
 			new URLSearchParams({
 				grant_type: 'authorization_code',
 				code,

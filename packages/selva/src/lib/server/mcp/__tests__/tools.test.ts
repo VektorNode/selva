@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import rhino3dm from 'rhino3dm';
 import { createMcpServer, SOLVE_VIEW_KEY } from '@selvajs/mcp';
+import { freshProviders } from '#lib/server/__tests__/fixtures.js';
 import { env } from '#lib/server/env.js';
 import { buildOpenApiDocument } from '../../api/v1/openapi.js';
 import { grantedActions } from '../server.js';
@@ -204,6 +205,7 @@ async function meshItem(n: number) {
 
 describe('selva MCP tools', () => {
 	it('uses the request origin for API calls and the configured public origin for links and discovery', async () => {
+		const providers = await freshProviders();
 		const publicOrigin = 'https://public.selva.test';
 		const previousOrigin = env.ORIGIN;
 		env.ORIGIN = publicOrigin;
@@ -246,6 +248,7 @@ describe('selva MCP tools', () => {
 			}
 		} finally {
 			env.ORIGIN = previousOrigin;
+			await providers.cleanup();
 		}
 	});
 

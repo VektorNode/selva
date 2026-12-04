@@ -7,6 +7,8 @@
  *   multipart with no `Origin`, which the framework check refuses. Any other
  *   `Authorization` (a proxy's id token) still gets checked: the request may run
  *   as the cookie session.
+ * - A token the auth provider issued (`isCredentialBearer`), for the same reason:
+ *   the provider-token resolver never falls back to the cookie either.
  * - `exemptPaths`: endpoints that take a form body from servers, which send no
  *   `Origin` (the OAuth token endpoint, per RFC 6749).
  */
@@ -29,6 +31,8 @@ export interface CsrfOptions {
 	exemptPaths?: readonly string[];
 	/** The app's public origin, when the host knows it better than `request.url` does. */
 	origin?: string;
+	/** Bearers besides `selva_` keys that never fall back to the cookie: `auth.bearer.claims`. */
+	isCredentialBearer?: (bearer: string) => boolean;
 }
 
 export function isCrossSiteFormSubmission(request: Request, options: CsrfOptions = {}): boolean {
@@ -37,7 +41,9 @@ export function isCrossSiteFormSubmission(request: Request, options: CsrfOptions
 	if (!FORM_TYPES.includes(type)) return false;
 	// The same parse `resolveApiToken` uses: a header one read as a key and the
 	// other didn't would skip this check and still run as the cookie session.
-	if (bearerOf(request)?.startsWith(API_TOKEN_PREFIX)) return false;
+	const bearer = bearerOf(request);
+	if (bearer?.startsWith(API_TOKEN_PREFIX)) return false;
+	if (bearer && options.isCredentialBearer?.(bearer)) return false;
 	const url = new URL(request.url);
 	if (options.exemptPaths?.includes(url.pathname)) return false;
 	return request.headers.get('origin') !== (options.origin ?? url.origin);

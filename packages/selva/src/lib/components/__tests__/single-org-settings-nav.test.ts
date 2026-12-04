@@ -56,4 +56,24 @@ describe('single-org settings', () => {
 		expect(hrefs).toContain('/team/compute');
 		expect(hrefs.some((h) => h.startsWith('/admin'))).toBe(false);
 	});
+
+	it('lists Groups only when the data provider stores groups', () => {
+		const orgAdmin = { ...base, orgPermissions: ['manage_org_members' as const] };
+		expect(singleOrgSettingsNav(orgAdmin).map((i) => i.href)).not.toContain('/team/groups');
+		expect(
+			singleOrgSettingsNav({ ...orgAdmin, groupsAvailable: true }).map((i) => i.href)
+		).toContain('/team/groups');
+	});
+
+	it('lists Directory only with a directory, and only for people admins', () => {
+		const peopleAdmin = { ...base, platformPermissions: ['manage_instance_users' as const] };
+		expect(singleOrgSettingsNav(peopleAdmin).map((i) => i.href)).not.toContain('/admin/directory');
+		expect(
+			singleOrgSettingsNav({ ...peopleAdmin, directoryAvailable: true }).map((i) => i.href)
+		).toContain('/admin/directory');
+		const orgAdmin = { ...base, orgPermissions: ['manage_org_members' as const] };
+		expect(
+			singleOrgSettingsNav({ ...orgAdmin, directoryAvailable: true }).map((i) => i.href)
+		).not.toContain('/admin/directory');
+	});
 });

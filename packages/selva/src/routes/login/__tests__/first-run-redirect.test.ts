@@ -22,6 +22,7 @@ vi.mock('#lib/server/providers.server.js', () => ({
 vi.mock('#lib/server/admin-auth.server.js', () => ({
 	setSessionCookie: vi.fn(),
 	reserveLoginAttempt: vi.fn(() => ({ allowed: true, finish: vi.fn() })),
+	clearIdpMarker: vi.fn(),
 	safeRedirectTarget: (target: string | null, fallback: string) => target ?? fallback
 }));
 
@@ -40,6 +41,7 @@ async function captureRedirect(run: () => unknown) {
 const loadEvent = () =>
 	({
 		locals: {},
+		cookies: { get: () => undefined, delete: () => {} },
 		url: new URL('https://example.dev/login'),
 		request: new Request('https://example.dev/login', { headers: new Headers() })
 	}) as never;

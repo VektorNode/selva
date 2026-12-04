@@ -65,8 +65,15 @@
 					</p>
 				{/if}
 				<p class="text-muted-foreground text-sm">
-					{data.clientName} wants to use {page.data.branding.name} as you. It gets an API token that lasts
-					{data.days} days. You can revoke it under Team → API tokens.
+					{#if data.brokered}
+						{data.clientName} wants to use {page.data.branding.name} as you. You confirm with your Microsoft
+						account next. The access renews for as long as your account is allowed to connect it; sign
+						out in the app to end it.
+					{:else}
+						{data.clientName} wants to use {page.data.branding.name} as you. It gets an API token that
+						lasts
+						{data.days} days. You can revoke it under Team → API tokens.
+					{/if}
 				</p>
 			</div>
 

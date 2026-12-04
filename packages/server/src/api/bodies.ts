@@ -23,7 +23,9 @@ import {
 	CreateShareLinkInputSchema,
 	DefinitionChannelSchema,
 	PublishVersionInputSchema,
-	UpdateMetadataInputSchema
+	UpdateMetadataInputSchema,
+	GroupOrgRoleSchema,
+	GroupProjectRoleSchema
 } from '@selvajs/platform';
 
 // ============================================================================
@@ -128,4 +130,45 @@ export const CreateApiTokenBodySchema = z.object({
 	name: z.string().trim().min(1, 'Name is required').max(100),
 	scopes: z.array(ApiScopeStringSchema).min(1, 'Pick at least one scope').max(20),
 	expiresInDays: z.union(API_TOKEN_LIFETIME_DAYS.map((d) => z.literal(d)))
+});
+
+// ============================================================================
+// Groups
+// ============================================================================
+
+// `owner` is refused by the role schemas: losing it because someone left a group would break
+// the last-owner rules.
+const GroupGrantsSchema = z.object({
+	orgRole: GroupOrgRoleSchema.nullable(),
+	projects: z
+		.array(z.object({ projectId: z.string().min(1), role: GroupProjectRoleSchema }))
+		.max(200)
+		.refine((p) => new Set(p.map((g) => g.projectId)).size === p.length, {
+			message: 'Each project may appear once'
+		})
+});
+
+const GroupNameSchema = z.string().trim().min(1, 'Name is required').max(100);
+
+export const CreateGroupBodySchema = z.object({
+	name: GroupNameSchema,
+	grants: GroupGrantsSchema.optional(),
+	directory: z.object({ externalId: z.string().min(1) }).optional()
+});
+
+export const UpdateGroupBodySchema = z
+	.object({
+		name: GroupNameSchema.optional(),
+		grants: GroupGrantsSchema.optional(),
+		directory: z
+			.object({ externalId: z.string().min(1) })
+			.nullable()
+			.optional()
+	})
+	.refine((b) => b.name !== undefined || b.grants !== undefined || b.directory !== undefined, {
+		message: 'Provide at least one of name, grants, directory'
+	});
+
+export const SetGroupMembersBodySchema = z.object({
+	userIds: z.array(z.string().min(1)).max(1000)
 });

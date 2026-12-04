@@ -33,6 +33,8 @@ import { readShareToken } from '#lib/server/shareLinks/resolve.server.js';
 import { looksLikeShareToken } from '#lib/server/shareLinks/token.server.js';
 import { requestMemo } from '#lib/server/requestMemo.server.js';
 import { requestTiming } from '#lib/server/requestTiming.server.js';
+import { providerBearerStep } from '#lib/server/auth/providerBearer.server.js';
+import { refuseAllApiTokens } from '@selvajs/server/tokens';
 
 const OAUTH_TOKEN_PATH = '/oauth/token';
 const holderVerdicts = createHolderVerdictCache();
@@ -57,6 +59,7 @@ import {
 import {
 	getRefreshToken,
 	getSessionToken,
+	hasIdpMarker,
 	setSessionCookie,
 	setRefreshCookie,
 	clearRefreshCookie
@@ -302,6 +305,19 @@ function withoutShareToken(url: URL): string {
 	return url.pathname + (query ? `?${query}` : '');
 }
 
+/**
+ * An OIDC session that expired is restarted with the IdP instead of showing /login: the IdP
+ * answers without a prompt while its own session lasts. Page GETs only, and only while the
+ * marker of a completed sign-in is there; every failed sign-in clears it.
+ */
+function silentSignInProvider(event: RequestEvent): string | null {
+	const oauth = providers.auth.oauth;
+	if (oauth?.flow !== 'oidc' || event.request.method !== 'GET') return null;
+	if (!hasIdpMarker(event.cookies)) return null;
+	const provider = oauth.listProviders()[0];
+	return provider ? encodeURIComponent(provider) : null;
+}
+
 // Every request runs inside its read memo, so a layout and its page share repeated reads, and
 // inside its timing store; static assets skip the timing.
 export const handle: import('@sveltejs/kit/hooks').Handle = (input) => {
@@ -369,7 +385,10 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 		!dev &&
 		isCrossSiteFormSubmission(event.request, {
 			exemptPaths: [OAUTH_TOKEN_PATH],
-			origin: publicUrl(event.url).origin
+			origin: publicUrl(event.url).origin,
+			isCredentialBearer: providers.auth.bearer
+				? (b) => providers.auth.bearer!.claims(b)
+				: undefined
 		})
 	) {
 		return applyResponseHeaders(
@@ -393,6 +412,26 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 		return applyResponseHeaders(await resolve(event), pathname, requestId);
 	}
 
+	// Before the key path: `claims` never takes a `selva_` value, and a provider
+	// token reaches the key path as `none`.
+	const provided = await providerBearerStep(event);
+	if (provided.kind === 'refused') {
+		return applyResponseHeaders(provided.response, pathname, requestId);
+	}
+	if (provided.kind === 'ok') {
+		// `/mcp` passes the token on to /api/v1, where this step runs again.
+		if (pathname !== MCP_PATH) {
+			const { user, ctx, tokenId } = provided;
+			event.locals.log = event.locals.log.child({ tokenId });
+			event.locals.user = user;
+			event.locals.ctx = ctx;
+			event.locals.profile =
+				(await providers.data.userProfile.getProfile(SYSTEM_CONTEXT, user.id)) ??
+				emptyProfile(user.id);
+		}
+		return applyResponseHeaders(await resolve(event), pathname, requestId);
+	}
+
 	// A `selva_` key decides the request on its own: it never falls back to the
 	// cookie, so a broken key can't quietly run as whoever is signed in.
 	// `/mcp` carries a key but isn't under `/api/v1`, so the resolver would refuse it.
@@ -405,6 +444,7 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 					data: providers.data,
 					flag,
 					holderVerdicts,
+					mayHoldApiTokens: providers.auth.bearer ? refuseAllApiTokens : undefined,
 					signInMaxAgeMs,
 					resolutionCache: apiTokenResolutions,
 					log: event.locals.log
@@ -521,7 +561,12 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 				);
 			}
 			// With the query: an OAuth authorize request is nothing without it.
-			redirect(303, `/login?redirectTo=${encodeURIComponent(withoutShareToken(event.url))}`);
+			const back = encodeURIComponent(withoutShareToken(event.url));
+			const oidcProvider = silentSignInProvider(event);
+			if (oidcProvider) {
+				redirect(303, `/auth/oauth/start?provider=${oidcProvider}&redirectTo=${back}`);
+			}
+			redirect(303, `/login?redirectTo=${back}`);
 		}
 
 		attachSession(event, session ?? (await sessionFor(user, token)));

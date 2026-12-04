@@ -84,7 +84,12 @@ export function cookiesAreSecure(): boolean {
 	return !(env.ORIGIN ?? '').startsWith('http://');
 }
 
-function cookieName(name: string, secure = cookiesAreSecure()): string {
+/**
+ * `__Host-<name>` whenever cookies are secure. The prefix makes the browser refuse the cookie
+ * from a sibling subdomain (`Domain=`), so another host under the same domain can't plant one.
+ * Browsers also refuse it over plain http, hence the unprefixed name there.
+ */
+export function hostCookieName(name: string, secure = cookiesAreSecure()): string {
 	return secure ? `__Host-${name}` : name;
 }
 // The token itself is always minted by the auth provider (local = HMAC,
@@ -92,7 +97,7 @@ function cookieName(name: string, secure = cookiesAreSecure()): string {
 export function setSessionCookie(cookies: Cookies, sessionToken: string): void {
 	const isSecure = cookiesAreSecure();
 
-	cookies.set(cookieName(SESSION_COOKIE_NAME, isSecure), sessionToken, {
+	cookies.set(hostCookieName(SESSION_COOKIE_NAME, isSecure), sessionToken, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
@@ -103,13 +108,50 @@ export function setSessionCookie(cookies: Cookies, sessionToken: string): void {
 
 /** Call before `destroySession` — logout needs the token to revoke it provider-side. */
 export function getSessionToken(cookies: Cookies): string | undefined {
-	return cookies.get(cookieName(SESSION_COOKIE_NAME));
+	return cookies.get(hostCookieName(SESSION_COOKIE_NAME));
 }
 
 export function destroySession(cookies: Cookies): void {
 	const secure = cookiesAreSecure();
-	cookies.delete(cookieName(SESSION_COOKIE_NAME, secure), { path: '/', secure });
-	cookies.delete(cookieName(REFRESH_COOKIE_NAME, secure), { path: '/', secure });
+	cookies.delete(hostCookieName(SESSION_COOKIE_NAME, secure), { path: '/', secure });
+	cookies.delete(hostCookieName(REFRESH_COOKIE_NAME, secure), { path: '/', secure });
+	clearIdpMarker(cookies);
+}
+
+// ============================================================================
+// OIDC marker
+// ============================================================================
+// The session cookie's max age is the session's, so an expired session arrives as no cookie
+// at all. This marker outlives it and tells the hook to restart the OIDC sign-in silently
+// instead of showing /login. Every path that ends in /login clears it, or the restart loops.
+
+const IDP_MARKER_COOKIE = 'selva_idp';
+const IDP_MARKER_MAX_AGE_S = 30 * 24 * 60 * 60;
+
+export function setIdpMarker(cookies: Cookies): void {
+	cookies.set(hostCookieName(IDP_MARKER_COOKIE), 'oidc', {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		secure: cookiesAreSecure(),
+		maxAge: IDP_MARKER_MAX_AGE_S
+	});
+}
+
+// The unprefixed name is still read and cleared: markers set before the prefix live 30 days.
+export function hasIdpMarker(cookies: Pick<Cookies, 'get'>): boolean {
+	return (
+		cookies.get(hostCookieName(IDP_MARKER_COOKIE)) === 'oidc' ||
+		cookies.get(IDP_MARKER_COOKIE) === 'oidc'
+	);
+}
+
+export function clearIdpMarker(cookies: Cookies): void {
+	for (const name of new Set([hostCookieName(IDP_MARKER_COOKIE), IDP_MARKER_COOKIE])) {
+		if (cookies.get(name) !== undefined) {
+			cookies.delete(name, { path: '/', secure: cookiesAreSecure() });
+		}
+	}
 }
 
 /**
@@ -119,7 +161,7 @@ export function destroySession(cookies: Cookies): void {
  */
 export function setRefreshCookie(cookies: Cookies, refreshToken: string): void {
 	const isSecure = cookiesAreSecure();
-	cookies.set(cookieName(REFRESH_COOKIE_NAME, isSecure), refreshToken, {
+	cookies.set(hostCookieName(REFRESH_COOKIE_NAME, isSecure), refreshToken, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
@@ -129,12 +171,12 @@ export function setRefreshCookie(cookies: Cookies, refreshToken: string): void {
 }
 
 export function getRefreshToken(cookies: Cookies): string | undefined {
-	return cookies.get(cookieName(REFRESH_COOKIE_NAME));
+	return cookies.get(hostCookieName(REFRESH_COOKIE_NAME));
 }
 
 export function clearRefreshCookie(cookies: Cookies): void {
 	const secure = cookiesAreSecure();
-	cookies.delete(cookieName(REFRESH_COOKIE_NAME, secure), { path: '/', secure });
+	cookies.delete(hostCookieName(REFRESH_COOKIE_NAME, secure), { path: '/', secure });
 }
 
 // ============================================================================
