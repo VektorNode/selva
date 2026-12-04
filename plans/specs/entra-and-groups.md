@@ -500,7 +500,7 @@ Under `DATA_PATH`, one file, written through `CachedJsonFile`:
 			"id": "5d0c…",
 			"orgId": "a81e…",
 			"name": "F&E",
-			"directory": { "provider": "entra", "externalId": "3f927b40-06f8-4352-b8e4-37a7ba04b7ff" },
+			"directory": { "provider": "entra", "externalId": "00000000-0000-4000-8000-000000000001" },
 			"grants": {
 				"orgRole": "member",
 				"projects": [{ "projectId": "77c1…", "role": "editor" }]
@@ -700,7 +700,7 @@ memory → `token_required`. Retries: one, on 429 and 503, honouring `Retry-Afte
 	"tenantId": "c0ffee00-…",
 	"links": [
 		{
-			"oid": "6e7b768e-07e2-4810-8459-485f84f8f204",
+			"oid": "00000000-0000-4000-8000-000000000002",
 			"userId": "0b6e…",
 			"kind": "member",
 			"linkedAt": "2026-12-02T08:00:00.000Z",
@@ -731,8 +731,8 @@ memory → `token_required`. Retries: one, on 429 and 503, honouring `Retry-Afte
 	"version": 1,
 	"linkedGroups": [
 		{
-			"externalId": "3f927b40-…",
-			"displayName": "SELVA Users",
+			"externalId": "00000000-…",
+			"displayName": "Selva users",
 			"nameSyncedAt": "…",
 			"linkedAt": "…",
 			"linkedBy": "0b6e…"

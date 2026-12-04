@@ -4,15 +4,15 @@ Requests collected while testing `/admin/directory` by hand against a real tenan
 are **unfiled**: none of them has an issue yet, and none of them is in progress. When someone picks
 one up, file an issue and replace the item with its link.
 
-The reference is the Entra admin center's own pickers ("Gruppen auswählen", "Mitglieder
-hinzufügen"). Admins already know them, so the closer Selva gets to them, the less there is to
+The reference is the Entra admin center's own pickers ("Select groups", "Add
+members"). Admins already know them, so the closer Selva gets to them, the less there is to
 explain.
 
 ## Person picker: filter by group
 
 Card **Add a person**, the "Choose people…" dialog.
 
-A filter "only members of SELVA Users", since that is usually the reason for adding someone
+A filter "only members of the Selva users group", since that is usually the reason for adding someone
 early. Overlaps with the next item: if the picker only offers who is assigned to the app, this
 filter matters less.
 
@@ -21,7 +21,7 @@ filter matters less.
 Applies to both pickers on `/admin/directory`.
 
 The pickers should not offer the whole tenant, only principals that are assigned to Selva's
-enterprise application ("Benutzer und Gruppen" on the app), directly or through a group:
+enterprise application ("Users and groups" on the app), directly or through a group:
 
 - users assigned directly;
 - groups assigned directly;
