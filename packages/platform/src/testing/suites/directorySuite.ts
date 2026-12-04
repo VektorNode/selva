@@ -270,17 +270,17 @@ export function runDirectoryConformance(opts: DirectoryConformanceOptions): void
 
 		it('linkGroup stores the directory’s name', async () => {
 			const { fixture, actorId } = await withActor();
-			const group = { externalId: makeUuid(), displayName: 'SELVA Users', members: [] };
+			const group = { externalId: makeUuid(), displayName: 'Selva users', members: [] };
 			fixture.addGroup(group);
 
 			const result = await fixture.directory.linkGroup(actorId, group.externalId);
 
 			expect(result).toMatchObject({
 				ok: true,
-				value: { externalId: group.externalId, displayName: 'SELVA Users', linkedBy: actorId }
+				value: { externalId: group.externalId, displayName: 'Selva users', linkedBy: actorId }
 			});
 			expect(await fixture.directory.listLinkedGroups()).toMatchObject([
-				{ externalId: group.externalId, displayName: 'SELVA Users' }
+				{ externalId: group.externalId, displayName: 'Selva users' }
 			]);
 		});
 

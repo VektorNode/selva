@@ -250,7 +250,7 @@ describe('group routes', () => {
 		const w = await world();
 		const linked: LinkedDirectoryGroup = {
 			externalId: 'ext-1',
-			displayName: 'SELVA Users',
+			displayName: 'Selva users',
 			nameSyncedAt: '',
 			linkedAt: '',
 			linkedBy: ''
