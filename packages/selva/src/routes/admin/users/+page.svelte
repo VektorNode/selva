@@ -170,7 +170,7 @@
 	>
 		{#snippet actions()}
 			{#if data.users !== null}
-				{#if data.editableOrg}
+				{#if data.editableOrg?.allowsInvites}
 					<Button
 						onclick={() => (showInviteForm = !showInviteForm)}
 						variant={showInviteForm ? 'outline' : 'default'}
@@ -197,6 +197,7 @@
 			actorRole={data.editableOrg.actorRole}
 			mailConfigured={data.editableOrg.mailConfigured}
 			inviteeSetsCredentials={data.editableOrg.inviteeSetsCredentials}
+			allowsInvites={data.editableOrg.allowsInvites}
 			bind:showForm={showInviteForm}
 		/>
 	{/if}

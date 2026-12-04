@@ -71,7 +71,14 @@ async function reopenInvite(
 	}
 }
 
+// Checked before the token is read, so a refused instance says nothing about the invite.
+const INVITES_OFF =
+	'Invitations are not used on this instance. Sign in with your organisation account.';
+
 export const load: PageServerLoad = async ({ url, locals }) => {
+	if (getAuthProvider().allowsInvites === false) {
+		return { ok: false as const, reason: INVITES_OFF };
+	}
 	const token = url.searchParams.get('token')?.trim();
 	if (!token) {
 		return { ok: false as const, reason: 'This invite link is missing a token.' };
@@ -103,6 +110,9 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 
 export const actions = {
 	default: async ({ request, cookies, locals }) => {
+		if (getAuthProvider().allowsInvites === false) {
+			return fail(410, { error: INVITES_OFF });
+		}
 		const data = await request.formData();
 		const token = (data.get('token') as string | null)?.trim() ?? '';
 		const password = data.get('password') as string | null;

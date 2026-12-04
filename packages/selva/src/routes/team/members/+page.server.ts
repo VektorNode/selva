@@ -42,7 +42,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			mailConfigured: getNotificationProvider().isConfigured(),
 			actorRole: null as OrgRole | null,
 			actorUserId: ctx.userId,
-			inviteeSetsCredentials: !!getAuthProvider().passwordAuth
+			inviteeSetsCredentials: !!getAuthProvider().passwordAuth,
+			allowsInvites: getAuthProvider().allowsInvites !== false
 		};
 	}
 
@@ -106,6 +107,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		actorUserId: ctx.userId,
 		mailConfigured: getNotificationProvider().isConfigured(),
 		// Under header-auth the proxy proves who opens the link; there is nothing to set.
-		inviteeSetsCredentials: !!auth.passwordAuth
+		inviteeSetsCredentials: !!auth.passwordAuth,
+		allowsInvites: auth.allowsInvites !== false
 	};
 };

@@ -227,6 +227,12 @@ export interface IAuthProvider {
 	/** When set, signing out is the proxy's job and Selva offers no sign-out. */
 	readonly proxyAuth?: IProxyAuth;
 
+	/**
+	 * False when the provider owns who has an account (a directory), so invites don't apply.
+	 * Undefined means true.
+	 */
+	readonly allowsInvites?: boolean;
+
 	/** For providers whose stores scope by a user session: API-token requests act as the owner. */
 	readonly delegatedSession?: IDelegatedSession;
 

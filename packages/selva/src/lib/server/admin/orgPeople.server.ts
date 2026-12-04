@@ -26,6 +26,8 @@ export interface EditableOrg {
 	mailConfigured: boolean;
 	/** False under header-auth: the proxy signs the invitee in. */
 	inviteeSetsCredentials: boolean;
+	/** False when the provider's directory decides who has an account. */
+	allowsInvites: boolean;
 }
 
 /** `null` when there is no acting org or the viewer can't manage its members. */
@@ -51,6 +53,7 @@ export async function loadEditableOrg(ctx: RequestContext): Promise<EditableOrg 
 		ownerCount: members.filter((m) => m.role === 'owner').length,
 		invites,
 		mailConfigured: getNotificationProvider().isConfigured(),
-		inviteeSetsCredentials: !!getAuthProvider().passwordAuth
+		inviteeSetsCredentials: !!getAuthProvider().passwordAuth,
+		allowsInvites: getAuthProvider().allowsInvites !== false
 	};
 }
