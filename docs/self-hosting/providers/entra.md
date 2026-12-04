@@ -45,7 +45,8 @@ On a fresh instance, `/setup` signs the first admin in with Microsoft and the se
 3. **Certificates & secrets → New client secret.** Copy the value now; Entra shows it once. Note its expiry: sign-in stops working the day it passes.
 4. **Token configuration → Add optional claim → ID → `acct`.** It tells members (`0`) from guests (`1`). Without it Selva treats everyone as a guest, and guests are never linked to an existing account.
 5. **API permissions → Microsoft Graph → Delegated:** `User.Read` for sign-in, and for `/admin/directory` `GroupMember.ReadBasic.All`, `User.ReadBasic.All` and `Group.ReadBasic.All`. Grant admin consent. Selva asks for the directory scopes only when an admin opens the directory page, and keeps the token in memory only.
-6. **App roles** (optional): create `Selva.Admin` (allowed member types: users/groups) and assign it in the enterprise application to whoever should be instance admin.
+6. **App roles** (optional): create `Selva.Admin` (allowed member types: users/groups) and assign it in the enterprise application to whoever should be instance admin. Anyone who may assign app roles on this application in Entra (its owners, an Application Administrator) can then make instance admins.
+7. **Enterprise applications → your app → Properties → Assignment required = Yes**, then under **Users and groups** assign the groups whose members may use Selva. This is the gate. Selva admits every account that presents a valid ID token from your tenant, guests included, and gives a new one the new-user defaults. Without assignment, removing someone from a group doesn't keep them out.
 
 For browser sign-in, Selva asks for no `offline_access` and keeps no Entra refresh token. MCP clients and the Grasshopper plugin do get one, sealed, to hold themselves (Part 4).
 
@@ -143,7 +144,8 @@ Try it on a copy first: its own directory, port, `DATA_PATH` (a copy of the live
 ## Day-2
 
 - **Client secret expiry.** Rotate it in Entra before it runs out, put the new value in `.env`, restart.
-- **Someone left.** Remove them from the Entra group and run Refresh, or disable them in Selva right away. Their session ends at the latest after 8 hours; a disabled user is refused at the next request.
+- **Someone left.** Remove them from the Entra group and run Refresh, or disable them in Selva right away. With assignment required (Part 1), Microsoft refuses their next sign-in, so their session ends at the latest after 8 hours; a disabled user is refused at the next request.
+- **App role taken away.** Removing `Selva.Admin` in Entra takes effect at the person's next sign-in, up to 8 hours later, and for MCP clients and the plugin at their next token renewal, within about an hour. To act at once, take the permission away in Selva as well.
 - **Entra is broken.** Set `ENTRA_PASSWORD_LOGIN=true` and restart, sign in at `/login` with the password admin, fix the setting, then unset it and restart again.
 
 ## Troubleshooting
