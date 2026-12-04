@@ -1,5 +1,14 @@
 # @selvajs/ui
 
+## 7.1.1-beta.0
+
+### Patch Changes
+
+- 814aca8: Use bundled Lucide icons for the preview and compute panel tabs.
+- Updated dependencies [fc1edf9]
+  - @selvajs/schemas@5.5.0-beta.0
+  - @selvajs/solve@2.1.1-beta.0
+
 ## 7.1.0
 
 ### Minor Changes

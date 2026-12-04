@@ -1,5 +1,12 @@
 # @selvajs/solve
 
+## 2.1.1-beta.0
+
+### Patch Changes
+
+- Updated dependencies [fc1edf9]
+  - @selvajs/schemas@5.5.0-beta.0
+
 ## 2.1.0
 
 ### Minor Changes

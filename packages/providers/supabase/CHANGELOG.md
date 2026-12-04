@@ -1,5 +1,12 @@
 # @selvajs/supabase-provider
 
+## 0.21.1-beta.0
+
+### Patch Changes
+
+- Updated dependencies [fc1edf9]
+  - @selvajs/platform@1.2.0-beta.0
+
 ## 0.21.0
 
 ### Minor Changes
