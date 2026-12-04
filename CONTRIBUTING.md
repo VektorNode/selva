@@ -4,7 +4,7 @@
 
 ```bash
 pnpm install
-pnpm dev:plugin            # Terminal 1: plugin UI at http://localhost:5173
+pnpm dev:plugin            # Terminal 1: plugin UI at http://127.0.0.1:5173
 cd Plugin && dotnet build  # Terminal 2: plugin dev
 ```
 

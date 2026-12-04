@@ -63,7 +63,7 @@ Concurrency is not an env var. Selva reads the compute server's active child cou
 
 A user-supplied definition URL could point at your internal network or the cloud metadata endpoint (SSRF). `packages/server/src/compute/safe-url.ts` checks before any fetch. It first checks the URL text with no DNS: `http(s)` only, not `localhost`, and no integer, octal, hex or short-form encoding of a blocked IP. It then resolves the name and rejects the URL if any resolved address is blocked.
 
-Blocked: `0.0.0.0/8`, loopback, `10/8`, `172.16–31`, `192.168/16`, `fc00::/7`, and link-local (`169.254/16` including `169.254.169.254`, `fe80::/10`). Every rejection returns the same `Remote definition URL is not allowed`; the reason is logged server-side. DNS rebinding between check and fetch is not closed.
+The guard blocks private, loopback, link-local and other special-use addresses. Remote definition and OAuth metadata requests connect only to addresses returned by the validated DNS lookup. Clients receive a generic error, and Selva logs the reason server-side.
 
 Rhino.Compute _server_ URLs, which admins set in `/admin/compute`, get a narrower check on save: `http(s)` only, and link-local refused. Loopback and private ranges stay allowed because that is where a compute server usually lives.
 
@@ -73,11 +73,19 @@ A definition's script components (C#, Python, VB) run on the Compute server with
 
 - **Anyone who can create a definition** (project owners and editors; on a commons project, anyone who reaches it).
 - **Anyone with an API token scoped `upload` or `write`**, such as the Grasshopper plugin ([Signing in from apps](../../packages/build/signing-in-from-apps.md)). A token reaches only what its owner could from the browser.
-- **Anyone who can solve a remote definition**: any signed-in user or org-wide `solve` token can pass a `definitionUrl`. The [URL guard](#guard-on-remote-definition-urls) protects your network, not Compute from the file's scripts.
+- **Anyone who can solve a remote definition.** With `SELVA_FLAG_ALLOW_REMOTE_DEFINITIONS` enabled, any signed-in user or org-wide `solve` token can pass a remote `definitionUrl`. Leave the flag off unless every signed-in user may run scripts on Compute. The flag defaults to off.
 
 A solve request cannot name a file on the Compute server: Get File and Get Image take uploaded data or a URL there, and refuse a path (plugin releases after 0.25.1). A path the definition's author wired in on the canvas is still read with Compute's rights.
 
 Selva doesn't sandbox scripts. Run Compute on its own machine with an unprivileged account, no Selva database credentials, `SELVA_*` keys or cloud credentials, and only the network access definitions need.
+
+## Browser security
+
+Set `ORIGIN` to the public Selva URL for invite links and email or OAuth sign-in outside loopback.
+
+On secure deployments, the session and refresh cookies use `__Host-` names. Existing browser sessions must sign in again when upgrading from the previous cookie names.
+
+Tab icons use the bundled Lucide catalog. Replace older tabs that reference another Iconify collection with a Lucide icon or initials.
 
 ## Secrets
 

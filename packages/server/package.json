@@ -143,6 +143,7 @@
 		"@selvajs/notifications": "workspace:^",
 		"@selvajs/platform": "workspace:^",
 		"@selvajs/schemas": "workspace:^",
+		"undici": "catalog:",
 		"zod": "catalog:"
 	},
 	"peerDependencies": {

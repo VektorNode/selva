@@ -52,6 +52,7 @@ describe('api.call', () => {
 		await api.call('postUploads', { body: form });
 		expect(calls[0].body).toBe(form);
 		expect(calls[0].headers['Content-Type']).toBeUndefined();
+		expect(calls[0].redirect).toBe('error');
 	});
 
 	it('hands back a binary body with its bytes only when asked', async () => {

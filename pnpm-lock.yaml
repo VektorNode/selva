@@ -21,9 +21,6 @@ catalogs:
     '@fontsource-variable/hanken-grotesk':
       specifier: ^5.3.0
       version: 5.3.0
-    '@iconify/svelte':
-      specifier: ^5.2.4
-      version: 5.2.4
     '@lucide/svelte':
       specifier: ^1.77.0
       version: 1.77.0
@@ -455,9 +452,6 @@ importers:
 
   packages/plugin-ui:
     dependencies:
-      '@iconify/svelte':
-        specifier: 'catalog:'
-        version: 5.2.4(svelte@5.57.3(@typescript-eslint/types@8.73.0))
       '@selvajs/schemas':
         specifier: workspace:*
         version: link:../schemas
@@ -783,6 +777,9 @@ importers:
       pino:
         specifier: '>=9'
         version: 10.3.1
+      undici:
+        specifier: 'catalog:'
+        version: 8.13.0
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -893,9 +890,6 @@ importers:
       '@fontsource-variable/hanken-grotesk':
         specifier: 'catalog:'
         version: 5.3.0
-      '@iconify/svelte':
-        specifier: 'catalog:'
-        version: 5.2.4(svelte@5.57.3(@typescript-eslint/types@8.73.0))
       '@lucide/svelte':
         specifier: 'catalog:'
         version: 1.77.0(svelte@5.57.3(@typescript-eslint/types@8.73.0))
@@ -905,6 +899,9 @@ importers:
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
+      lucide:
+        specifier: 'catalog:'
+        version: 1.77.0
       mode-watcher:
         specifier: 'catalog:'
         version: 1.1.0(svelte@5.57.3(@typescript-eslint/types@8.73.0))
@@ -1581,11 +1578,6 @@ packages:
   '@humanwhocodes/retry@0.4.3':
     resolution: {integrity: sha512-bV0Tgo9K4hfPCek+aMAn81RppFKv2ySDQeMoSZuvTASywNTnVJCArCZE2FWqpvIatKu7VMRLWlR1EazvVhDyhQ==}
     engines: {node: '>=18.18'}
-
-  '@iconify/svelte@5.2.4':
-    resolution: {integrity: sha512-rKIsZikeLb2D30WaOoA/B5ggwm9KelOu0gXizmPHCjcwBNNm6+AGi+16gQ9HNEfm6MvMQqEuGKcp068ZeAsiNw==}
-    peerDependencies:
-      svelte: '>5.0.0'
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -7714,11 +7706,6 @@ snapshots:
   '@humanwhocodes/module-importer@1.0.1': {}
 
   '@humanwhocodes/retry@0.4.3': {}
-
-  '@iconify/svelte@5.2.4(svelte@5.57.3(@typescript-eslint/types@8.73.0))':
-    dependencies:
-      '@iconify/types': 2.0.0
-      svelte: 5.57.3(@typescript-eslint/types@8.73.0)
 
   '@iconify/types@2.0.0': {}
 

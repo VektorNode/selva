@@ -61,7 +61,7 @@ public class LocalWebServer : IDisposable
 
     public bool IsRunning { get; private set; }
     public int Port { get; private set; }
-    public string BaseUrl => $"http://localhost:{Port}";
+    public string BaseUrl => $"http://127.0.0.1:{Port}";
 
     public void Dispose()
     {
@@ -96,11 +96,6 @@ public class LocalWebServer : IDisposable
             if (IsRunning)
             {
                 return;
-            }
-
-            if (Port == 0)
-            {
-                Port = FindAvailablePort();
             }
 
             _cancellationTokenSource = new CancellationTokenSource();
@@ -249,20 +244,31 @@ public class LocalWebServer : IDisposable
                     path = "index.html";
                 }
 
-                // Content-addressed texture assets from TextureAssetStore. CORS is wide open because
-                // the UI origin (Vite :5173 in dev, this server in production) is always cross-origin
-                // to whichever server the browser loaded from, and WebGL needs CORS-clean images.
-                // Hash-keyed URLs are immutable, so the browser can cache them forever.
                 if (path.StartsWith("assets/", StringComparison.Ordinal))
                 {
+                    var origin = request.GetHeader("Origin");
+                    if ((origin != null && origin != BaseUrl && !Features.Display.Services.TextureAssetStore.IsUiOrigin(origin)) ||
+                        (origin == null && request.GetHeader("Sec-Fetch-Site") == "cross-site"))
+                    {
+                        await WriteResponseAsync(stream, 403, "Forbidden", "text/plain; charset=utf-8",
+                            Encoding.UTF8.GetBytes("403 - Forbidden"), request.Method == "HEAD",
+                            cancellationToken: cancellationToken).ConfigureAwait(false);
+                        return;
+                    }
+
                     var hash = path.Substring("assets/".Length);
                     if (Features.Display.Services.TextureAssetStore.TryGet(hash, out var assetBytes, out var assetMime))
                     {
                         var assetHeaders = new Dictionary<string, string>
                         {
                             { "Cache-Control", "public, max-age=31536000, immutable" },
-                            { "Access-Control-Allow-Origin", "*" }
+                            { "Vary", "Origin, Sec-Fetch-Site" },
+                            { "Cross-Origin-Resource-Policy", "same-site" }
                         };
+                        if (origin != null)
+                        {
+                            assetHeaders["Access-Control-Allow-Origin"] = origin;
+                        }
                         await WriteResponseAsync(stream, 200, "OK", assetMime, assetBytes,
                             request.Method == "HEAD", assetHeaders, cancellationToken).ConfigureAwait(false);
                     }
@@ -441,20 +447,4 @@ public class LocalWebServer : IDisposable
         return _resourceNames.Contains(resourcePath);
     }
 
-    /// <summary>
-    ///     Binds to port 0 so the OS assigns a free port — avoids a check-then-bind race.
-    /// </summary>
-    private static int FindAvailablePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        try
-        {
-            return ((IPEndPoint)listener.LocalEndpoint).Port;
-        }
-        finally
-        {
-            listener.Stop();
-        }
-    }
 }

@@ -27,6 +27,7 @@ import {
 import { isHttpError } from '@sveltejs/kit';
 import { ComputeError, ErrorCodes } from '@selvajs/compute/core';
 import type { SolveMode } from '@selvajs/compute/grasshopper';
+import { GuidSchema } from '@selvajs/platform';
 import type { ComputeServerConfig, RequestContext, SolveFailureKind } from '@selvajs/platform';
 import { ComputeServerUnconfiguredError } from '@selvajs/server/compute';
 import { serverResolver } from './serverResolver.server';
@@ -46,7 +47,12 @@ import {
 } from '@selvajs/solve/server';
 import type { UISchema } from '@selvajs/schemas';
 import { apiRateLimiter, checkComputeRateLimit } from '#lib/server/computeRateLimit.server.js';
-import { getStorageProvider, getSolveMetricSink, providers } from '#lib/server/providers.server.js';
+import {
+	flag,
+	getStorageProvider,
+	getSolveMetricSink,
+	providers
+} from '#lib/server/providers.server.js';
 import { requireCanSolve, requireCanEditDefinition, scoped } from '#lib/server/access.server.js';
 import { fetchSchemaFromCompute } from '@selvajs/server/definitions';
 import { renderThrown } from '@selvajs/server/logging';
@@ -208,7 +214,14 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 	let metricVersionId: string | null = null;
 
 	const isLocal = definitionUrl.startsWith('local:');
-	const guid = isLocal ? definitionUrl.substring(6) : null;
+	const guidResult = isLocal ? GuidSchema.safeParse(definitionUrl.substring(6)) : null;
+	if (guidResult && !guidResult.success) {
+		apiError(404, ApiErrorCode.NOT_FOUND, 'Definition not found.');
+	}
+	const guid = guidResult?.data ?? null;
+	if (!isLocal && !flag('ALLOW_REMOTE_DEFINITIONS')) {
+		apiError(403, ApiErrorCode.FORBIDDEN, 'Remote definitions are disabled on this instance.');
+	}
 
 	// One row per solve attempt, including attempts rejected before the solve
 	// runs — reads the attribution `let`s at call time, so definition/version
@@ -367,11 +380,7 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 				definitionUrl,
 				err: renderThrown(err)
 			});
-			apiError(
-				400,
-				ApiErrorCode.VALIDATION_FAILED,
-				`Failed to load definition: ${err instanceof Error ? err.message : String(err)}`
-			);
+			apiError(400, ApiErrorCode.VALIDATION_FAILED, 'Failed to load definition.');
 		}
 		mark('remoteDef');
 	}
@@ -444,7 +453,6 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 	const live = bindLiveSolve({
 		ownerKey: liveOwnerKey(access.kind === 'user' ? access.ctx.userId : null),
 		streamId,
-		request,
 		// Outlives any server's deadline by a margin, so a callback racing the response is not
 		// refused. Minted before the warm client that knows this server's deadline.
 		tokenTtlMs: MAX_SOLVE_DEADLINE_MS + 60_000

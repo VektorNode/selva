@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import rhino3dm from 'rhino3dm';
 import { createMcpServer, SOLVE_VIEW_KEY } from '@selvajs/mcp';
+import { freshProviders } from '#lib/server/__tests__/fixtures.js';
+import { env } from '#lib/server/env.js';
 import { buildOpenApiDocument } from '../../api/v1/openapi.js';
 import { grantedActions } from '../server.js';
 import { createStash, type Stash } from '../stash.js';
 import { SolveOutput, selvaTools } from '../tools.js';
 import { selvaViews } from '../views.js';
 import type { Capture } from '@selvajs/mcp/capture';
+import { POST } from '../../../../routes/mcp/+server.js';
 
 const capture = vi.hoisted(() => ({
 	run: vi.fn(async (): Promise<Capture> => ({
@@ -20,8 +23,10 @@ vi.mock('@selvajs/mcp/capture', async (original) => ({
 	...(await original<typeof import('@selvajs/mcp/capture')>()),
 	captureSolve: capture.run
 }));
+vi.mock('../stash-instance.js', () => ({ mcpStash: () => stash }));
 
 const GUID = '3f2c8a1e-6b4d-4e2a-9c1f-0a7b5d8e9f10';
+const STASH_OWNER = JSON.stringify(['user-1', 'org-1']);
 
 const SCHEMA = {
 	id: 's',
@@ -110,6 +115,9 @@ const RECORD = {
 function serve(responses: unknown[]) {
 	const sent: { url: string; method?: string; body?: unknown }[] = [];
 	const fetch = (async (url: string, init?: RequestInit) => {
+		if (url.endsWith('/api/v1/me')) {
+			return Response.json({ userId: 'user-1', actingOrgId: 'org-1' });
+		}
 		const body =
 			init?.body instanceof FormData
 				? init.body
@@ -137,7 +145,7 @@ function serve(responses: unknown[]) {
 
 /** With `capabilities`, calls as a 2026-07-28 client that declares them; without, as one that declares none. */
 async function call(
-	server: ReturnType<typeof createMcpServer>,
+	server: Pick<ReturnType<typeof createMcpServer>, 'handle'>,
 	name: string,
 	args: unknown,
 	capabilities?: Record<string, unknown>
@@ -196,6 +204,54 @@ async function meshItem(n: number) {
 }
 
 describe('selva MCP tools', () => {
+	it('uses the request origin for API calls and the configured public origin for links and discovery', async () => {
+		const providers = await freshProviders();
+		const publicOrigin = 'https://public.selva.test';
+		const previousOrigin = env.ORIGIN;
+		env.ORIGIN = publicOrigin;
+		try {
+			for (const apiOrigin of ['http://app-one.test', 'http://app-two.test']) {
+				const apiFetch = vi.fn<typeof fetch>(async (input, init) => {
+					const url = new URL(String(input));
+					expect(url.origin).toBe(apiOrigin);
+					expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer selva_k');
+					if (url.pathname === '/api/v1/me') {
+						return Response.json({ userId: 'user-1', apiToken: { scopes: ['solve:all'] } });
+					}
+					if (url.pathname.endsWith('/schema')) return Response.json(SCHEMA);
+					return Response.json(url.pathname.endsWith('/solve') ? SOLVED : RECORD);
+				});
+				const url = new URL('/mcp', apiOrigin);
+				const handler = {
+					async handle(request: Request) {
+						const headers = new Headers(request.headers);
+						headers.set('Origin', publicOrigin);
+						const event: Pick<Parameters<typeof POST>[0], 'request' | 'url' | 'fetch'> = {
+							request: new Request(request, { headers }),
+							url,
+							fetch: apiFetch
+						};
+						return POST(event as Parameters<typeof POST>[0]);
+					}
+				};
+				const unauthorized = await handler.handle(new Request(url, { method: 'POST' }));
+				expect(unauthorized.status).toBe(401);
+				expect(unauthorized.headers.get('WWW-Authenticate')).toContain(
+					`${publicOrigin}/.well-known/oauth-protected-resource/mcp`
+				);
+				expect(apiFetch).not.toHaveBeenCalled();
+
+				const result = await call(handler, 'selva_solve', { definition: GUID });
+				expect(result.isError).not.toBe(true);
+				expect(result.structuredContent?.link).toBe(`${publicOrigin}/library/${GUID}`);
+				expect(apiFetch).toHaveBeenCalled();
+			}
+		} finally {
+			env.ORIGIN = previousOrigin;
+			await providers.cleanup();
+		}
+	});
+
 	it('describes inputs by label, with range and options', async () => {
 		const { server } = serve([RECORD, SCHEMA]);
 		const { content } = await call(server, 'selva_describe_definition', { definition: GUID });
@@ -479,7 +535,8 @@ describe('selva MCP tools', () => {
 		expect(result._meta?.[SOLVE_VIEW_KEY]).toBeUndefined();
 		const solveId = (result.structuredContent as { solveId: string }).solveId;
 		expect(result.content[0].text).toContain(`Solve id ${solveId}`);
-		expect(await stash.get(solveId, 'solve')).toBeDefined();
+		expect(await stash.get(solveId, 'solve', STASH_OWNER)).toBeDefined();
+		expect(await stash.get(solveId, 'solve', 'another-owner')).toBeUndefined();
 	});
 
 	it('hands the view to a client that declares MCP Apps', async () => {
@@ -739,6 +796,7 @@ describe('selva MCP tools for editors', () => {
 	it('uploads a held preview as the cover, then shows the stored one', async () => {
 		const previewId = await stash.put({
 			kind: 'preview',
+			owner: STASH_OWNER,
 			name: 'Shelf.png',
 			contentType: 'image/png',
 			data: new Uint8Array([1, 2, 3])
@@ -771,7 +829,7 @@ describe('selva MCP tools for editors', () => {
 		);
 		expect(result.content[1]).toEqual({ type: 'image', data: 'iVBO', mimeType: 'image/png' });
 		const previewId = /preview id ([\w-]+)\./.exec(result.content[0].text)![1];
-		expect((await stash.get(previewId, 'preview'))?.contentType).toBe('image/png');
+		expect((await stash.get(previewId, 'preview', STASH_OWNER))?.contentType).toBe('image/png');
 	});
 
 	it('renders several cameras from one solve and says what it cut away', async () => {

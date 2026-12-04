@@ -749,7 +749,7 @@ export function getWebSocketState(port?: number): WebSocketState {
 	}
 
 	// Create new WebSocket connection for this port
-	const url = `ws://localhost:${wsPort}`;
+	const url = `ws://127.0.0.1:${wsPort}`;
 	const newWsState = new WebSocketState(url);
 	wsStateByPort.set(wsPort, newWsState);
 

@@ -36,7 +36,7 @@
 		"check:generated": "turbo run generate && git diff --exit-code -- packages/schemas/src/generated Plugin/Selva.Schema/Models/UISchema.Generated.cs Plugin/Selva.Schema/Models/Wire.Generated.cs Plugin/Selva.Schema/Constants/SchemaVersion.cs",
 		"check:website": "turbo run check --filter=@selvajs/website",
 		"lint:website": "turbo run lint --filter=@selvajs/website",
-		"build:plugin": "turbo run build --filter=@selvajs/plugin-ui && node scripts/plugin/build-production.js",
+		"build:plugin": "turbo run build --filter=@selvajs/plugin-ui && node scripts/plugin/build-production.js --with-app",
 		"build:app:mac": "node scripts/plugin/build-mac-app.mjs",
 		"install:plugin": "node scripts/plugin/install-local.js",
 		"install:plugin:dev": "node scripts/plugin/install-local.js --dev",

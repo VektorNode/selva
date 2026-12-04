@@ -2,7 +2,7 @@
 	import type { TabConfig } from '@selvajs/schemas';
 	import * as Tabs from '#lib/components/primitives/tabs/index.js';
 	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
-	import Icon from '@iconify/svelte';
+	import TabGlyph from './TabGlyph.svelte';
 	import { getLocaleContext } from '#lib/i18n/localeContext.svelte.js';
 
 	const locale = getLocaleContext();
@@ -70,13 +70,7 @@
 	<Tabs.List bind:ref={listRef} variant="line" onscroll={updateOverflow} onwheel={handleWheel}>
 		{#each tabs as tab (tab.id)}
 			<Tabs.Trigger value={tab.id} onclick={() => onTabChange(tab.id)} variant="line">
-				{#if tab.icon}
-					{#if tab.icon.includes(':')}
-						<Icon icon={tab.icon} class="h-4 w-4" />
-					{:else}
-						<span>{tab.icon}</span>
-					{/if}
-				{/if}
+				<TabGlyph icon={tab.icon} />
 				{tab.label}
 			</Tabs.Trigger>
 		{/each}

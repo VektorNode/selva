@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Grasshopper.Kernel;
 using Selva.Schema.Models;
 using Selva.GH.Config;
+using Selva.GH.Features.Display.Services;
 using Selva.GH.Features.SolveRuntime.Services;
 using Selva.GH.Features.UIBuilder.Services.Communication;
 using Selva.GH.Utilities.Helpers;
@@ -28,6 +29,7 @@ public class ServerLifecycleManager : IDisposable
     private readonly LocalWebServer _webServer;
     private readonly Func<GH_Document> _document;
     private bool _disposed;
+    private string _textureOrigin;
 
     // The document's runtime this bridge's live events come from, and the sender it attached.
     private DocumentSolveRuntime _attachedRuntime;
@@ -104,6 +106,9 @@ public class ServerLifecycleManager : IDisposable
             var allowedOrigins = _webServer is { IsRunning: true }
                 ? BridgeAccess.LoopbackOrigins(_webServer.Port)
                 : BridgeAccess.LoopbackOrigins(AppConfig.UIBuilder.DevServerPort);
+            var textureOrigin = allowedOrigins[0];
+            TextureAssetStore.AddUiOrigin(textureOrigin);
+            Interlocked.Exchange(ref _textureOrigin, textureOrigin);
 
             await _webSocketTransport.StartAsync(msg =>
             {
@@ -195,6 +200,12 @@ public class ServerLifecycleManager : IDisposable
     /// <summary>Stops both servers. Callers must hold <see cref="_transitionGate" />, except Dispose and the in-flight-start rollback above.</summary>
     private void StopCore()
     {
+        var textureOrigin = Interlocked.Exchange(ref _textureOrigin, null);
+        if (textureOrigin != null)
+        {
+            TextureAssetStore.RemoveUiOrigin(textureOrigin);
+        }
+
         // Before the socket closes: a message raised after this point has nowhere to go, and the
         // definition must keep solving in plain Grasshopper.
         _attachedRuntime?.DetachLocalTransport(_attachedSend);

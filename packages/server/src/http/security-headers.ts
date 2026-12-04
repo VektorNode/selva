@@ -30,10 +30,8 @@ export interface SecurityHeaderOptions {
  *     caller opts in per route, since embeddable app routes must stay framable.
  *
  * **Intentionally NOT set here:**
- *   - A full Content-Security-Policy. Selva-engine apps are built for iframe
- *     embedding, so a strict CSP needs validating against real consumer sites
- *     before it can ship. `denyFraming` sets only the `frame-ancestors`
- *     directive, which constrains nothing else the page loads.
+ *   - A full Content-Security-Policy. The host sets the policy for its pages.
+ *     `denyFraming` adds a separate policy for `frame-ancestors`.
  *   - Cache-Control. Asset-path layout is app policy; set it in the caller.
  */
 export function applySecurityHeaders(response: Response, opts: SecurityHeaderOptions): Response {
@@ -48,7 +46,7 @@ export function applySecurityHeaders(response: Response, opts: SecurityHeaderOpt
 	}
 	if (opts.denyFraming) {
 		response.headers.set('X-Frame-Options', 'DENY');
-		response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+		response.headers.append('Content-Security-Policy', "frame-ancestors 'none'");
 	}
 	return response;
 }

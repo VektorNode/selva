@@ -26,6 +26,8 @@ export interface SelvaFlags {
 	ALLOW_CROSS_ORG_PUBLIC?: boolean;
 	/** Orgs may override the instance compute pool with their own server. */
 	ALLOW_ORG_COMPUTE_OVERRIDE?: boolean;
+	/** Allow signed-in callers to send remote definitions to Compute. */
+	ALLOW_REMOTE_DEFINITIONS?: boolean;
 	/** Authenticated users may create new orgs. */
 	ALLOW_ORG_CREATION?: boolean;
 	/**

@@ -74,8 +74,8 @@ describe('/setup action — re-entry after an admin exists', () => {
 		const result = (await runSetup(tp, {
 			companyName: 'Attacker Co',
 			email: 'attacker@evil.test',
-			password: 'hunter2hunter2',
-			confirm: 'hunter2hunter2'
+			password: 'hunter2hunter2-fixture',
+			confirm: 'hunter2hunter2-fixture'
 		})) as { status?: number };
 
 		expect(result?.status).toBe(403);
@@ -96,8 +96,8 @@ describe('/setup action — re-entry after an admin exists', () => {
 		const result = (await runSetup(tp, {
 			companyName: 'Acme',
 			email: 'founder@acme.test',
-			password: 'hunter2hunter2',
-			confirm: 'hunter2hunter2'
+			password: 'hunter2hunter2-fixture',
+			confirm: 'hunter2hunter2-fixture'
 		}).catch((thrown) => thrown)) as { status?: number };
 
 		// The happy path ends in `redirect(303, '/admin')`, which SvelteKit throws.
@@ -115,8 +115,8 @@ describe('/setup action — re-entry after an admin exists', () => {
 		const result = (await runSetup(tp, {
 			companyName: 'Attacker Co',
 			email: 'attacker@evil.test',
-			password: 'hunter2hunter2',
-			confirm: 'hunter2hunter2'
+			password: 'hunter2hunter2-fixture',
+			confirm: 'hunter2hunter2-fixture'
 		})) as { status?: number };
 
 		expect(result?.status).toBe(403);
@@ -131,8 +131,8 @@ describe('/setup action — re-entry after an admin exists', () => {
 		const result = (await runSetup(tp, {
 			companyName: 'Acme',
 			email: 'operator@acme.test',
-			password: 'hunter2hunter2',
-			confirm: 'hunter2hunter2'
+			password: 'hunter2hunter2-fixture',
+			confirm: 'hunter2hunter2-fixture'
 		}).catch((thrown) => thrown)) as { status?: number };
 
 		expect(result?.status).toBe(303);
@@ -144,8 +144,8 @@ describe('/setup action — re-entry after an admin exists', () => {
 		const fields = {
 			companyName: 'Attacker Co',
 			email: 'attacker@evil.test',
-			password: 'hunter2hunter2',
-			confirm: 'hunter2hunter2'
+			password: 'hunter2hunter2-fixture',
+			confirm: 'hunter2hunter2-fixture'
 		};
 
 		for (const token of [null, '', 'x'.repeat(43)]) {
@@ -197,8 +197,8 @@ describe('/setup action — re-entry after an admin exists', () => {
 			runSetup(tp!, {
 				companyName: 'Acme',
 				email,
-				password: 'hunter2hunter2',
-				confirm: 'hunter2hunter2'
+				password: 'hunter2hunter2-fixture',
+				confirm: 'hunter2hunter2-fixture'
 			}).catch((thrown) => thrown) as Promise<{ status?: number }>;
 
 		const results = await Promise.all([post('founder@acme.test'), post('racer@evil.test')]);
@@ -222,8 +222,8 @@ describe('/setup action: a claim that errors', () => {
 		const result = (await runSetup(tp, {
 			companyName: 'Acme',
 			email: 'founder@acme.test',
-			password: 'hunter2hunter2',
-			confirm: 'hunter2hunter2'
+			password: 'hunter2hunter2-fixture',
+			confirm: 'hunter2hunter2-fixture'
 		})) as { status?: number; data?: { error?: string } };
 
 		expect(result?.status).toBe(500);

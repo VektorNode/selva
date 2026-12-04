@@ -24,6 +24,8 @@ const REFRESH_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 const loginRateLimiter = createLoginRateLimiter();
 
+export const reserveLoginAttempt = loginRateLimiter.reserve;
+
 export function checkRateLimit(
 	ip: string,
 	email?: string
@@ -87,15 +89,15 @@ export function cookiesAreSecure(): boolean {
  * from a sibling subdomain (`Domain=`), so another host under the same domain can't plant one.
  * Browsers also refuse it over plain http, hence the unprefixed name there.
  */
-export function hostCookieName(name: string): string {
-	return cookiesAreSecure() ? `__Host-${name}` : name;
+export function hostCookieName(name: string, secure = cookiesAreSecure()): string {
+	return secure ? `__Host-${name}` : name;
 }
 // The token itself is always minted by the auth provider (local = HMAC,
 // Supabase = JWT) as part of `verifyLogin`; these helpers only handle cookies.
 export function setSessionCookie(cookies: Cookies, sessionToken: string): void {
 	const isSecure = cookiesAreSecure();
 
-	cookies.set(SESSION_COOKIE_NAME, sessionToken, {
+	cookies.set(hostCookieName(SESSION_COOKIE_NAME, isSecure), sessionToken, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
@@ -106,12 +108,13 @@ export function setSessionCookie(cookies: Cookies, sessionToken: string): void {
 
 /** Call before `destroySession` — logout needs the token to revoke it provider-side. */
 export function getSessionToken(cookies: Cookies): string | undefined {
-	return cookies.get(SESSION_COOKIE_NAME);
+	return cookies.get(hostCookieName(SESSION_COOKIE_NAME));
 }
 
 export function destroySession(cookies: Cookies): void {
-	cookies.delete(SESSION_COOKIE_NAME, { path: '/', secure: cookiesAreSecure() });
-	cookies.delete(REFRESH_COOKIE_NAME, { path: '/', secure: cookiesAreSecure() });
+	const secure = cookiesAreSecure();
+	cookies.delete(hostCookieName(SESSION_COOKIE_NAME, secure), { path: '/', secure });
+	cookies.delete(hostCookieName(REFRESH_COOKIE_NAME, secure), { path: '/', secure });
 	clearIdpMarker(cookies);
 }
 
@@ -158,7 +161,7 @@ export function clearIdpMarker(cookies: Cookies): void {
  */
 export function setRefreshCookie(cookies: Cookies, refreshToken: string): void {
 	const isSecure = cookiesAreSecure();
-	cookies.set(REFRESH_COOKIE_NAME, refreshToken, {
+	cookies.set(hostCookieName(REFRESH_COOKIE_NAME, isSecure), refreshToken, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
@@ -168,11 +171,12 @@ export function setRefreshCookie(cookies: Cookies, refreshToken: string): void {
 }
 
 export function getRefreshToken(cookies: Cookies): string | undefined {
-	return cookies.get(REFRESH_COOKIE_NAME);
+	return cookies.get(hostCookieName(REFRESH_COOKIE_NAME));
 }
 
 export function clearRefreshCookie(cookies: Cookies): void {
-	cookies.delete(REFRESH_COOKIE_NAME, { path: '/', secure: cookiesAreSecure() });
+	const secure = cookiesAreSecure();
+	cookies.delete(hostCookieName(REFRESH_COOKIE_NAME, secure), { path: '/', secure });
 }
 
 // ============================================================================

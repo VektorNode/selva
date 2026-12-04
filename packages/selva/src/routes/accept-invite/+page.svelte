@@ -76,7 +76,7 @@
 								name="password"
 								type="password"
 								required
-								placeholder="Min. 8 characters"
+								placeholder="Min. 15 characters"
 							/>
 						</div>
 

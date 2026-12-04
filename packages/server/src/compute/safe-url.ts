@@ -1,5 +1,7 @@
 import { lookup } from 'node:dns/promises';
+import type { LookupAddress } from 'node:dns';
 import { isIP } from 'node:net';
+import { Agent } from 'undici';
 import { NoopLogger, type ILogger } from '@selvajs/platform';
 
 /**
@@ -16,11 +18,7 @@ import { NoopLogger, type ILogger } from '@selvajs/platform';
  *   2. `assertSafeRemoteDefinitionUrl` — resolves the hostname and re-checks the
  *      *resolved* IP, catching a public name that points at a private one.
  *
- * Neither is bulletproof against DNS rebinding — the IP can change between our
- * lookup and fetch's own. Closing that needs the caller to connect to the
- * resolved IP directly, a much larger change; these two layers close the
- * bypasses an attacker actually reaches for (literal encodings, and a public
- * name whose record points inward).
+ * Outbound requests use the same resolved addresses via the guarded dispatcher.
  */
 
 /**
@@ -56,14 +54,23 @@ function isBlockedIp(ip: string): boolean {
 		if (a === 192 && b === 168) return true; // RFC1918
 		if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
 		if (a === 169 && b === 254) return true; // link-local + cloud metadata
+		if (a === 100 && b >= 64 && b <= 127) return true; // shared address space
+		if (a === 192 && b === 0 && (octets[2] === 0 || octets[2] === 2)) return true;
+		if (a === 192 && b === 88 && octets[2] === 99) return true;
+		if (a === 198 && (b === 18 || b === 19 || (b === 51 && octets[2] === 100))) return true;
+		if (a === 203 && b === 0 && octets[2] === 113) return true;
+		if (a >= 224 || addr === '168.63.129.16') return true; // multicast, reserved, Azure WireServer
 		return false;
 	}
 
-	// IPv6 literals.
-	if (addr === '::1' || addr === '::') return true; // loopback / unspecified
-	if (/^(fc|fd)[0-9a-f]{0,2}:/.test(addr)) return true; // unique-local fc00::/7
-	if (/^fe[89ab][0-9a-f]:/.test(addr)) return true; // link-local fe80::/10
-	return false;
+	// Only global unicast, excluding special-use ranges within it.
+	const [first, second] = addr.split(':').map((part) => parseInt(part || '0', 16));
+	return (
+		!(first >= 0x2000 && first <= 0x3fff) ||
+		(first === 0x2001 && (second <= 0x1ff || second === 0xdb8)) ||
+		first === 0x2002 ||
+		(first === 0x3fff && second <= 0xfff)
+	);
 }
 
 /**
@@ -203,6 +210,14 @@ export async function assertSafeRemoteDefinitionUrl(
 	raw: string,
 	logger: ILogger = new NoopLogger()
 ): Promise<string> {
+	await resolveRemoteDefinitionAddresses(raw, logger);
+	return raw;
+}
+
+async function resolveRemoteDefinitionAddresses(
+	raw: string,
+	logger: ILogger
+): Promise<LookupAddress[]> {
 	if (!isSafeRemoteDefinitionUrl(raw)) {
 		logger.warn('Blocked remote definition URL', {
 			component: 'Compute/ssrf',
@@ -215,9 +230,10 @@ export async function assertSafeRemoteDefinitionUrl(
 	const host = new URL(raw).hostname.toLowerCase().replace(/^\[|\]$/g, '');
 
 	// Already an IP literal — isSafeRemoteDefinitionUrl validated it; no DNS.
-	if (isIP(host) !== 0 || canonicalizeNumericIpv4(host)) return raw;
+	const family = isIP(host);
+	if (family) return [{ address: host, family }];
 
-	let resolved: { address: string }[];
+	let resolved: LookupAddress[];
 	try {
 		resolved = await lookup(host, { all: true });
 	} catch {
@@ -238,7 +254,33 @@ export async function assertSafeRemoteDefinitionUrl(
 		});
 		throw new Error('Remote definition URL is not allowed');
 	}
-	return raw;
+	return resolved;
+}
+
+/** Keep the original URL for Host and TLS while dialing only validated addresses. */
+export async function createRemoteDefinitionDispatcher(
+	raw: string,
+	logger: ILogger = new NoopLogger()
+): Promise<Agent> {
+	const addresses = await resolveRemoteDefinitionAddresses(raw, logger);
+	return new Agent({
+		connect: {
+			lookup(_host, options, callback) {
+				const requestedFamily =
+					options.family === 'IPv4' ? 4 : options.family === 'IPv6' ? 6 : options.family;
+				const matching = requestedFamily
+					? addresses.filter(({ family }) => family === requestedFamily)
+					: addresses;
+				const first = matching[0];
+				if (!first) {
+					callback(new Error('No validated address for this family'), []);
+					return;
+				}
+				if (options.all) callback(null, matching);
+				else callback(null, first.address, first.family);
+			}
+		}
+	});
 }
 
 /** Best-effort hostname for logging; falls back to a truncated raw string. */

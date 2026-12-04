@@ -63,6 +63,7 @@ async function signIn(
 			delete: (n: string) => cookies.delete(n)
 		},
 		getClientAddress: () => ip,
+		setHeaders: () => {},
 		locals: { log: silentLog }
 	};
 
@@ -108,7 +109,7 @@ describe('/login password action', () => {
 		const res = await signIn(ip, { email, password: PASSWORD });
 
 		expect(res.status).toBe(429);
-		expect(res.error).toMatch(/too many failed attempts/i);
+		expect(res.error).toMatch(/too many attempts/i);
 		expect(res.cookies.size).toBe(0);
 	});
 

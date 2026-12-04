@@ -1,8 +1,8 @@
 /**
  * This instance's OAuth authorization server for MCP clients. The protocol lives
  * in `@selvajs/server/oauth`; this file supplies the secret, the SSRF-guarded
- * metadata fetch, the per-IP limit the endpoints share and, when the auth provider
- * issues API tokens itself, the broker.
+ * metadata fetch, per-IP limits for both endpoints, and the broker for providers
+ * that issue API tokens.
  */
 
 import { json, type RequestEvent } from '@sveltejs/kit';
@@ -10,7 +10,7 @@ import { hmacKeys } from '#lib/server/keys.server.js';
 import { reconcileDeps } from '#lib/server/provisioning.server.js';
 import { getAuthProvider, getLogger, getPermissionStore } from '#lib/server/providers.server.js';
 import {
-	assertSafeRemoteDefinitionUrl,
+	createRemoteDefinitionDispatcher,
 	createComputeRateLimiter,
 	readBodyWithCap
 } from '@selvajs/server/compute';
@@ -137,21 +137,24 @@ export function oauthServer(origin: string): OAuthServer | undefined {
 
 /** The URL is an unknown client's, so it goes through the same guard as remote definitions. */
 async function fetchClientMetadata(url: string): Promise<unknown> {
-	await assertSafeRemoteDefinitionUrl(url);
+	const dispatcher = await createRemoteDefinitionDispatcher(url, getLogger());
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), METADATA_TIMEOUT_MS);
 	try {
-		const res = await fetch(url, {
+		const init = {
 			headers: { Accept: 'application/json' },
-			redirect: 'error',
-			signal: controller.signal
-		});
+			redirect: 'error' as const,
+			signal: controller.signal,
+			dispatcher
+		};
+		const res = await fetch(url, init);
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
 		// Counted while streaming: a body with no or a lying Content-Length must not buffer whole.
 		const bytes = await readBodyWithCap(res, METADATA_MAX_BYTES, controller);
 		return JSON.parse(new TextDecoder().decode(bytes));
 	} finally {
 		clearTimeout(timer);
+		await dispatcher.destroy();
 	}
 }
 
@@ -159,8 +162,11 @@ async function fetchClientMetadata(url: string): Promise<unknown> {
 const limiter = createComputeRateLimiter({ windowMs: 60_000, maxPerWindow: 30 });
 
 /** A 429 response when the caller's IP is over the limit, else undefined. */
-export function oauthRateLimited(event: RequestEvent): Response | undefined {
-	const verdict = limiter.check(`oauth:${event.getClientAddress()}`);
+export function oauthRateLimited(
+	event: RequestEvent,
+	endpoint: 'register' | 'token'
+): Response | undefined {
+	const verdict = limiter.check(`oauth:${endpoint}:${event.getClientAddress()}`);
 	if (verdict.allowed) return undefined;
 	return json(
 		{ error: 'slow_down', error_description: 'Too many requests. Try again shortly.' },

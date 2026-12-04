@@ -93,8 +93,8 @@
 	"dependencies": {
 		"@floating-ui/dom": "catalog:",
 		"@fontsource-variable/hanken-grotesk": "catalog:",
-		"@iconify/svelte": "catalog:",
 		"@lucide/svelte": "catalog:",
+		"lucide": "catalog:",
 		"@selvajs/sketch": "workspace:^",
 		"clsx": "catalog:",
 		"mode-watcher": "catalog:",

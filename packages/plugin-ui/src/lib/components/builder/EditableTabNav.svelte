@@ -1,8 +1,7 @@
 <script lang="ts">
 	import type { TabConfig } from '@selvajs/schemas';
 	import { GripVertical, Plus } from '@lucide/svelte';
-	import { Button } from '@selvajs/ui';
-	import TabIcon from './TabIcon.svelte';
+	import { Button, TabGlyph } from '@selvajs/ui';
 	import {
 		dragHandle,
 		dragHandleZone,
@@ -246,7 +245,7 @@
 							onclick={() => onTabChange(tab.id)}
 							aria-pressed={isActive}
 						>
-							<TabIcon icon={tab.icon} />
+							<TabGlyph icon={tab.icon} />
 							<span class="min-w-0 truncate">{tab.label || 'Untitled tab'}</span>
 						</button>
 						{#if isActive}

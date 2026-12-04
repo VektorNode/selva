@@ -286,6 +286,7 @@ describe('invites with an API key, in its own org', () => {
 		tp = await freshProviders();
 		const { alice, acme } = await seedAcme(tp);
 		const created = await call(invitesRoute.POST as never, {
+			url: 'http://localhost/',
 			locals: await actAs(tp, alice.id),
 			params: { orgId: acme.id },
 			body: { email: 'newcomer@acme.test' }

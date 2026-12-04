@@ -16,11 +16,10 @@ internal static class DevInstall
 
     /// <summary>
     ///     The one switch for the Selva app: Export as app, opening an app file, and the
-    ///     <c>SelvaApp</c> and <c>SelvaAppHost</c> commands. Development installs only. A release
-    ///     that turns it on must also ship the app: <c>--with-app</c> in
-    ///     <c>scripts/plugin/build-production.js</c>.
+    ///     <c>SelvaApp</c> and <c>SelvaAppHost</c> commands. On only while the build ships the app:
+    ///     <c>--with-app</c> in <c>build:plugin</c>.
     /// </summary>
-    public static bool HasSelvaApp => Detected;
+    public static bool HasSelvaApp => true;
 
     private static bool Detect()
     {

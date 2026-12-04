@@ -58,6 +58,7 @@ import {
 } from '#lib/server/auth-bootstrap.server.js';
 import {
 	getRefreshToken,
+	getSessionToken,
 	hasIdpMarker,
 	setSessionCookie,
 	setRefreshCookie,
@@ -498,7 +499,7 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 	// unless it carries a share token the route checks itself.
 	const needsAuth = !publicRoute;
 	if (needsAuth) {
-		let token = event.cookies.get('admin_session') ?? '';
+		let token = getSessionToken(event.cookies) ?? '';
 		let session = await sessions.resolve(token);
 
 		// When the access token expired but a refresh token is present (Supabase
@@ -578,7 +579,7 @@ const gate: import('@sveltejs/kit/hooks').Handle = async ({ event, resolve }) =>
 		// assets resolve, while still rendering guests' public branding.
 		const isPublicPage = PUBLIC_PAGE_ROUTES.has(pathname);
 		const wantsSessionAttach = isPublicPage || isSelfGatingApiRoute(pathname);
-		const token = wantsSessionAttach ? (event.cookies.get('admin_session') ?? '') : '';
+		const token = wantsSessionAttach ? (getSessionToken(event.cookies) ?? '') : '';
 		const session = token ? await sessions.resolve(token) : null;
 		let user = session?.user ?? null;
 		if (!user && wantsSessionAttach && providers.auth.proxyAuth) {

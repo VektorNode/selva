@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { TabConfig } from '@selvajs/schemas';
-	import Icon from '@iconify/svelte';
+	import TabGlyph from '../preview/TabGlyph.svelte';
 	import { getLocaleContext } from '../../i18n/localeContext.svelte';
 
 	const locale = getLocaleContext();
@@ -53,15 +53,7 @@
 				onTabClick(tab.id);
 			}}
 		>
-			{#if tab.icon}
-				{#if tab.icon.includes(':')}
-					<Icon icon={tab.icon} class="h-4 w-4" />
-				{:else}
-					<span class="text-xs font-semibold">{tab.icon}</span>
-				{/if}
-			{:else}
-				<span class="text-xs font-semibold">{tab.label[0]?.toUpperCase() ?? '?'}</span>
-			{/if}
+			<TabGlyph icon={tab.icon} letters={tab.label[0]?.toUpperCase() ?? '?'} />
 		</button>
 	{/each}
 </div>

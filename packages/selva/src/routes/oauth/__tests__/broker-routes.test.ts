@@ -277,7 +277,9 @@ describe('/oauth/authorize under a broker', () => {
 
 	it('approve sends the user to Microsoft with a broker state and mints no key', async () => {
 		const s = await setup();
-		const mint = vi.spyOn(s.tp.config.data.apiTokens, 'create');
+		const apiTokens = s.tp.config.data.apiTokens;
+		if (!apiTokens) throw new Error('Expected a local API token store');
+		const mint = vi.spyOn(apiTokens, 'create');
 		const idp = await begin(s);
 		expect(idp.origin).toBe('https://login.test');
 		expect(idp.searchParams.get('state')).toMatch(/^broker\./);

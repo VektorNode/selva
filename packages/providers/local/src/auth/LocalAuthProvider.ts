@@ -58,13 +58,13 @@ class LocalPasswordAuth implements IPasswordAuth {
 	) {}
 
 	async verifyLogin(email: string, password: string): Promise<LoginResult> {
-		if (!this.users) return { kind: 'failed', reason: 'invalid_credentials' };
-		const user = await this.users.findByEmail(email);
-		if (!user) return { kind: 'failed', reason: 'invalid_credentials' };
-		if (user.disabled) return { kind: 'failed', reason: 'disabled' };
-		if (!user.passwordHash || !(await verifyPasswordHash(password, user.passwordHash))) {
-			return { kind: 'failed', reason: 'invalid_credentials' };
+		const user = await this.users?.findByEmail(email);
+		const hash = user?.disabled ? undefined : (user?.passwordHash ?? undefined);
+		const verified = await verifyPasswordHash(password, hash);
+		if (!verified || !user || !hash || !this.users) {
+			return { kind: 'failed', reason: user?.disabled ? 'disabled' : 'invalid_credentials' };
 		}
+		await this.users.upgradePasswordHash(user.id, hash, password).catch(() => {});
 		await this.users.touchLastLogin(user.id).catch(() => {});
 		const auth = toAuthUser(user);
 		return { kind: 'success', user: auth, sessionToken: this.mintToken(auth) };
