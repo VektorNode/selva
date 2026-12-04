@@ -159,5 +159,6 @@ Entra adds two files under `DATA_PATH`: `entra-links.json` (Entra account → Se
 
 ## Next
 
+- [Entra ID for users](./entra-users.md): a page to hand to the people who use the instance
 - [Choosing a provider](./overview.md) · [Local](./local.md) · [Header-auth & Entra](./header-auth-entra.md)
 - [Permissions & Organizations](../concepts/permissions.md)
