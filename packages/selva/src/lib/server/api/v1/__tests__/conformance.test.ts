@@ -504,7 +504,10 @@ describe('every API handler is wrapped (v1: mount; admin: apiRoute or mount)', (
 	// pick a wrapper that can't be mounted by a second host. Admin still
 	// accepts either, since those handlers haven't converted yet.
 	function wrapsMethod(source: string, method: HttpMethod, prefix: string): boolean {
-		const wrappers = prefix === 'api/v1' ? 'mount' : '(?:apiRoute|mount)';
+		const wrappers =
+			prefix === 'api/v1'
+				? '(?:mount|mountWithTrustedOrigin)'
+				: '(?:apiRoute|mount|mountWithTrustedOrigin)';
 		return new RegExp(`export\\s+const\\s+${method}\\s*:[^=]*=\\s*${wrappers}\\s*\\(`).test(source);
 	}
 
