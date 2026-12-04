@@ -40,7 +40,8 @@ import type { Actions, PageServerLoad } from './$types';
  * after an admin update the new build embeds the new constant. No need to
  * shell out to `npm` or read node_modules at request time.
  */
-export const load: PageServerLoad = async ({ locals, fetch, request, url }) => {
+export const load: PageServerLoad = async ({ locals, fetch, request, url, parent }) => {
+	await parent();
 	const ctx = locals.ctx;
 	const canManageUpdates = ctx ? hasPermission(ctx, 'manage_updates') : false;
 	// The on-demand health check endpoint is instance_admin-only; gate the UI
@@ -51,6 +52,7 @@ export const load: PageServerLoad = async ({ locals, fetch, request, url }) => {
 		ALLOW_CROSS_ORG_PUBLIC: flag('ALLOW_CROSS_ORG_PUBLIC'),
 		ALLOW_ORG_COMPUTE_OVERRIDE: flag('ALLOW_ORG_COMPUTE_OVERRIDE'),
 		ALLOW_ORG_CREATION: flag('ALLOW_ORG_CREATION'),
+		ALLOW_REMOTE_DEFINITIONS: flag('ALLOW_REMOTE_DEFINITIONS'),
 		ENABLE_PLATFORM_PROJECTS: flag('ENABLE_PLATFORM_PROJECTS'),
 		ENABLE_SHARING: flag('ENABLE_SHARING')
 	};

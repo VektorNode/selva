@@ -4,7 +4,7 @@ import { publicUrl } from '#lib/server/origin.js';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async (event) => {
-	const limited = oauthRateLimited(event);
+	const limited = oauthRateLimited(event, 'token');
 	if (limited) return limited;
 	const oauth = oauthServer(publicUrl(event.url).origin);
 	if (!oauth) return oauthUnavailable();

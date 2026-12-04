@@ -23,7 +23,6 @@ public sealed class LocalWebServerTests : IDisposable
     }
 
     [Theory]
-    [InlineData("localhost")]
     [InlineData("127.0.0.1")]
     public async Task Get_FromLoopbackOnThisPort_PassesTheHostCheck(string name)
     {
@@ -35,6 +34,7 @@ public sealed class LocalWebServerTests : IDisposable
     [Theory]
     [InlineData("evil.example:{port}")]
     [InlineData("localhost:1")]
+    [InlineData("localhost:{port}")]
     [InlineData("localhost")]
     [InlineData(null)]
     public async Task Get_WithAnyOtherHost_IsForbidden(string? host)
@@ -50,7 +50,7 @@ public sealed class LocalWebServerTests : IDisposable
     [InlineData("OPTIONS")]
     public async Task AnyMethodButGetOrHead_IsNotAllowed(string method)
     {
-        var response = await SendAsync(method, $"localhost:{_server.Port}");
+        var response = await SendAsync(method, $"127.0.0.1:{_server.Port}");
         Assert.StartsWith("HTTP/1.1 405 ", response);
         Assert.Contains("\r\nAllow: GET, HEAD\r\n", response);
     }
@@ -65,7 +65,7 @@ public sealed class LocalWebServerTests : IDisposable
     [Fact]
     public async Task Head_PassesTheMethodCheck()
     {
-        var response = await SendAsync("HEAD", $"localhost:{_server.Port}");
+        var response = await SendAsync("HEAD", $"127.0.0.1:{_server.Port}");
         Assert.StartsWith("HTTP/1.1 404 ", response);
     }
 

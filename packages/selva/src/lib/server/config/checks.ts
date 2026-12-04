@@ -116,7 +116,7 @@ export function configChecks(input: CheckInput): ConfigCheck[] {
 			level: 'error',
 			title: 'Public address is not set',
 			detail:
-				'Requests reach Selva through a proxy, but it doesn’t know its own public address. Form posts fail their security check and invite links point at an internal address.',
+				'Requests reach Selva through a proxy, but it doesn’t know its own public address. Form checks can fail, and invite links and passwordless sign-in need a configured public address.',
 			fix: [set('ORIGIN', request.seenOrigin), restart],
 			keys: ['ORIGIN']
 		});

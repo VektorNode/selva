@@ -3,8 +3,12 @@ import { expect, test } from '@playwright/test';
 // Smoke flows over the public surface, signed out. They run after the `setup`
 // project has created the admin: until one exists, /login redirects to /setup.
 
-test('landing page renders and links to sign-in', async ({ page }) => {
-	await page.goto('/');
+test('landing page renders and links to sign-in', async ({ page, request }) => {
+	const response = await page.goto('/');
+	expect(response?.headers()['content-security-policy']).toContain("script-src 'self'");
+	const staticAsset = await request.get('/favicon/favicon.svg');
+	expect(staticAsset.ok()).toBe(true);
+	expect(staticAsset.headers()['x-content-type-options']).toBe('nosniff');
 
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 

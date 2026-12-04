@@ -30,6 +30,11 @@ const FLAG_OPTIONS = [
 		multiOnly: true
 	},
 	{
+		value: 'ALLOW_REMOTE_DEFINITIONS',
+		label: 'Allow signed-in users to run definitions from remote URLs',
+		promptable: false
+	},
+	{
 		value: 'ENABLE_PLATFORM_PROJECTS',
 		label: 'Platform projects (admin-owned, granted to orgs/users)',
 		hint: 'cross-org sharing without membership'

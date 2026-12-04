@@ -46,19 +46,23 @@ function challengeFor(origin: string) {
 }
 
 // Building a server indexes the OpenAPI document and resolves every tool, so
-// `handleMcp` refuses an anonymous request before it gets here. The origin
-// comes from the Host header unless ORIGIN is set, so the cache is a small LRU:
-// a caller alternating hosts can't grow it, and an occasional rebuild reuses
-// the origin-free document.
+// `handleMcp` refuses an anonymous request before it gets here. Cache by both
+// origins so a server never reuses another request's API origin or public links.
 const MAX_CACHED_ORIGINS = 4;
 const servers = new Map<string, ReturnType<typeof createMcpServer>>();
 let openapi: ReturnType<typeof buildOpenApiDocument> | undefined;
 
-function serverFor(origin: string): ReturnType<typeof createMcpServer> {
-	const hit = servers.get(origin);
+interface McpOrigins {
+	apiOrigin: string;
+	publicOrigin: string;
+}
+
+function serverFor({ apiOrigin, publicOrigin }: McpOrigins): ReturnType<typeof createMcpServer> {
+	const cacheKey = JSON.stringify([apiOrigin, publicOrigin]);
+	const hit = servers.get(cacheKey);
 	if (hit) {
-		servers.delete(origin);
-		servers.set(origin, hit);
+		servers.delete(cacheKey);
+		servers.set(cacheKey, hit);
 		return hit;
 	}
 	openapi ??= buildOpenApiDocument();
@@ -66,19 +70,19 @@ function serverFor(origin: string): ReturnType<typeof createMcpServer> {
 		name: 'selva',
 		version: '1.0.0',
 		instructions: INSTRUCTIONS,
-		baseUrl: origin,
+		baseUrl: apiOrigin,
 		openapi,
-		tools: selvaTools(origin, { stash: mcpStash(), previewBrowser: env.MCP_PREVIEW_BROWSER }),
+		tools: selvaTools(publicOrigin, { stash: mcpStash(), previewBrowser: env.MCP_PREVIEW_BROWSER }),
 		resources: selvaViews(),
 		grantedActions,
-		allowedOrigins: mcpAllowedOrigins(),
-		challenge: challengeFor(origin),
+		allowedOrigins: [publicOrigin, ...mcpAllowedOrigins()],
+		challenge: challengeFor(publicOrigin),
 		// One `[mcp]` record per tool call: argument names and sizes, never values.
 		onToolCall: (call) =>
 			getLogger().info(`[mcp] ${call.tool} ${call.outcome} ${call.durationMs}ms`, { mcp: call })
 	});
 	if (servers.size >= MAX_CACHED_ORIGINS) servers.delete(servers.keys().next().value!);
-	servers.set(origin, server);
+	servers.set(cacheKey, server);
 	return server;
 }
 
@@ -90,10 +94,10 @@ function serverFor(origin: string): ReturnType<typeof createMcpServer> {
  * `fetch` is SvelteKit's `event.fetch`: same-origin calls run in-process
  * instead of going back out through the proxy.
  */
-export function handleMcp(request: Request, origin: string, fetch: typeof globalThis.fetch) {
+export function handleMcp(request: Request, origins: McpOrigins, fetch: typeof globalThis.fetch) {
 	const refused = refuseEarly(request, {
 		trustedOrigins: trustedOrigins(),
-		challenge: challengeFor(origin)
+		challenge: challengeFor(origins.publicOrigin)
 	});
-	return refused ?? serverFor(origin).handle(request, { fetch });
+	return refused ?? serverFor(origins).handle(request, { fetch });
 }

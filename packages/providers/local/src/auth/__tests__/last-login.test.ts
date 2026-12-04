@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import { pbkdf2Sync } from 'node:crypto';
 import { LocalAuthProvider } from '../LocalAuthProvider.js';
 
 const SECRET = 'test-hmac-secret-for-last-login';
@@ -34,6 +35,27 @@ function makeProvider(): LocalAuthProvider {
 }
 
 describe('LocalAuthProvider — lastLoginAt / verifyToken read-only', () => {
+	it('upgrades a legacy hash on successful login', async () => {
+		const salt = 'test-salt';
+		const legacy = pbkdf2Sync(PASSWORD, salt, 100_000, 32, 'sha256').toString('base64url');
+		await fs.writeFile(
+			usersFilePath,
+			JSON.stringify({
+				users: [
+					{
+						id: 'legacy-user',
+						email: EMAIL,
+						passwordHash: `pbkdf2:sha256:100000:${salt}:${legacy}`,
+						createdAt: new Date().toISOString()
+					}
+				]
+			})
+		);
+		const provider = makeProvider();
+		expect((await provider.passwordAuth.verifyLogin(EMAIL, PASSWORD)).kind).toBe('success');
+		const stored = await makeProvider().userStore?.findByEmail(EMAIL);
+		expect(stored?.passwordHash).toMatch(/^pbkdf2:sha256:600000:/);
+	});
 	it('verifyLogin stamps lastLoginAt', async () => {
 		const provider = makeProvider();
 		await provider.passwordAuth.createUserWithPassword(EMAIL, PASSWORD);

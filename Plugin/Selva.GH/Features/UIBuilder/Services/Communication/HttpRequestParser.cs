@@ -46,6 +46,9 @@ internal static class HttpRequestParser
 
     public static async Task<HttpRequest> ReadAsync(Stream stream, CancellationToken cancellationToken)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        cancellationToken = deadline.Token;
         var requestLine = await ReadLineAsync(stream, MaxRequestLineBytes, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException("Connection closed before request line was received.");
 

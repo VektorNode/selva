@@ -8,7 +8,7 @@
  */
 
 import { isHttpError, json, type RequestEvent } from '@sveltejs/kit';
-import { publicUrl } from '#lib/server/origin.js';
+import { publicUrl, trustedPublicOrigin } from '#lib/server/origin.js';
 import {
 	ApiError,
 	ApiErrorCode,
@@ -142,6 +142,20 @@ export function mount(
 ) {
 	return (event: RequestEvent): Promise<Response> =>
 		runHandler(handler, toApiRequest(event), { fallback, mapError: mapAppError, ...opts });
+}
+
+/** Mount a handler whose response or notification includes a credential-bearing link. */
+export function mountWithTrustedOrigin(fallback: string, handler: ApiHandler) {
+	return mount(fallback, async (req) => {
+		if (!trustedPublicOrigin(req.url)) {
+			throw new ApiError(
+				503,
+				ApiErrorCode.INTERNAL,
+				'Set ORIGIN to the public URL of this Selva instance.'
+			);
+		}
+		return handler(req);
+	});
 }
 
 /**

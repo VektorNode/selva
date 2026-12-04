@@ -486,6 +486,8 @@ public sealed class SelvaAccountManager
             catch (Exception ex)
             {
                 Logger.Warn($"[SelvaAccount] Couldn't delete the stored key: {ex.Message}");
+                const string warning = "The operating system could not remove the saved Selva credential.";
+                _message = string.IsNullOrEmpty(message) ? warning : $"{message} {warning}";
             }
         }
 

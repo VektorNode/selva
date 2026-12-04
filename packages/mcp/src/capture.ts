@@ -97,6 +97,10 @@ export class CaptureUnavailableError extends Error {
 }
 
 interface Page {
+	route(
+		pattern: string,
+		handler: (route: { abort(): Promise<void> }) => Promise<void>
+	): Promise<void>;
 	setViewportSize(size: { width: number; height: number }): Promise<void>;
 	setContent(html: string, options?: { waitUntil?: 'load' }): Promise<void>;
 	evaluate<R, A>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>;
@@ -104,7 +108,7 @@ interface Page {
 	close(): Promise<void>;
 }
 interface Browser {
-	newPage(options?: { deviceScaleFactor?: number }): Promise<Page>;
+	newPage(options?: { deviceScaleFactor?: number; serviceWorkers?: 'block' }): Promise<Page>;
 	close(): Promise<void>;
 	on(event: 'disconnected', listener: () => void): void;
 }
@@ -203,13 +207,15 @@ async function capture(response: unknown, options: CaptureOptions): Promise<Capt
 		throw err;
 	});
 	const html = await (options.html ?? (() => readFile(CAPTURE_FILE, 'utf8')))();
-	const page = await (await browser).newPage({ deviceScaleFactor: 1 });
+	const page = await (await browser).newPage({ deviceScaleFactor: 1, serviceWorkers: 'block' });
 	// Closing the page makes whatever it is doing reject at once.
 	const closePage = () => void page.close().catch(() => {});
 	options.signal?.addEventListener('abort', closePage, { once: true });
 	try {
 		options.signal?.throwIfAborted();
 		page.setDefaultTimeout(timeout);
+		// setContent boots the inline viewer; data and blob assets need no network.
+		await page.route('**/*', (route) => route.abort());
 		await page.setViewportSize({ width: options.width ?? 1200, height: options.height ?? 800 });
 		await page.setContent(html, { waitUntil: 'load' });
 		const hdr = options.hdr ? await options.hdr() : undefined;

@@ -87,3 +87,4 @@ export {
 export type { ActionButton } from './types/actionButton';
 export type { SolveFn, SolveResult, SolveDiagnostic } from '@selvajs/solve/shared';
 export { DEFAULT_PRESET_LABELS, type PresetLabels } from './types/presetLabels';
+export { default as TabGlyph } from './components/preview/TabGlyph.svelte';

@@ -1,8 +1,7 @@
 <script lang="ts">
 	import type { TabConfig } from '@selvajs/schemas';
-	import { Button, Input, Label, Popover, Switch, ToggleGroup } from '@selvajs/ui';
+	import { Button, Input, Label, Popover, Switch, TabGlyph, ToggleGroup } from '@selvajs/ui';
 	import { ImageIcon, PanelLeft, PanelRight, Plus, Trash2 } from '@lucide/svelte';
-	import TabIcon from './TabIcon.svelte';
 	import LucideIconPicker from './LucideIconPicker.svelte';
 
 	interface Props {
@@ -47,7 +46,7 @@
 		<Popover.Trigger>
 			{#snippet child({ props })}
 				<Button {...props} variant="outline" size="icon" aria-label="Tab icon" title="Tab icon">
-					<TabIcon icon={tab.icon} fallback={ImageIcon} />
+					<TabGlyph icon={tab.icon} fallback={ImageIcon} />
 				</Button>
 			{/snippet}
 		</Popover.Trigger>
@@ -66,22 +65,13 @@
 				/>
 				<div class="flex flex-col gap-1.5">
 					<label for="tab-icon" class="text-muted-foreground text-xs">
-						Or type one or two letters, or any
-						<a
-							href="https://icon-sets.iconify.design/"
-							target="_blank"
-							rel="noopener noreferrer"
-							class="text-primary underline"
-						>
-							Iconify
-						</a>
-						id
+						Or type one or two letters
 					</label>
 					<Input
 						id="tab-icon"
 						value={tab.icon ?? ''}
 						oninput={(e) => setIcon(e.currentTarget.value.trim() || undefined)}
-						placeholder="AB or mdi:home"
+						placeholder="AB"
 						class="h-8"
 					/>
 				</div>

@@ -305,6 +305,12 @@ export const ENGINE_SETTINGS = composeManifest([
 		'Orgs may configure their own Rhino.Compute server.'
 	),
 	flag(
+		'ALLOW_REMOTE_DEFINITIONS',
+		'Remote definitions',
+		'Signed-in callers may send definitions from external URLs to Rhino.Compute.',
+		'Enable only when every signed-in user may run scripts on Compute.'
+	),
+	flag(
 		'ENABLE_SHARING',
 		'Share links',
 		'Per-definition share links for anonymous access.',

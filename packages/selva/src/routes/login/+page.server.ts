@@ -2,9 +2,7 @@ import { redirect, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 import {
 	setSessionCookie,
-	checkRateLimit,
-	recordFailedAttempt,
-	clearRateLimit,
+	reserveLoginAttempt,
 	warnIfAddressKeysCollapse,
 	safeRedirectTarget
 } from '#lib/server/admin-auth.server.js';
@@ -93,24 +91,14 @@ export const actions = {
 
 		const data = await request.formData();
 		// Email is optional — when users.json is not configured only password is needed
-		const email = (data.get('email') as string | null) ?? '';
+		const emailField = data.get('email');
+		const email = typeof emailField === 'string' ? emailField : '';
 		const password = data.get('password');
 		const redirectTo = data.get('redirectTo');
 		// Each failed round-trip bumps this so the page can tell a fresh rejection
 		// from the one still on screen. Without it, a second wrong password renders
 		// an identical page and reads as "nothing happened".
 		const attempt = Number(data.get('attempt') ?? 0) + 1;
-
-		// After the body is read, because the account bucket needs the email.
-		warnIfAddressKeysCollapse(ip, event.locals.log);
-		const { allowed } = checkRateLimit(ip, email);
-		if (!allowed) {
-			return fail(429, {
-				email,
-				attempt,
-				error: 'Too many failed attempts. Try again in 15 minutes.'
-			});
-		}
 
 		if (!password || typeof password !== 'string') {
 			return fail(400, { email, attempt, error: 'Password is required' });
@@ -125,14 +113,25 @@ export const actions = {
 			});
 		}
 
-		const result = await passwordAuth.verifyLogin(email, password);
+		warnIfAddressKeysCollapse(ip, event.locals.log);
+		const reservation = reserveLoginAttempt(ip, email);
+		if (!reservation.allowed) {
+			event.setHeaders({ 'Retry-After': String(reservation.retryAfter ?? 900) });
+			return fail(429, { email, attempt, error: 'Too many attempts. Try again shortly.' });
+		}
+
+		let result;
+		try {
+			result = await passwordAuth.verifyLogin(email, password);
+			reservation.finish(result.kind);
+		} finally {
+			reservation.finish('aborted');
+		}
 
 		switch (result.kind) {
 			case 'failed':
-				recordFailedAttempt(ip, email);
 				return fail(401, { email, attempt, error: 'Invalid credentials' });
 			case 'success': {
-				clearRateLimit(ip, email);
 				setSessionCookie(cookies, result.sessionToken);
 
 				// Same-origin only. Form value wins; query-string is the fallback.

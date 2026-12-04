@@ -82,10 +82,13 @@
 	// Set from the load, not only by the effect below, so the app's first render already holds.
 	let readingSavedValues = $state(untrack(() => data.defaultsPending));
 
-	// Per definition and version, not per mount: navigating between two definitions keeps this
-	// component.
+	// Revalidation replaces `data` while polling. Only a different definition, channel or
+	// version should restart the poll.
+	const savedValuesTarget = $derived(
+		JSON.stringify([data.currentDefinition, data.channel, data.versionId])
+	);
 	$effect(() => {
-		void [data.currentDefinition, data.channel, data.versionId];
+		void savedValuesTarget;
 		return untrack(watchSavedValues);
 	});
 

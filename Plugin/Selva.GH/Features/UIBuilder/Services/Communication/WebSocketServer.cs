@@ -120,16 +120,15 @@ public class WebSocketServer : IDisposable
         _cancellationTokenSource = new CancellationTokenSource();
 
         // Try the preferred port, then fall back to a free one if it's taken.
-        if (!TryBindListener(Port == 0 ? FindAvailablePort() : Port, out var boundPort))
+        if (!TryBindListener(Port, out var boundPort))
         {
-            var fallback = FindAvailablePort();
-            if (!TryBindListener(fallback, out boundPort))
+            if (Port == 0 || !TryBindListener(0, out boundPort))
             {
                 throw new InvalidOperationException(
-                    $"Failed to start WebSocket server: preferred port {Port} and fallback port {fallback} are both unavailable.");
+                    $"Failed to start WebSocket server on preferred port {Port} or an OS-assigned port.");
             }
 
-            Logger.Warn($"WebSocket port {Port} was in use — using port {fallback} instead.");
+            Logger.Warn($"WebSocket port {Port} was in use — using port {boundPort} instead.");
         }
 
         Port = boundPort;
@@ -421,6 +420,10 @@ public class WebSocketServer : IDisposable
             try
             {
                 request = await HttpRequestParser.ReadAsync(networkStream, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
             }
             catch (InvalidDataException ex)
             {
@@ -849,20 +852,6 @@ public class WebSocketServer : IDisposable
         }
     }
 
-    // Binding to port 0 asks the OS for a free port with no TOCTOU race.
-    private static int FindAvailablePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        try
-        {
-            return ((IPEndPoint)listener.LocalEndpoint).Port;
-        }
-        finally
-        {
-            listener.Stop();
-        }
-    }
 
     private readonly struct OutgoingFrame
     {

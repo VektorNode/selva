@@ -8,7 +8,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const assertSafe = vi.fn(async (_url: string) => {});
 vi.mock('../safe-url.js', () => ({
-	assertSafeRemoteDefinitionUrl: (url: string) => assertSafe(url)
+	createRemoteDefinitionDispatcher: async (url: string) => {
+		await assertSafe(url);
+		return { destroy: async () => {} };
+	}
 }));
 
 import { createRemoteDefinitionFetcher, readBodyWithCap } from '../index.js';

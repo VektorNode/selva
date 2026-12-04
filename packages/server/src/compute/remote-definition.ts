@@ -2,12 +2,11 @@
  * Remote-definition fetch: SSRF-guarded, size-capped, timed, and TTL-cached.
  *
  * A solve can reference its `.gh` by remote URL instead of a stored blob, and
- * that URL is attacker-controllable — a share-token caller supplies
- * `definitionUrl`. Hence {@link assertSafeRemoteDefinitionUrl}, the early size
- * cap, and the deadline.
+ * the caller supplies that URL. The fetch pins the validated addresses and
+ * enforces a response size cap and deadline.
  */
 
-import { assertSafeRemoteDefinitionUrl } from './safe-url.js';
+import { createRemoteDefinitionDispatcher } from './safe-url.js';
 import { NoopLogger, type ILogger } from '@selvajs/platform';
 
 /** Injected limits — the app derives these from its env-resolved `ComputeLimits`. */
@@ -94,11 +93,12 @@ export function createRemoteDefinitionFetcher(
 		async load(url: string): Promise<Uint8Array> {
 			// Before the cache read, not after: a URL must never serve warm bytes
 			// without passing the guard.
-			await assertSafeRemoteDefinitionUrl(url, logger);
+			const dispatcher = await createRemoteDefinitionDispatcher(url, logger);
 
 			const now = config.now();
 			const cached = cache.get(url);
 			if (cached && now - cached.fetchedAt < config.cacheTtlMs) {
+				await dispatcher.destroy();
 				return cached.data;
 			}
 
@@ -106,10 +106,12 @@ export function createRemoteDefinitionFetcher(
 			const timeout = setTimeout(() => controller.abort(), config.fetchTimeoutMs);
 			let data: Uint8Array;
 			try {
-				const response = await fetch(url, {
+				const init = {
 					signal: controller.signal,
-					redirect: 'error'
-				});
+					redirect: 'error' as const,
+					dispatcher
+				};
+				const response = await fetch(url, init);
 				if (!response.ok) {
 					throw new Error(`HTTP ${response.status}: ${response.statusText}`);
 				}
@@ -124,6 +126,7 @@ export function createRemoteDefinitionFetcher(
 				data = await readBodyWithCap(response, config.maxBytes, controller);
 			} finally {
 				clearTimeout(timeout);
+				await dispatcher.destroy();
 			}
 
 			cache.set(url, { data, fetchedAt: now });

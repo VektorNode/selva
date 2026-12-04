@@ -148,7 +148,12 @@ export async function postSchemaFormData(
 
 	let response: Response;
 	try {
-		response = await fetch(schemaUrl, { method: 'POST', headers, body: formData });
+		response = await fetch(schemaUrl, {
+			method: 'POST',
+			headers,
+			body: formData,
+			redirect: 'error'
+		});
 	} catch (err) {
 		throw new SchemaExtractionError(
 			'unreachable',
@@ -335,6 +340,7 @@ export async function fetchScriptSources(
 	let response: Response;
 	try {
 		response = await fetch(new URL('/grasshopper/scripts', server.serverUrl), {
+			redirect: 'error',
 			method: 'POST',
 			headers,
 			body: form

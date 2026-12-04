@@ -62,7 +62,8 @@ export interface UserListItem extends AuthUser {
 	displayName?: string;
 }
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, parent }) => {
+	await parent();
 	if (!locals.user)
 		return {
 			projects: [],

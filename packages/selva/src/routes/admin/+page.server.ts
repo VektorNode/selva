@@ -39,7 +39,8 @@ async function loadAdminOrg(ctx: App.Locals['ctx'], log: ILogger): Promise<Admin
  * each panel still needs its own permission. The user-count tile is gated
  * on `manage_instance_users`; without it, the tile renders a placeholder.
  */
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, parent }) => {
+	await parent();
 	const ctx = locals.ctx;
 	const canSeeUserStats = ctx ? hasPermission(ctx, 'manage_instance_users') : false;
 	const canManageOrg = ctx ? hasPermission(ctx, 'manage_org_members') : false;

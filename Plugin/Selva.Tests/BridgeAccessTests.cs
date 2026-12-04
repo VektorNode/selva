@@ -5,12 +5,10 @@ namespace Selva.Tests;
 
 public class BridgeAccessTests
 {
-    private static readonly string[] Allowed = { "http://localhost:51234", "http://127.0.0.1:51234" };
+    private static readonly string[] Allowed = { "http://127.0.0.1:51234" };
 
     [Theory]
-    [InlineData("http://localhost:51234")]
     [InlineData("http://127.0.0.1:51234")]
-    [InlineData("HTTP://LOCALHOST:51234")]
     public void Origin_ServedByThisComponent_IsAllowed(string origin)
     {
         Assert.True(BridgeAccess.IsAllowedOrigin(origin, Allowed));
@@ -21,6 +19,7 @@ public class BridgeAccessTests
     [InlineData("")]
     [InlineData("null")]
     [InlineData("https://evil.example")]
+    [InlineData("http://localhost:51234")]
     [InlineData("http://localhost:5173")]
     [InlineData("http://localhost:51234.evil.example")]
     [InlineData("http://localhost:512345")]
@@ -32,9 +31,7 @@ public class BridgeAccessTests
     }
 
     [Theory]
-    [InlineData("localhost:51234")]
     [InlineData("127.0.0.1:51234")]
-    [InlineData("LocalHost:51234")]
     public void Host_LoopbackOnThisPort_IsAllowed(string host)
     {
         Assert.True(BridgeAccess.IsAllowedHost(host, 51234));
@@ -46,6 +43,7 @@ public class BridgeAccessTests
     [InlineData("")]
     [InlineData("evil.example:51234")]
     [InlineData("localhost")]
+    [InlineData("localhost:51234")]
     [InlineData("localhost:80")]
     [InlineData("localhost:51234.evil.example")]
     [InlineData("127.0.0.1.nip.io:51234")]
@@ -55,9 +53,9 @@ public class BridgeAccessTests
     }
 
     [Fact]
-    public void LoopbackOrigins_NameBothSpellingsOfLoopback()
+    public void LoopbackOrigins_UseTheListenerAddress()
     {
-        Assert.Equal(new[] { "http://localhost:5173", "http://127.0.0.1:5173" }, BridgeAccess.LoopbackOrigins(5173));
+        Assert.Equal(new[] { "http://127.0.0.1:5173" }, BridgeAccess.LoopbackOrigins(5173));
     }
 
     [Fact]

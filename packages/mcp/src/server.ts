@@ -363,7 +363,10 @@ export function createMcpServer(options: McpServerOptions): SelvaMcpServer {
 	async function verify(): Promise<void> {
 		const doFetch = options.fetch ?? fetch;
 		const url = options.baseUrl.replace(/\/$/, '') + (options.specPath ?? '/api/v1/openapi.json');
-		const res = await doFetch(url, { headers: { Authorization: `Bearer ${configuredKey()}` } });
+		const res = await doFetch(url, {
+			headers: { Authorization: `Bearer ${configuredKey()}` },
+			redirect: 'error'
+		});
 		if (!res.ok)
 			throw new Error(`Could not read the host's API document at ${url}: HTTP ${res.status}`);
 		const live = indexOperations(await res.json());

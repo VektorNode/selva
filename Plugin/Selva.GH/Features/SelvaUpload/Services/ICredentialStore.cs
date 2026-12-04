@@ -119,14 +119,7 @@ internal sealed class GuardedCredentialStore : ICredentialStore
 
     public void Delete(string origin)
     {
-        try
-        {
-            _inner.Delete(origin);
-        }
-        catch (Exception ex) when (IsPlatformFailure(ex))
-        {
-            // Left behind in the OS store; the accounts file no longer points at it.
-        }
+        _inner.Delete(origin);
     }
 
     private static bool IsPlatformFailure(Exception ex)

@@ -7,7 +7,7 @@ import type { IStorageProvider } from '@selvajs/platform';
  * storage provider for {@link STASH_TTL_MS}, so a link survives a restart and works on every
  * instance that shares the storage.
  *
- * A token is the only credential: whoever holds a file link can download it until it expires.
+ * File links are bearer credentials. Solve results and previews belong to their creator.
  */
 export interface StashEntry {
 	kind: 'file' | 'solve' | 'preview';
@@ -16,12 +16,13 @@ export interface StashEntry {
 	contentType: string;
 	data: Uint8Array;
 	expiresAt: number;
+	owner?: string;
 }
 
 export interface Stash {
 	put(entry: Omit<StashEntry, 'expiresAt'>): Promise<string>;
 	/** The entry, if it exists, has not expired and is of `kind`. */
-	get(token: string, kind: StashEntry['kind']): Promise<StashEntry | undefined>;
+	get(token: string, kind: StashEntry['kind'], owner?: string): Promise<StashEntry | undefined>;
 	/** Deletes every hour that holds only expired entries. Cheap when nothing is due. */
 	sweep(): Promise<void>;
 }
@@ -44,6 +45,7 @@ interface Meta {
 	name: string;
 	contentType: string;
 	expiresAt: number;
+	owner?: string;
 }
 
 export function createStash(storage: Storage, now: () => number = Date.now): Stash {
@@ -89,12 +91,13 @@ export function createStash(storage: Storage, now: () => number = Date.now): Sta
 	return {
 		sweep,
 
-		async put({ kind, name, contentType, data }) {
+		async put({ kind, name, contentType, data, owner }) {
+			if (kind !== 'file' && !owner) throw new Error('Missing stash owner.');
 			void sweep();
 			const hour = String(Math.floor(now() / HOUR_MS));
 			const id = randomBytes(24).toString('base64url');
 			const at = paths(hour, id);
-			const meta: Meta = { kind, name, contentType, expiresAt: now() + STASH_TTL_MS };
+			const meta: Meta = { kind, name, contentType, owner, expiresAt: now() + STASH_TTL_MS };
 			await storage.put(at.data, data, 'application/octet-stream');
 			await storage.put(
 				at.meta,
@@ -104,7 +107,7 @@ export function createStash(storage: Storage, now: () => number = Date.now): Sta
 			return `${hour}-${id}`;
 		},
 
-		async get(token, kind) {
+		async get(token, kind, owner) {
 			void sweep();
 			const match = TOKEN.exec(token);
 			if (!match) return undefined;
@@ -113,6 +116,7 @@ export function createStash(storage: Storage, now: () => number = Date.now): Sta
 			if (!rawMeta) return undefined;
 			const meta = JSON.parse(new TextDecoder().decode(rawMeta)) as Meta;
 			if (meta.kind !== kind || meta.expiresAt <= now()) return undefined;
+			if (kind !== 'file' && (!owner || meta.owner !== owner)) return undefined;
 			const data = await storage.get(at.data);
 			return data ? { ...meta, data } : undefined;
 		}

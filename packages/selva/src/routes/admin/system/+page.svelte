@@ -35,6 +35,7 @@
 			ALLOW_CROSS_ORG_PUBLIC: boolean;
 			ALLOW_ORG_COMPUTE_OVERRIDE: boolean;
 			ALLOW_ORG_CREATION: boolean;
+			ALLOW_REMOTE_DEFINITIONS: boolean;
 			ENABLE_PLATFORM_PROJECTS: boolean;
 			ENABLE_SHARING: boolean;
 		};

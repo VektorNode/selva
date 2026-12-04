@@ -36,7 +36,6 @@
 		"ws": "catalog:"
 	},
 	"dependencies": {
-		"@iconify/svelte": "catalog:",
 		"@selvajs/schemas": "workspace:*",
 		"@selvajs/ui": "workspace:*",
 		"@selvajs/visualization": "workspace:^",

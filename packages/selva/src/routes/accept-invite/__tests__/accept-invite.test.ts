@@ -22,9 +22,11 @@ import {
 	type TestProviders
 } from '#lib/server/__tests__/fixtures.js';
 import { POST as mintInvite } from '../../api/v1/orgs/[orgId]/invites/+server.js';
+import { POST as resendInvite } from '../../api/v1/orgs/[orgId]/invites/[id]/resend/+server.js';
 import { hashToken } from '#lib/server/invites/token.server.js';
 import { load, actions } from '../+page.server.js';
 import { findAuthUserByEmail } from '@selvajs/server/providers';
+import { env } from '#lib/server/env.js';
 
 let tp: TestProviders | null = null;
 
@@ -43,6 +45,7 @@ async function mintFor(tp: TestProviders, email = INVITEE): Promise<string> {
 	const { alice, acme } = await seedAcme(tp);
 	const aliceLocals = await actAs(tp, alice.id);
 	const res = await call(mintInvite, {
+		url: 'http://localhost/',
 		locals: aliceLocals,
 		params: { orgId: acme.id },
 		body: { email, orgRole: 'member', permissions: [] }
@@ -89,6 +92,36 @@ async function submit(
 }
 
 describe('accept-invite load', () => {
+	it('requires a trusted invite origin and uses the configured origin when present', async () => {
+		tp = await freshProviders();
+		const { alice, acme } = await seedAcme(tp);
+		const opts = {
+			url: 'https://request.test/',
+			locals: await actAs(tp, alice.id),
+			params: { orgId: acme.id },
+			body: { email: INVITEE, orgRole: 'member', permissions: [] }
+		};
+		const previousOrigin = env.ORIGIN;
+		try {
+			delete env.ORIGIN;
+			expect((await call(mintInvite, opts)).status).toBe(503);
+			env.ORIGIN = 'https://public.selva.test';
+			const created = await call(mintInvite, opts);
+			expect(created.status).toBe(201);
+			const invite = created.json as { id: string; acceptUrl: string };
+			expect(new URL(invite.acceptUrl).origin).toBe(env.ORIGIN);
+			const resendOpts = { ...opts, params: { orgId: acme.id, id: invite.id }, body: {} };
+			delete env.ORIGIN;
+			expect((await call(resendInvite, resendOpts)).status).toBe(503);
+			env.ORIGIN = 'https://public.selva.test';
+			const resent = await call(resendInvite, resendOpts);
+			expect(resent.status).toBe(201);
+			expect(new URL((resent.json as { acceptUrl: string }).acceptUrl).origin).toBe(env.ORIGIN);
+		} finally {
+			env.ORIGIN = previousOrigin;
+		}
+	});
+
 	it('resolves a freshly minted invite by hashing the raw URL token', async () => {
 		tp = await freshProviders();
 		const token = await mintFor(tp);
@@ -174,7 +207,7 @@ describe('accept-invite submit', () => {
 
 		const res = await submit(token, { password: 'short', confirm: 'short' });
 		expect(res.status).toBe(400);
-		expect(res.error).toMatch(/at least 8 characters/i);
+		expect(res.error).toMatch(/at least 15 characters/i);
 
 		// Nothing was created, and the invite is still usable.
 		expect(await tp.authUsers.findByEmail(INVITEE)).toBeNull();
@@ -364,6 +397,7 @@ describe('accept-invite grants platform permissions', () => {
 		await grantPlatformPermissions(tp, alice.id, ['instance_admin']);
 		const locals = await actAs(tp, alice.id);
 		const res = await call(mintInvite, {
+			url: 'http://localhost/',
 			locals,
 			params: { orgId: acme.id },
 			body: { email: INVITEE, orgRole: 'member', permissions }
@@ -458,6 +492,7 @@ describe('accept-invite for an existing account', () => {
 		await seedOrgMember(tp, { orgId: other.id, userId: dana.id, role: 'owner' });
 		const locals = await actAs(tp, dana.id);
 		const res = await call(mintInvite, {
+			url: 'http://localhost/',
 			locals,
 			params: { orgId: other.id },
 			body: { email, orgRole: 'member', permissions: [] }
@@ -538,6 +573,7 @@ describe('accept-invite for an existing account', () => {
 		const { alice, acme } = await seedAcme(tp);
 		const aliceLocals = await actAs(tp, alice.id);
 		const res = await call(mintInvite, {
+			url: 'http://localhost/',
 			locals: aliceLocals,
 			params: { orgId: acme.id },
 			body: { email: 'alice@acme.test', orgRole: 'member', permissions: [] }

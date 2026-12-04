@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getAuthProvider } from '#lib/server/providers.server.js';
-import { publicUrl } from '#lib/server/origin.js';
+import { trustedPublicOrigin } from '#lib/server/origin.js';
 import {
 	checkRateLimit,
 	recordFailedAttempt,
@@ -54,7 +54,10 @@ export const actions = {
 
 		// Forward `redirectTo` through to the callback so the user lands on
 		// their destination after clicking the link.
-		const callbackUrl = new URL('/auth/email/callback', publicUrl(url).origin);
+		const origin = trustedPublicOrigin(url);
+		if (!origin)
+			return fail(503, { error: 'Email sign-in requires a configured public URL (ORIGIN).' });
+		const callbackUrl = new URL('/auth/email/callback', origin);
 		const fromForm = typeof redirectTo === 'string' ? redirectTo : null;
 		const fromQuery = url.searchParams.get('redirectTo');
 		const safeDest = safeRedirectTarget(fromForm, '') || safeRedirectTarget(fromQuery, '');

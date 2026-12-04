@@ -24,6 +24,8 @@ const REFRESH_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 const loginRateLimiter = createLoginRateLimiter();
 
+export const reserveLoginAttempt = loginRateLimiter.reserve;
+
 export function checkRateLimit(
 	ip: string,
 	email?: string
@@ -81,12 +83,16 @@ export function cookiesAreSecure(): boolean {
 	if (override) return !['true', '1', 'yes', 'on'].includes(override);
 	return !(env.ORIGIN ?? '').startsWith('http://');
 }
+
+function cookieName(name: string, secure = cookiesAreSecure()): string {
+	return secure ? `__Host-${name}` : name;
+}
 // The token itself is always minted by the auth provider (local = HMAC,
 // Supabase = JWT) as part of `verifyLogin`; these helpers only handle cookies.
 export function setSessionCookie(cookies: Cookies, sessionToken: string): void {
 	const isSecure = cookiesAreSecure();
 
-	cookies.set(SESSION_COOKIE_NAME, sessionToken, {
+	cookies.set(cookieName(SESSION_COOKIE_NAME, isSecure), sessionToken, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
@@ -97,12 +103,13 @@ export function setSessionCookie(cookies: Cookies, sessionToken: string): void {
 
 /** Call before `destroySession` — logout needs the token to revoke it provider-side. */
 export function getSessionToken(cookies: Cookies): string | undefined {
-	return cookies.get(SESSION_COOKIE_NAME);
+	return cookies.get(cookieName(SESSION_COOKIE_NAME));
 }
 
 export function destroySession(cookies: Cookies): void {
-	cookies.delete(SESSION_COOKIE_NAME, { path: '/', secure: cookiesAreSecure() });
-	cookies.delete(REFRESH_COOKIE_NAME, { path: '/', secure: cookiesAreSecure() });
+	const secure = cookiesAreSecure();
+	cookies.delete(cookieName(SESSION_COOKIE_NAME, secure), { path: '/', secure });
+	cookies.delete(cookieName(REFRESH_COOKIE_NAME, secure), { path: '/', secure });
 }
 
 /**
@@ -112,7 +119,7 @@ export function destroySession(cookies: Cookies): void {
  */
 export function setRefreshCookie(cookies: Cookies, refreshToken: string): void {
 	const isSecure = cookiesAreSecure();
-	cookies.set(REFRESH_COOKIE_NAME, refreshToken, {
+	cookies.set(cookieName(REFRESH_COOKIE_NAME, isSecure), refreshToken, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
@@ -122,11 +129,12 @@ export function setRefreshCookie(cookies: Cookies, refreshToken: string): void {
 }
 
 export function getRefreshToken(cookies: Cookies): string | undefined {
-	return cookies.get(REFRESH_COOKIE_NAME);
+	return cookies.get(cookieName(REFRESH_COOKIE_NAME));
 }
 
 export function clearRefreshCookie(cookies: Cookies): void {
-	cookies.delete(REFRESH_COOKIE_NAME, { path: '/', secure: cookiesAreSecure() });
+	const secure = cookiesAreSecure();
+	cookies.delete(cookieName(REFRESH_COOKIE_NAME, secure), { path: '/', secure });
 }
 
 // ============================================================================

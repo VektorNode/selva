@@ -491,7 +491,9 @@ function setupToken(hmacKey) {
 }
 /** Where the operator claims the instance. `origin` has no trailing slash. */
 function setupUrl(origin, hmacKey) {
-	return `${origin.replace(/\/+$/, '')}/setup?token=${setupToken(hmacKey)}`;
+	let end = origin.length;
+	while (end > 0 && origin[end - 1] === '/') end--;
+	return `${origin.slice(0, end)}/setup?token=${setupToken(hmacKey)}`;
 }
 // ../server/src/config/settings.ts
 var flag = (key, label, description, impact) =>
@@ -786,6 +788,12 @@ var ENGINE_SETTINGS = composeManifest([
 		'ALLOW_ORG_COMPUTE_OVERRIDE',
 		'Orgs bring their own compute',
 		'Orgs may configure their own Rhino.Compute server.'
+	),
+	flag(
+		'ALLOW_REMOTE_DEFINITIONS',
+		'Remote definitions',
+		'Signed-in callers may send definitions from external URLs to Rhino.Compute.',
+		'Enable only when every signed-in user may run scripts on Compute.'
 	),
 	flag(
 		'ENABLE_SHARING',

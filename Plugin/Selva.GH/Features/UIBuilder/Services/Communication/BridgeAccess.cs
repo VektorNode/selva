@@ -83,7 +83,7 @@ internal static class BridgeAccess
 
     public static IReadOnlyList<string> LoopbackOrigins(int port)
     {
-        return new[] { $"http://localhost:{port}", $"http://127.0.0.1:{port}" };
+        return new[] { $"http://127.0.0.1:{port}" };
     }
 
     /// <summary>Browsers always send Origin on a WebSocket upgrade, so a missing one is refused.</summary>
@@ -108,25 +108,7 @@ internal static class BridgeAccess
     /// <summary>Stops DNS rebinding: a rebound name reaches 127.0.0.1, but the browser still sends that name.</summary>
     public static bool IsAllowedHost(string? host, int port)
     {
-        if (string.IsNullOrEmpty(host))
-        {
-            return false;
-        }
-
-        foreach (var allowed in LoopbackHosts(port))
-        {
-            if (string.Equals(host, allowed, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static string[] LoopbackHosts(int port)
-    {
-        return new[] { $"localhost:{port}", $"127.0.0.1:{port}" };
+        return string.Equals(host, $"127.0.0.1:{port}", StringComparison.Ordinal);
     }
 
     /// <param name="host">Null for a browser tab, <see cref="PanelHost" /> for the Rhino panel.</param>

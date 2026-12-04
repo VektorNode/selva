@@ -501,7 +501,7 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
 
         var baseUrl = _service.WebServer?.IsRunning == true
             ? _service.WebServer.BaseUrl
-            : $"http://localhost:{AppConfig.UIBuilder.DevServerPort}";
+            : $"http://127.0.0.1:{AppConfig.UIBuilder.DevServerPort}";
         var wsPort = _service.WebSocketTransport.WebSocketPort;
         if (DevMode.Enabled)
         {
