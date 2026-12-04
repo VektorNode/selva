@@ -85,7 +85,7 @@ test('add-password-admin writes nothing on a mismatch, a short password or a can
 	};
 	const cases = [
 		[[PASSWORD, 'something else'], /differ/],
-		[['short', 'short'], /at least 8/],
+		[['fourteen-chars', 'fourteen-chars'], /at least 15/],
 		[[null], /Cancelled/],
 		[[PASSWORD, null], /Cancelled/]
 	];

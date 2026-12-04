@@ -68,6 +68,8 @@ For browser sign-in, Selva asks for no `offline_access` and keeps no Entra refre
 
 **Two addresses** (say an Application Proxy URL outside and an internal name inside): list both in `ENTRA_ORIGINS`, leave `ORIGIN` unset, and set `PROTOCOL_HEADER` and `HOST_HEADER` so Selva sees the address the browser used. Your reverse proxy must set those headers itself and overwrite whatever the client sent. Selva refuses a sign-in from an address not in the list before it ever reaches Microsoft.
 
+**Behind a reverse proxy**, also set `ADDRESS_HEADER` and `XFF_DEPTH` ([Reverse proxy](../deployment/reverse-proxy.md)). Without them every request comes from the proxy's address, and the token endpoint MCP clients and the plugin renew through has one rate limit for all of them: one noisy client blocks everyone's renewal. Behind Application Proxy, all outside traffic still arrives from the connector's address.
+
 Selva refuses to start when `entra-links.json` belongs to another tenant: its links name other people.
 
 ## Part 3: Directory access

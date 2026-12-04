@@ -12,7 +12,8 @@ import { resolveProviders } from '../checks/config.js';
 import { requireDeploymentDir, resolveDeploymentDir } from '../paths.js';
 import { stillAnswering } from './pm2.js';
 
-const MIN_PASSWORD_LENGTH = 8;
+// The break-glass admin skips Entra's MFA, so its password carries the account alone.
+const MIN_PASSWORD_LENGTH = 15;
 
 const loadCores = () => import('../generated/entra.js');
 
