@@ -314,8 +314,13 @@ export async function tempDataPath(): Promise<string> {
 	return fs.mkdtemp(path.join(os.tmpdir(), 'selva-entra-'));
 }
 
-export function newProvider(fake: FakeEntra, dataPath: string): EntraAuthProvider {
+export function newProvider(
+	fake: FakeEntra,
+	dataPath: string,
+	opts: { passwordLogin?: boolean } = {}
+): EntraAuthProvider {
 	return new EntraAuthProvider({
+		...opts,
 		tenantId: TENANT,
 		clientId: CLIENT,
 		clientSecret: 'fake-secret',

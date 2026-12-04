@@ -75,7 +75,7 @@ describe('first sign-in', () => {
 
 	it('refuses a member whose UPN belongs to a password account', async () => {
 		const m = member('owner@tenant.example.test');
-		await provider.passwordAuth.createUserWithPassword('owner@tenant.example.test', 'pass12345678');
+		await provider.userStore.createUser('owner@tenant.example.test', 'pass12345678');
 		const warn = vi.fn();
 		provider = new EntraAuthProvider({
 			tenantId: TENANT,
@@ -239,7 +239,7 @@ describe('claims the provider keeps', () => {
 		await signIn(provider, fake, m.externalId);
 		expect((await provider.getUser(first!.user.id))?.email).toBe('new@tenant.example.test');
 
-		await provider.passwordAuth.createUserWithPassword('taken@tenant.example.test', 'pass12345678');
+		await provider.userStore.createUser('taken@tenant.example.test', 'pass12345678');
 		m.username = 'taken@tenant.example.test';
 		const third = await signIn(provider, fake, m.externalId);
 		expect(third).not.toBeNull();
@@ -343,5 +343,81 @@ describe('startup', () => {
 			);
 			expect(url.searchParams.get('redirect_uri')).toBe(`${origin}/auth/oauth/callback`);
 		}
+	});
+});
+
+describe('password sign-in switch', () => {
+	const ADMIN = 'break-glass@example.test';
+	const PASSWORD = 'pass12345678';
+
+	it('is off by default: no password sign-in, no invites, a password session is refused', async () => {
+		expect(provider.passwordAuth).toBeUndefined();
+		expect(provider.allowsInvites).toBe(false);
+
+		await provider.userStore.createUser(ADMIN, PASSWORD);
+		const on = newProvider(fake, dataPath, { passwordLogin: true });
+		const login = await on.passwordAuth!.verifyLogin(ADMIN, PASSWORD);
+		if (login.kind !== 'success') throw new Error('break-glass sign-in failed');
+
+		expect(await on.verifyToken(login.sessionToken)).toMatchObject({ email: ADMIN });
+		expect(await provider.verifyToken(login.sessionToken)).toBeNull();
+	});
+
+	it('still verifies an Entra user while the switch is off', async () => {
+		const result = await signIn(provider, fake, member().externalId);
+		expect(await provider.verifyToken(result!.sessionToken)).toMatchObject({
+			id: result!.user.id
+		});
+	});
+
+	it('refuses an Entra-linked account that has a password, and never creates one', async () => {
+		const on = newProvider(fake, dataPath, { passwordLogin: true });
+		const user = await on.userStore.createUser('linked@tenant.example.test', PASSWORD);
+		await on.linkStore.add({
+			oid: crypto.randomUUID(),
+			userId: user.id,
+			kind: 'member',
+			linkedAt: new Date().toISOString(),
+			linkedVia: 'signin',
+			managed: false,
+			disabledByDirectory: false,
+			roles: []
+		});
+
+		expect(await on.passwordAuth!.verifyLogin('linked@tenant.example.test', PASSWORD)).toEqual({
+			kind: 'failed',
+			reason: 'invalid_credentials'
+		});
+		expect((await on.userStore.findById(user.id))?.lastLoginAt).toBeUndefined();
+		await expect(on.passwordAuth!.createUserWithPassword(ADMIN, PASSWORD)).rejects.toMatchObject({
+			statusCode: 403
+		});
+		expect(on.passwordAuth!.registerUser).toBeUndefined();
+	});
+
+	it('reads ENTRA_PASSWORD_LOGIN from env and warns with a count when it is on', async () => {
+		const base = {
+			DATA_PATH: dataPath,
+			SELVA_HMAC_KEY: HMAC,
+			ENTRA_TENANT_ID: TENANT,
+			ENTRA_CLIENT_ID: CLIENT,
+			ENTRA_CLIENT_SECRET: 's',
+			ORIGIN: 'https://selva.example.test'
+		};
+		expect(EntraAuthProvider.fromEnv(base).passwordAuth).toBeUndefined();
+		expect(
+			EntraAuthProvider.fromEnv({ ...base, ENTRA_PASSWORD_LOGIN: 'false' }).passwordAuth
+		).toBeUndefined();
+
+		await provider.userStore.createUser(ADMIN, PASSWORD);
+		const warn = vi.fn();
+		const logger = { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as ILogger;
+		for (const value of ['true', '1', 'YES']) {
+			const on = EntraAuthProvider.fromEnv({ ...base, ENTRA_PASSWORD_LOGIN: value }, logger);
+			expect(on.passwordAuth).toBeDefined();
+		}
+		await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(3));
+		expect(warn.mock.calls[0][1]).toEqual({ passwordAccounts: 1 });
+		expect(JSON.stringify(warn.mock.calls)).not.toContain(ADMIN);
 	});
 });

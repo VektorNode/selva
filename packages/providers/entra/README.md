@@ -39,7 +39,8 @@ The Selva app already wires this for `SELVA_AUTH_PROVIDER=entra`. `fromEnv` read
 - **`oauth`** (`IOAuthAuth`): one provider, `azure`. The caller supplies state, nonce, PKCE challenge and the redirect URI; the provider refuses a redirect URI it wasn't configured with (`ProviderError` 400). The exchange checks issuer, tenant, audience, nonce and expiry of the ID token, then resolves the account.
 - **`directory`** (`IDirectory`): linked groups, group and user search, member lists, provisioning a person by hand, address follow-up, the last refresh and import. Graph calls need the admin's delegated token from a `purpose=directory` round trip; without one they answer `token_required`.
 - **`provisioning`** (`IProvisioning`): turns the stored `roles` claim into platform permissions and org roles through the role mapping. Default mapping: `Selva.Admin` → `instance_admin`.
-- **`passwordAuth`**: local's, unchanged.
+- **`passwordAuth`**: absent unless `passwordLogin` (`ENTRA_PASSWORD_LOGIN`) is on. Then local's sign-in for accounts with no Entra link; `createUserWithPassword` refuses (`ProviderError` 403), because only the CLI creates password accounts. With it off, `verifyToken` refuses sessions of unlinked accounts.
+- **`allowsInvites`**: `false`. The directory decides who has an account.
 
 The rules that use these (sign-in completion, reconcile, refresh, the directory admin cores) live in `@selvajs/server/provisioning`, not here: they work for any provider that implements the same interfaces.
 

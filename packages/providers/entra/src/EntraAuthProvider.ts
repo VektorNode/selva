@@ -50,16 +50,26 @@ export interface EntraAuthProviderConfig {
 	apiIdentifier?: string;
 	/** The wrapped local provider; `fromEnv` builds it so its key checks run. */
 	local?: LocalAuthProvider;
+	/**
+	 * `ENTRA_PASSWORD_LOGIN`: lets accounts with a password and no Entra link sign in at `/login`.
+	 * Off by default; it is the way back in when Microsoft sign-in is broken.
+	 */
+	passwordLogin?: boolean;
 }
 
 /**
- * Sign-in with Microsoft Entra ID next to local password sign-in. Identities live in local's
- * `auth-users.json`; this provider keeps the Entra side (links, linked groups, role mapping)
- * beside it, and mints the same 8-hour HMAC sessions local does.
+ * Sign-in with Microsoft Entra ID. Identities live in local's `auth-users.json`; this provider
+ * keeps the Entra side (links, linked groups, role mapping) beside it, and mints the same 8-hour
+ * HMAC sessions local does.
+ *
+ * The directory decides who has an account, so there are no invites. Password sign-in exists
+ * only while `passwordLogin` is on, and only for accounts with no Entra link: the password
+ * admin the CLI creates.
  */
 export class EntraAuthProvider implements IAuthProvider {
 	readonly name = 'Microsoft Entra ID';
-	readonly passwordAuth: IPasswordAuth;
+	readonly allowsInvites = false;
+	readonly passwordAuth?: IPasswordAuth;
 	readonly oauth: IOAuthAuth;
 	readonly directory: EntraDirectory;
 	readonly provisioning: EntraProvisioning;
@@ -75,6 +85,7 @@ export class EntraAuthProvider implements IAuthProvider {
 	private readonly tokens = new TokenStash();
 	private readonly accounts: EntraAccounts;
 	private readonly redirectUris: ReadonlySet<string>;
+	private readonly passwordLogin: boolean;
 	private readonly log?: ILogger;
 
 	static fromEnv(env: Record<string, string | undefined>, logger?: ILogger): EntraAuthProvider {
@@ -102,6 +113,7 @@ export class EntraAuthProvider implements IAuthProvider {
 			hmacSecret: required('SELVA_HMAC_KEY'),
 			dataPath,
 			apiIdentifier: env.ENTRA_API_IDENTIFIER?.trim() || undefined,
+			passwordLogin: isOn(env.ENTRA_PASSWORD_LOGIN),
 			logger,
 			local
 		});
@@ -120,7 +132,14 @@ export class EntraAuthProvider implements IAuthProvider {
 		const users = this.local.userStore;
 		if (!users) throw new Error('Entra needs DATA_PATH for auth-users.json');
 		this.userStore = users;
-		this.passwordAuth = this.local.passwordAuth;
+		this.passwordLogin = config.passwordLogin ?? false;
+		if (this.passwordLogin) {
+			this.passwordAuth = breakGlassPasswordAuth(this.local.passwordAuth, async (email) => {
+				const user = await users.findByEmail(email);
+				return !!user && !!(await this.linkStore.byUserId(user.id));
+			});
+			void this.warnPasswordLoginOn();
+		}
 
 		this.linkStore = new EntraLinkStore(
 			path.join(config.dataPath, 'entra-links.json'),
@@ -258,8 +277,33 @@ export class EntraAuthProvider implements IAuthProvider {
 		await this.provisioning.recordRoles(userId, roles);
 	}
 
-	verifyToken(token: string): Promise<AuthUser | null> {
-		return this.local.verifyToken(token);
+	/**
+	 * With password sign-in off, a session of an unlinked account is refused, so turning the
+	 * switch off ends the password admin's session at once. An Entra user is linked before the
+	 * callback mints their first session, so this never hits them.
+	 */
+	async verifyToken(token: string): Promise<AuthUser | null> {
+		const user = await this.local.verifyToken(token);
+		if (!user || this.passwordLogin) return user;
+		return (await this.linkStore.byUserId(user.id)) ? user : null;
+	}
+
+	/** Count only: addresses stay out of the log. */
+	private async warnPasswordLoginOn(): Promise<void> {
+		try {
+			const users = await this.userStore.listUsers();
+			let count = 0;
+			for (const u of users) {
+				if (u.disabled || (await this.linkStore.byUserId(u.id))) continue;
+				if ((await this.userStore.findById(u.id))?.passwordHash) count++;
+			}
+			this.log?.warn(
+				'ENTRA_PASSWORD_LOGIN is on: password sign-in is open. Turn it off once Microsoft sign-in works again.',
+				{ passwordAccounts: count }
+			);
+		} catch {
+			this.log?.warn('ENTRA_PASSWORD_LOGIN is on: password sign-in is open.');
+		}
 	}
 
 	getUser(id: string): Promise<AuthUser | null> {
@@ -299,6 +343,34 @@ export class EntraAuthProvider implements IAuthProvider {
 	touchLastLogin(id: string): Promise<void> {
 		return this.local.touchLastLogin(id);
 	}
+}
+
+function isOn(value: string | undefined): boolean {
+	return ['true', '1', 'yes'].includes(value?.trim().toLowerCase() ?? '');
+}
+
+/**
+ * Local's password sign-in, narrowed to the break-glass case: an account linked to Entra signs in
+ * through Microsoft only, and the web never creates a password account. The CLI's
+ * `add-password-admin` writes the user store directly.
+ */
+function breakGlassPasswordAuth(
+	local: IPasswordAuth,
+	isLinked: (email: string) => Promise<boolean>
+): IPasswordAuth {
+	return {
+		// Checked before local's, which stamps `lastLoginAt` on success.
+		async verifyLogin(email, password) {
+			if (await isLinked(email)) return { kind: 'failed', reason: 'invalid_credentials' };
+			return local.verifyLogin(email, password);
+		},
+		async createUserWithPassword() {
+			throw new ProviderError(
+				'Password accounts are created with `selva entra add-password-admin`, not in the web app.',
+				403
+			);
+		}
+	};
 }
 
 /** `<origin>/auth/oauth/callback` for each of `ENTRA_ORIGINS`, else for `ORIGIN`. */

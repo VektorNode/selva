@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe } from 'vitest';
 import {
+	runAuthCoreConformance,
 	runAuthProviderConformance,
 	runDirectoryConformance,
 	runEnableUserConformance,
@@ -38,13 +39,25 @@ async function seedMember(provider: EntraAuthProvider, fake: FakeEntra): Promise
 	return result.user.id;
 }
 
+runAuthCoreConformance({
+	name: 'EntraAuthProvider (password sign-in off)',
+	createProvider: () => ({ provider: newProvider(new FakeEntra(), dataPath), adminPassword: '' })
+});
+
+// With the switch on, the password side behaves as local's, except that the web never creates
+// a password account (403). The suite's user-management cases create theirs that way, so they
+// run against a facade whose `createUserWithPassword` writes the store, as the CLI does.
 runAuthProviderConformance({
-	name: 'EntraAuthProvider (password side)',
+	name: 'EntraAuthProvider (password sign-in on)',
 	createProvider: async () => {
-		const provider = newProvider(new FakeEntra(), dataPath);
-		const existing = await provider.passwordAuth.verifyLogin(ADMIN_EMAIL, ADMIN_PASSWORD);
-		if (existing.kind !== 'success') {
-			await provider.passwordAuth.createUserWithPassword(ADMIN_EMAIL, ADMIN_PASSWORD);
+		const entra = newProvider(new FakeEntra(), dataPath, { passwordLogin: true });
+		const createUserWithPassword = async (email: string, password: string) =>
+			(await entra.getUser((await entra.userStore.createUser(email, password)).id))!;
+		const provider = Object.assign(Object.create(entra) as EntraAuthProvider, {
+			passwordAuth: { ...entra.passwordAuth!, createUserWithPassword }
+		});
+		if ((await entra.passwordAuth!.verifyLogin(ADMIN_EMAIL, ADMIN_PASSWORD)).kind !== 'success') {
+			await createUserWithPassword(ADMIN_EMAIL, ADMIN_PASSWORD);
 		}
 		return { provider, adminEmail: ADMIN_EMAIL, adminPassword: ADMIN_PASSWORD };
 	},
@@ -54,10 +67,14 @@ runAuthProviderConformance({
 
 runEnableUserConformance({
 	name: 'EntraAuthProvider',
-	createProvider: () => ({ provider: newProvider(new FakeEntra(), dataPath) }),
+	createProvider: () => ({
+		provider: newProvider(new FakeEntra(), dataPath, { passwordLogin: true })
+	}),
 	createUser: async (provider) => {
 		const email = `enable-${crypto.randomUUID()}@example.test`;
-		const user = await provider.passwordAuth!.createUserWithPassword(email, 'pass12345678');
+		const user = (await provider.getUser(
+			(await (provider as EntraAuthProvider).userStore.createUser(email, 'pass12345678')).id
+		))!;
 		return {
 			userId: user.id,
 			signIn: async () => {
