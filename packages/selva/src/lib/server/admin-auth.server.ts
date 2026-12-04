@@ -81,6 +81,15 @@ export function cookiesAreSecure(): boolean {
 	if (override) return !['true', '1', 'yes', 'on'].includes(override);
 	return !(env.ORIGIN ?? '').startsWith('http://');
 }
+
+/**
+ * `__Host-<name>` whenever cookies are secure. The prefix makes the browser refuse the cookie
+ * from a sibling subdomain (`Domain=`), so another host under the same domain can't plant one.
+ * Browsers also refuse it over plain http, hence the unprefixed name there.
+ */
+export function hostCookieName(name: string): string {
+	return cookiesAreSecure() ? `__Host-${name}` : name;
+}
 // The token itself is always minted by the auth provider (local = HMAC,
 // Supabase = JWT) as part of `verifyLogin`; these helpers only handle cookies.
 export function setSessionCookie(cookies: Cookies, sessionToken: string): void {
@@ -117,7 +126,7 @@ const IDP_MARKER_COOKIE = 'selva_idp';
 const IDP_MARKER_MAX_AGE_S = 30 * 24 * 60 * 60;
 
 export function setIdpMarker(cookies: Cookies): void {
-	cookies.set(IDP_MARKER_COOKIE, 'oidc', {
+	cookies.set(hostCookieName(IDP_MARKER_COOKIE), 'oidc', {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
@@ -126,13 +135,20 @@ export function setIdpMarker(cookies: Cookies): void {
 	});
 }
 
+// The unprefixed name is still read and cleared: markers set before the prefix live 30 days.
 export function hasIdpMarker(cookies: Pick<Cookies, 'get'>): boolean {
-	return cookies.get(IDP_MARKER_COOKIE) === 'oidc';
+	return (
+		cookies.get(hostCookieName(IDP_MARKER_COOKIE)) === 'oidc' ||
+		cookies.get(IDP_MARKER_COOKIE) === 'oidc'
+	);
 }
 
 export function clearIdpMarker(cookies: Cookies): void {
-	if (cookies.get(IDP_MARKER_COOKIE) === undefined) return;
-	cookies.delete(IDP_MARKER_COOKIE, { path: '/', secure: cookiesAreSecure() });
+	for (const name of new Set([hostCookieName(IDP_MARKER_COOKIE), IDP_MARKER_COOKIE])) {
+		if (cookies.get(name) !== undefined) {
+			cookies.delete(name, { path: '/', secure: cookiesAreSecure() });
+		}
+	}
 }
 
 /**

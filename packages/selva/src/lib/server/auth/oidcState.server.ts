@@ -11,7 +11,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Cookies } from '@sveltejs/kit';
 import { env } from '#lib/server/env.js';
-import { cookiesAreSecure } from '#lib/server/admin-auth.server.js';
+import { cookiesAreSecure, hostCookieName } from '#lib/server/admin-auth.server.js';
 
 export const OIDC_PURPOSES = ['signin', 'directory'] as const;
 export type OidcPurpose = (typeof OIDC_PURPOSES)[number];
@@ -32,11 +32,16 @@ interface Sealed {
 	v: string;
 	r: string;
 	p: OidcPurpose;
+	/** Expiry, epoch ms. Signed with the rest, so the cookie's max age isn't the only limit. */
+	e: number;
 }
 
 const COOKIE_PREFIX = 'oauth_state_';
 // A consent screen or MFA prompt takes a while; a stolen cookie is worthless after this.
 const MAX_AGE_S = 10 * 60;
+
+const expiry = () => Date.now() + MAX_AGE_S * 1000;
+const live = (e: unknown) => typeof e === 'number' && Date.now() < e;
 
 const random = () => randomBytes(32).toString('base64url');
 
@@ -76,10 +81,11 @@ export function storeOidcRoundTrip(cookies: Cookies, trip: OidcRoundTrip): void 
 		n: trip.nonce,
 		v: trip.codeVerifier,
 		r: trip.redirectTo,
-		p: trip.purpose
+		p: trip.purpose,
+		e: expiry()
 	};
 	const payload = Buffer.from(JSON.stringify(sealed)).toString('base64url');
-	cookies.set(COOKIE_PREFIX + trip.purpose, `${payload}.${sign(payload)}`, {
+	cookies.set(hostCookieName(COOKIE_PREFIX + trip.purpose), `${payload}.${sign(payload)}`, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
@@ -99,7 +105,7 @@ export function consumeOidcRoundTrip(
 	const purpose = OIDC_PURPOSES.find((p) => state?.startsWith(`${p}.`));
 	if (!state || !purpose) return null;
 
-	const name = COOKIE_PREFIX + purpose;
+	const name = hostCookieName(COOKIE_PREFIX + purpose);
 	const raw = cookies.get(name);
 	cookies.delete(name, { path: '/', secure: cookiesAreSecure() });
 	if (!raw) return null;
@@ -113,7 +119,12 @@ export function consumeOidcRoundTrip(
 	} catch {
 		return null;
 	}
-	if (sealed.p !== purpose || typeof sealed.s !== 'string' || !sameText(sealed.s, state)) {
+	if (
+		sealed.p !== purpose ||
+		!live(sealed.e) ||
+		typeof sealed.s !== 'string' ||
+		!sameText(sealed.s, state)
+	) {
 		return null;
 	}
 	return {
@@ -148,6 +159,7 @@ interface SealedBroker {
 	v: string;
 	u: string;
 	q: string;
+	e: number;
 }
 
 const BROKER_COOKIE = `${COOKIE_PREFIX}broker`;
@@ -176,12 +188,13 @@ export function storeBrokerRoundTrip(cookies: Cookies, trip: BrokerRoundTrip): b
 		s: trip.state,
 		v: trip.codeVerifier,
 		u: trip.userId,
-		q: trip.query
+		q: trip.query,
+		e: expiry()
 	};
 	const payload = Buffer.from(JSON.stringify(sealed)).toString('base64url');
 	const value = `${payload}.${sign(payload)}`;
 	if (value.length > MAX_COOKIE_BYTES) return false;
-	cookies.set(BROKER_COOKIE, value, {
+	cookies.set(hostCookieName(BROKER_COOKIE), value, {
 		path: '/',
 		httpOnly: true,
 		sameSite: 'lax',
@@ -197,8 +210,9 @@ export function consumeBrokerRoundTrip(
 	state: string | null
 ): Omit<BrokerRoundTrip, 'codeChallenge'> | null {
 	if (!state || !isBrokerState(state)) return null;
-	const raw = cookies.get(BROKER_COOKIE);
-	cookies.delete(BROKER_COOKIE, { path: '/', secure: cookiesAreSecure() });
+	const name = hostCookieName(BROKER_COOKIE);
+	const raw = cookies.get(name);
+	cookies.delete(name, { path: '/', secure: cookiesAreSecure() });
 	if (!raw) return null;
 
 	const [payload, mac, extra] = raw.split('.');
@@ -212,6 +226,7 @@ export function consumeBrokerRoundTrip(
 	}
 	if (
 		sealed.p !== 'broker' ||
+		!live(sealed.e) ||
 		typeof sealed.s !== 'string' ||
 		typeof sealed.v !== 'string' ||
 		typeof sealed.u !== 'string' ||

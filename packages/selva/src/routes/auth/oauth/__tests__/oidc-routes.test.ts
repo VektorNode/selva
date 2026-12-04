@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	call,
 	freshProviders,
@@ -293,5 +293,40 @@ describe('/auth/oauth/callback', () => {
 
 		expect((await finish(jar, `code=admin-code&state=${directoryState}`)).location).toBe('/admin');
 		expect((await finish(jar, `code=new-code&state=${signinState}`)).location).toBe('/projects');
+	});
+});
+
+describe('round-trip cookie', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllEnvs();
+	});
+
+	it('is refused once its signed expiry has passed, whatever the cookie jar kept', async () => {
+		const { shim } = await setup();
+		shim.codes.set('good', 'new@selva.test');
+		const jar = new Map<string, string>();
+		const state = await begin(jar, 'provider=azure');
+
+		const later = Date.now() + 11 * 60 * 1000;
+		vi.spyOn(Date, 'now').mockReturnValue(later);
+
+		expect((await finish(jar, `code=good&state=${state}`)).status).toBe(400);
+		expect(shim.exchanges).toEqual([]);
+	});
+
+	it('is named __Host-… when cookies are secure, and still completes', async () => {
+		const { shim } = await setup();
+		vi.stubEnv('NODE_ENV', 'production');
+		shim.codes.set('good', 'new@selva.test');
+		const jar = new Map<string, string>();
+		const state = await begin(jar, 'provider=azure');
+
+		expect(jar.has('__Host-oauth_state_signin')).toBe(true);
+		expect(jar.has('oauth_state_signin')).toBe(false);
+
+		const res = await finish(jar, `code=good&state=${state}`);
+		expect(res.status).toBe(303);
+		expect(jar.get('__Host-selva_idp')).toBe('oidc');
 	});
 });
