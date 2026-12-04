@@ -14,7 +14,7 @@ import {
 	parseAddPasswordAdminArgs,
 	refusal
 } from '../commands/entra.js';
-import * as cores from '../generated/entra.js';
+import * as cores from '../../dist/entra.js';
 
 const silent = () => Promise.reject(new Error('ECONNREFUSED'));
 const answering = () => Promise.resolve({ ok: true });
@@ -136,7 +136,7 @@ test('the import report lists each conflict by id and reason', () => {
 	assert.match(text, /u3 {2}the entry has neither a UPN nor an email/);
 });
 
-// The bundled cores, against real files: proves `generated/entra.js` runs without dependencies.
+// The bundled cores, against real files.
 
 const KEYS = {
 	SELVA_HMAC_KEY: 'test-hmac-key-32-chars-min-length',

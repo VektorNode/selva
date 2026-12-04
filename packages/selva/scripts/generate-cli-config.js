@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Bundle the config manifest and the pure logic over it into the CLI, which
-// ships without dependencies. Run after changing a setting in any slice:
+// Bundle the config manifest and Entra commands without runtime workspace dependencies.
+// Run after changing a config setting:
 //   pnpm --filter @selvajs/selva generate:cli-config
-// A test in this package fails when the bundled copy is out of date.
+// The CLI build uses --entra-only to leave the checked-in config bundle alone.
 //
 // One build per entry: a shared chunk would be a third file the CLI must carry,
 // and `entra.js` is loaded only by `selva entra`.
@@ -12,14 +12,13 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const outDir = resolve(here, '../../cli/src/generated');
+const cliDir = resolve(here, '../../cli');
+const entra = { entry: 'cli-entra-entry.ts', dir: 'dist', fileName: 'entra.js' };
+const entries = process.argv.includes('--entra-only')
+	? [entra]
+	: [{ entry: 'cli-entry.ts', dir: 'src/generated', fileName: 'config.js' }, entra];
 
-const ENTRIES = [
-	['cli-entry.ts', 'config.js'],
-	['cli-entra-entry.ts', 'entra.js']
-];
-
-for (const [entry, fileName] of ENTRIES) {
+for (const { entry, dir, fileName } of entries) {
 	await build({
 		configFile: false,
 		logLevel: 'warn',
@@ -27,7 +26,7 @@ for (const [entry, fileName] of ENTRIES) {
 		ssr: { noExternal: true, resolve: { conditions: ['selva-source', 'node', 'import'] } },
 		build: {
 			ssr: resolve(here, '../src/lib/server/config', entry),
-			outDir,
+			outDir: resolve(cliDir, dir),
 			emptyOutDir: false,
 			minify: false,
 			target: 'node24',
@@ -41,5 +40,5 @@ for (const [entry, fileName] of ENTRIES) {
 			}
 		}
 	});
-	console.log(`✓ packages/cli/src/generated/${fileName}`);
+	console.log(`✓ packages/cli/${dir}/${fileName}`);
 }
