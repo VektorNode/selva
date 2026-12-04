@@ -175,10 +175,18 @@ describe('refresh_token grant', () => {
 	});
 
 	it('refuses an envelope from another client, another origin or with a changed byte', async () => {
-		const oauth = server(fakeBroker().broker);
+		const now = Date.now();
+		const oauth = createOAuthServer({
+			origin: ORIGIN,
+			secret: SECRET,
+			broker: fakeBroker().broker,
+			now: () => now
+		});
 		const { clientId, refreshToken } = await envelope(oauth);
-		const other = oauth.register({ redirect_uris: [REDIRECT] }).body.client_id as string;
+		const other = oauth.register({ client_name: 'Other client', redirect_uris: [REDIRECT] }).body
+			.client_id as string;
 
+		expect(other).not.toBe(clientId);
 		expect((await oauth.exchange(refreshForm(other, refreshToken))).body.error).toBe(
 			'invalid_grant'
 		);
