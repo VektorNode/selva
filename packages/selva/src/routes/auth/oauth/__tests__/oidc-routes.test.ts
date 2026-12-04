@@ -244,6 +244,9 @@ describe('/auth/oauth/callback', () => {
 			expect(res.location).toBe('/admin');
 			expect(jar.get('admin_session')).toBe(session);
 			expect(shim.exchanges[0].exchange?.extraScopes).toEqual(['directory.read']);
+			// The adapter refuses any other account before it creates or links one.
+			const admin = await tp.authUsers.findByEmail('admin@selva.test');
+			expect(shim.exchanges[0].exchange?.expectedUserId).toBe(admin!.id);
 		});
 
 		it('another account than the signed-in one → 403, no session change', async () => {

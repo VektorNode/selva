@@ -71,12 +71,14 @@ export const GET: RequestHandler = async (event) => {
 				codeVerifier: trip.codeVerifier,
 				nonce: trip.nonce,
 				redirectUri: publicUrl(url).origin + OIDC_CALLBACK_PATH,
-				extraScopes: directoryTrip ? getAuthProvider().directory?.consentScopes : undefined
+				extraScopes: directoryTrip ? getAuthProvider().directory?.consentScopes : undefined,
+				expectedUserId: holder?.user.id
 			})
 		: null;
 	if (!result) failed('failed');
 
 	if (directoryTrip) {
+		// The adapter refuses another account before it touches it; this catches one that doesn't.
 		if (result.user.id !== holder!.user.id) {
 			apiError(403, ApiErrorCode.FORBIDDEN, 'Use the account you are signed in with.');
 		}

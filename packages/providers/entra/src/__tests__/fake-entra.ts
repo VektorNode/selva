@@ -242,7 +242,7 @@ export class FakeEntra {
 			return json(listing(url, hits.map(graphUser)));
 		}
 		if (parts[0] === 'users') {
-			const user = this.users.get(decodeURIComponent(parts[1]));
+			const user = this.users.get(decodeURIComponent(parts[1]).toLowerCase());
 			return user
 				? json(graphUser(user))
 				: json({ error: { code: 'Request_ResourceNotFound' } }, 404);
@@ -253,7 +253,7 @@ export class FakeEntra {
 			);
 			return json(listing(url, hits.map(graphGroup)));
 		}
-		const group = this.groups.get(decodeURIComponent(parts[1] ?? ''));
+		const group = this.groups.get(decodeURIComponent(parts[1] ?? '').toLowerCase());
 		if (!group) return json({ error: { code: 'Request_ResourceNotFound' } }, 404);
 		if (parts[2] === 'members') {
 			if (this.failingMemberReads.has(group.externalId)) {
@@ -337,7 +337,12 @@ export async function signIn(
 	provider: EntraAuthProvider,
 	fake: FakeEntra,
 	oid: string,
-	opts: { extraScopes?: string[]; claims?: Record<string, unknown>; nonce?: string } = {}
+	opts: {
+		extraScopes?: string[];
+		claims?: Record<string, unknown>;
+		nonce?: string;
+		expectedUserId?: string;
+	} = {}
 ) {
 	const nonce = opts.nonce ?? `nonce-${oid}`;
 	const code = fake.issueCode(oid, nonce, opts.claims);
@@ -345,7 +350,8 @@ export async function signIn(
 		codeVerifier: 'verifier',
 		nonce,
 		redirectUri: REDIRECT,
-		...(opts.extraScopes ? { extraScopes: opts.extraScopes } : {})
+		...(opts.extraScopes ? { extraScopes: opts.extraScopes } : {}),
+		...(opts.expectedUserId ? { expectedUserId: opts.expectedUserId } : {})
 	});
 }
 

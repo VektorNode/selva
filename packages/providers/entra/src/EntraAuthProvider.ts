@@ -220,6 +220,18 @@ export class EntraAuthProvider implements IAuthProvider {
 		const upn = claims.preferred_username?.trim();
 		const email = kind === 'member' ? upn : claims.email?.trim() || upn;
 		const { tid, oid } = claims;
+		if (exchange.expectedUserId !== undefined) {
+			const link = await this.linkStore.byOid(oid);
+			if (link?.userId !== exchange.expectedUserId) {
+				this.log?.warn('Entra round trip came back with another account', {
+					tid,
+					oid,
+					userId: exchange.expectedUserId,
+					reason: 'account_mismatch'
+				});
+				return null;
+			}
+		}
 		if (!email) {
 			this.log?.warn('Entra sign-in without a usable address', { tid, oid });
 			return null;

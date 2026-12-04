@@ -35,6 +35,12 @@ export interface OAuthCodeExchange {
 	redirectUri: string;
 	/** Same list the authorize request carried. */
 	extraScopes?: readonly string[];
+	/**
+	 * The Selva user who must come back from the IdP, for a round trip that only re-consents an
+	 * account that is already signed in. Any other account returns `null` before the adapter
+	 * creates, links or updates anything.
+	 */
+	expectedUserId?: string;
 }
 
 export interface OAuthExchangeResult {

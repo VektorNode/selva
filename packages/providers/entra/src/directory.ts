@@ -19,6 +19,12 @@ import { GRAPH, searchTerm, type GraphClient } from './graph.js';
 import type { EntraConfigStore, EntraLinkStore, StoredLink } from './stores.js';
 import type { TokenStash } from './tokens.js';
 
+/**
+ * Entra object ids. Graph also answers `/users/{UPN}` and a GUID in any case, but links and
+ * `memberOf` carry the lowercase GUID, so anything else stored as an id would never match.
+ */
+const OBJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 interface GraphUser {
 	id: string;
 	displayName?: string | null;
@@ -171,6 +177,8 @@ export class EntraDirectory implements IDirectory {
 		actorId: string,
 		externalId: string
 	): Promise<DirectoryResult<{ user: AuthUser; created: boolean }>> {
+		if (!OBJECT_ID.test(externalId)) return { ok: false, reason: 'not_found' };
+		externalId = externalId.toLowerCase();
 		const linked = await this.deps.links.byOid(externalId);
 		if (linked) {
 			const user = await this.deps.toAuthUser(linked.userId);
@@ -189,7 +197,7 @@ export class EntraDirectory implements IDirectory {
 		if (!email) return { ok: false, reason: 'not_found' };
 
 		const outcome = await this.deps.accounts.resolve({
-			oid: externalId,
+			oid: read.value.id.toLowerCase(),
 			kind: 'unknown',
 			upn: guest ? undefined : upn,
 			email,
@@ -265,6 +273,7 @@ export class EntraDirectory implements IDirectory {
 		actorId: string,
 		externalId: string
 	): Promise<DirectoryResult<LinkedDirectoryGroup>> {
+		if (!OBJECT_ID.test(externalId)) return { ok: false, reason: 'not_found' };
 		const token = this.deps.tokens.directoryToken(actorId);
 		if (!token) return TOKEN_REQUIRED;
 		const group = await this.deps.graph.get<GraphGroup>(
@@ -282,9 +291,10 @@ export class EntraDirectory implements IDirectory {
 		if (!members.ok) return members;
 
 		const now = new Date().toISOString();
+		const id = group.value.id.toLowerCase();
 		const stored = await this.deps.config.upsertLinkedGroup({
-			externalId,
-			displayName: group.value.displayName ?? externalId,
+			externalId: id,
+			displayName: group.value.displayName ?? id,
 			nameSyncedAt: now,
 			linkedAt: now,
 			linkedBy: actorId

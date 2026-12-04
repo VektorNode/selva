@@ -421,3 +421,72 @@ describe('password sign-in switch', () => {
 		expect(JSON.stringify(warn.mock.calls)).not.toContain(ADMIN);
 	});
 });
+
+describe('directory round trip with another account', () => {
+	it('returns null before it creates, links or keeps a token for the other account', async () => {
+		const admin = member('admin@tenant.example.test');
+		const adminId = (await signIn(provider, fake, admin.externalId))!.user.id;
+		const other = member('other@tenant.example.test');
+
+		const result = await signIn(provider, fake, other.externalId, {
+			extraScopes: DIRECTORY_SCOPES,
+			expectedUserId: adminId
+		});
+
+		expect(result).toBeNull();
+		expect(await provider.userStore.findByEmail('other@tenant.example.test')).toBeNull();
+		expect(await provider.linkStore.byOid(other.externalId)).toBeNull();
+		expect(provider.directory.hasDirectoryToken(adminId)).toBe(false);
+	});
+
+	it('lets the expected account through', async () => {
+		const admin = member('admin2@tenant.example.test');
+		const adminId = (await signIn(provider, fake, admin.externalId))!.user.id;
+		const result = await signIn(provider, fake, admin.externalId, {
+			extraScopes: DIRECTORY_SCOPES,
+			expectedUserId: adminId
+		});
+		expect(result?.user.id).toBe(adminId);
+		expect(provider.directory.hasDirectoryToken(adminId)).toBe(true);
+	});
+});
+
+describe('directory ids', () => {
+	async function adminWithToken() {
+		const admin = member('dir-admin@tenant.example.test');
+		const id = (await signIn(provider, fake, admin.externalId))!.user.id;
+		await signIn(provider, fake, admin.externalId, { extraScopes: DIRECTORY_SCOPES });
+		return id;
+	}
+
+	it('stores the id Graph answers with, lowercase, for a person and a group', async () => {
+		const actor = await adminWithToken();
+		const person = member('picked@tenant.example.test');
+		const groupId = crypto.randomUUID();
+		fake.addGroup({ externalId: groupId, displayName: 'Picked', members: [] });
+
+		const provisioned = await provider.directory.provisionUser(
+			actor,
+			person.externalId.toUpperCase()
+		);
+		expect(provisioned.ok).toBe(true);
+		expect(await provider.linkStore.byOid(person.externalId)).not.toBeNull();
+
+		const linked = await provider.directory.linkGroup(actor, groupId.toUpperCase());
+		expect(linked).toMatchObject({ ok: true, value: { externalId: groupId } });
+	});
+
+	it('refuses a sign-in name or anything else that is not an object id', async () => {
+		const actor = await adminWithToken();
+		member('by-name@tenant.example.test');
+		expect(await provider.directory.provisionUser(actor, 'by-name@tenant.example.test')).toEqual({
+			ok: false,
+			reason: 'not_found'
+		});
+		expect(await provider.directory.linkGroup(actor, 'Selva users')).toEqual({
+			ok: false,
+			reason: 'not_found'
+		});
+		expect(await provider.userStore.findByEmail('by-name@tenant.example.test')).toBeNull();
+	});
+});
