@@ -15,7 +15,7 @@ import type {
 import { ProviderError } from '@selvajs/platform';
 import type { LocalAuthUserStore } from '@selvajs/local-provider';
 import { isGuestUpn, type EntraAccounts } from './accounts.js';
-import { GRAPH, searchTerm, type GraphClient } from './graph.js';
+import { searchTerm, type GraphClient } from './graph.js';
 import type { EntraConfigStore, EntraLinkStore, StoredLink } from './stores.js';
 import type { TokenStash } from './tokens.js';
 
@@ -61,9 +61,13 @@ const DIRECTORY_SCOPES = [
  * The cursor is Graph's `@odata.nextLink`. It comes back from the browser, so it must stay on
  * the collection it was issued for: the admin's token is sent wherever it points.
  */
-function pageUrl(collection: '/users' | '/groups', cursor: string | undefined): string | null {
+function pageUrl(
+	graph: string,
+	collection: '/users' | '/groups',
+	cursor: string | undefined
+): string | null {
 	if (cursor === undefined) return null;
-	if (!cursor.startsWith(`${GRAPH}${collection}?`)) {
+	if (!cursor.startsWith(`${graph}${collection}?`)) {
 		throw new ProviderError('Invalid page cursor.', 400);
 	}
 	return cursor;
@@ -117,7 +121,7 @@ export class EntraDirectory implements IDirectory {
 			: '';
 		const result = await this.deps.graph.get<GraphPage<GraphUser>>(
 			token,
-			pageUrl('/users', cursor) ??
+			pageUrl(this.deps.graph.base, '/users', cursor) ??
 				`/users?$select=id,displayName,mail,userPrincipalName${search}${PAGE_QUERY}`
 		);
 		if (!result.ok) return result;
@@ -254,7 +258,7 @@ export class EntraDirectory implements IDirectory {
 		const search = q ? `&$search="displayName:${q}"` : '';
 		const result = await this.deps.graph.get<GraphPage<GraphGroup>>(
 			token,
-			pageUrl('/groups', cursor) ??
+			pageUrl(this.deps.graph.base, '/groups', cursor) ??
 				`/groups?$select=id,displayName,mail,visibility${search}${PAGE_QUERY}`
 		);
 		if (!result.ok) return result;

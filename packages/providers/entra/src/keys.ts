@@ -5,8 +5,8 @@ import {
 	type JSONWebKeySet,
 	type JWTVerifyOptions
 } from 'jose';
+import { MICROSOFT_ENDPOINTS } from './endpoints.js';
 
-export const LOGIN = 'https://login.microsoftonline.com';
 const JWKS_MAX_AGE_MS = 60 * 60 * 1000;
 /**
  * The least time between two reads forced by an unknown `kid`. Anyone can send a token with a
@@ -26,11 +26,21 @@ export class EntraKeys {
 	private inFlight: Promise<KeySet> | null = null;
 	private lastForcedAt = Number.NEGATIVE_INFINITY;
 
+	/** `<login>/<tenant>`: the base of every sign-in URL, and with `/v2.0` the issuer. */
+	readonly authority: string;
+
 	constructor(
-		private readonly tenantId: string,
+		tenantId: string,
 		private readonly fetchImpl: typeof fetch,
-		private readonly now: () => number = Date.now
-	) {}
+		private readonly now: () => number = Date.now,
+		login: string = MICROSOFT_ENDPOINTS.login
+	) {
+		this.authority = `${login}/${tenantId}`;
+	}
+
+	get issuer(): string {
+		return `${this.authority}/v2.0`;
+	}
 
 	async verify(token: string, options: JWTVerifyOptions) {
 		try {
@@ -67,7 +77,7 @@ export class EntraKeys {
 	}
 
 	private async fetchKeys(): Promise<KeySet> {
-		const res = await this.fetchImpl(`${LOGIN}/${this.tenantId}/discovery/v2.0/keys`);
+		const res = await this.fetchImpl(`${this.authority}/discovery/v2.0/keys`);
 		if (!res.ok) throw new Error(`Entra keys answered ${res.status}`);
 		const set = createLocalJWKSet((await res.json()) as JSONWebKeySet);
 		this.jwks = { set, fetchedAt: this.now() };

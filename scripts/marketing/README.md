@@ -58,7 +58,7 @@ node scripts/marketing/serve.mjs     # the app on :5373, data in .selva-data/mar
 node scripts/marketing/app.mjs       # seed a made-up studio, then the stills
 ```
 
-`serve.mjs` never touches `pnpm dev:local`'s data. Delete `.selva-data/marketing` to start over.
+`serve.mjs` never touches `pnpm sandbox`'s data. Delete `.selva-data/marketing` to start over.
 
 The library is empty until definitions are uploaded, and an upload goes through Rhino.Compute:
 start `pnpm compute:local`, register it at `/admin/compute`, and upload from there. Close Rhino

@@ -6,13 +6,15 @@ import { kit } from './kit.config.js';
 
 // The server reads process.env (#lib/server/env.ts), which the deployed app is started with.
 // Under `vite dev` SvelteKit keeps .env to itself, so load it here; a value already in the
-// environment (dev-provider.mjs sets DATA_PATH) wins over the file, as it does in production.
+// environment wins over the file, as it does in production. `pnpm sandbox` passes a complete
+// environment and sets SELVA_SANDBOX: a personal .env must not leak into it.
 const envDir = fileURLToPath(new URL('.', import.meta.url));
 
 function loadDotenvIntoProcess(): Plugin {
 	return {
 		name: 'selva:dotenv',
 		config(_, { mode }) {
+			if (process.env.SELVA_SANDBOX) return;
 			for (const [key, value] of Object.entries(loadEnv(mode, envDir, ''))) {
 				process.env[key] ??= value;
 			}

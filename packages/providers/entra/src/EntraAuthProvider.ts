@@ -18,6 +18,7 @@ import { EntraAccounts } from './accounts.js';
 import { EntraDirectory } from './directory.js';
 import { GraphClient } from './graph.js';
 import { EntraBearerAuth } from './bearer.js';
+import { devEndpoints, type EntraEndpoints } from './endpoints.js';
 import { EntraKeys } from './keys.js';
 import { EntraOidc, SIGN_IN_SCOPES, type IdTokenClaims } from './oidc.js';
 import { EntraProvisioning } from './provisioning.js';
@@ -55,6 +56,8 @@ export interface EntraAuthProviderConfig {
 	 * Off by default; it is the way back in when Microsoft sign-in is broken.
 	 */
 	passwordLogin?: boolean;
+	/** `ENTRA_DEV_AUTHORITY`: the development sandbox's fake tenant. Default: Microsoft. */
+	endpoints?: EntraEndpoints;
 }
 
 /**
@@ -105,6 +108,7 @@ export class EntraAuthProvider implements IAuthProvider {
 		// Builds the wrapped provider first, so SELVA_HMAC_KEY passes local's placeholder and
 		// length checks before Entra uses it.
 		const local = LocalAuthProvider.fromEnv(env);
+		const devAuthority = env.ENTRA_DEV_AUTHORITY?.trim();
 		return new EntraAuthProvider({
 			tenantId: required('ENTRA_TENANT_ID'),
 			clientId: required('ENTRA_CLIENT_ID'),
@@ -114,6 +118,7 @@ export class EntraAuthProvider implements IAuthProvider {
 			dataPath,
 			apiIdentifier: env.ENTRA_API_IDENTIFIER?.trim() || undefined,
 			passwordLogin: isOn(env.ENTRA_PASSWORD_LOGIN),
+			...(devAuthority ? { endpoints: devEndpoints(devAuthority) } : {}),
 			logger,
 			local
 		});
@@ -149,11 +154,20 @@ export class EntraAuthProvider implements IAuthProvider {
 		this.configStore = new EntraConfigStore(path.join(config.dataPath, 'entra-config.json'));
 
 		const fetchImpl = config.fetch ?? fetch;
-		const keys = new EntraKeys(config.tenantId, fetchImpl);
+		if (config.endpoints) {
+			this.log?.warn(
+				'ENTRA_DEV_AUTHORITY is set: sign-in goes to a development fake, not Microsoft.',
+				{
+					component: 'entra',
+					authority: config.endpoints.login
+				}
+			);
+		}
+		const keys = new EntraKeys(config.tenantId, fetchImpl, undefined, config.endpoints?.login);
 		this.oidc = new EntraOidc(config, fetchImpl, this.log, keys);
 		this.accounts = new EntraAccounts(users, this.linkStore);
 		this.directory = new EntraDirectory({
-			graph: new GraphClient(fetchImpl, this.log),
+			graph: new GraphClient(fetchImpl, this.log, undefined, config.endpoints?.graph),
 			tokens: this.tokens,
 			links: this.linkStore,
 			config: this.configStore,

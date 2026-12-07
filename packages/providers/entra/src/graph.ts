@@ -1,6 +1,5 @@
 import type { DirectoryFailure, DirectoryResult, ILogger } from '@selvajs/platform';
-
-export const GRAPH = 'https://graph.microsoft.com/v1.0';
+import { MICROSOFT_ENDPOINTS } from './endpoints.js';
 
 /** `Retry-After` above this is not worth holding a request for. */
 const MAX_RETRY_WAIT_MS = 10_000;
@@ -21,11 +20,13 @@ export class GraphClient {
 		private readonly fetchImpl: typeof fetch,
 		private readonly log: ILogger | undefined,
 		private readonly sleep: (ms: number) => Promise<void> = (ms) =>
-			new Promise((r) => setTimeout(r, ms))
+			new Promise((r) => setTimeout(r, ms)),
+		/** Graph base, ending in the API version. A next link starts with it. */
+		readonly base: string = MICROSOFT_ENDPOINTS.graph
 	) {}
 
 	async get<T>(token: string, pathOrUrl: string): Promise<DirectoryResult<T>> {
-		const url = pathOrUrl.startsWith('https://') ? pathOrUrl : `${GRAPH}${pathOrUrl}`;
+		const url = pathOrUrl.startsWith(`${this.base}/`) ? pathOrUrl : `${this.base}${pathOrUrl}`;
 		for (let attempt = 0; ; attempt++) {
 			let res: Response;
 			try {

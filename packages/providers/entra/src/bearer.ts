@@ -9,7 +9,7 @@ import type {
 	ILogger,
 	VerifiedBearer
 } from '@selvajs/platform';
-import { LOGIN, type EntraKeys } from './keys.js';
+import type { EntraKeys } from './keys.js';
 import { CLOCK_SKEW_SECONDS } from './oidc.js';
 import type { EntraLinkStore } from './stores.js';
 import type { TokenStash } from './tokens.js';
@@ -95,7 +95,7 @@ export class EntraBearerAuth implements IBearerAuth {
 
 		const { tenantId, clientId } = this.deps;
 		if (payload.ver !== '2.0') return invalid('ver');
-		if (payload.iss !== `${LOGIN}/${tenantId}/v2.0` || payload.tid !== tenantId) {
+		if (payload.iss !== this.deps.keys.issuer || payload.tid !== tenantId) {
 			return invalid('issuer');
 		}
 		if (payload.aud !== clientId || payload.azp !== clientId) return invalid('audience');
@@ -140,7 +140,7 @@ export class EntraBearerAuth implements IBearerAuth {
 		redirectUri: string;
 	}): string {
 		this.assertRedirect(request.redirectUri);
-		const url = new URL(`${LOGIN}/${this.deps.tenantId}/oauth2/v2.0/authorize`);
+		const url = new URL(`${this.deps.keys.authority}/oauth2/v2.0/authorize`);
 		const params: Record<string, string> = {
 			client_id: this.deps.clientId,
 			response_type: 'code',
@@ -236,7 +236,7 @@ export class EntraBearerAuth implements IBearerAuth {
 
 	/** Logs Entra's `error` and `error_codes`; never its description, which can name the user. */
 	private async post(params: Record<string, string>): Promise<TokenAnswer> {
-		const url = `${LOGIN}/${this.deps.tenantId}/oauth2/v2.0/token`;
+		const url = `${this.deps.keys.authority}/oauth2/v2.0/token`;
 		for (let attempt = 0; ; attempt++) {
 			let res: Response;
 			try {

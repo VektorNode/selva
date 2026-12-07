@@ -68,5 +68,17 @@ export const ENTRA_SETTINGS = composeManifest([
 			'Lets accounts with a password and no Entra link sign in at /login: the way back in when Microsoft sign-in is broken.',
 		impact:
 			'While on, the password admin skips Entra’s MFA and Conditional Access. Turn it off once Microsoft sign-in works.'
+	}),
+	defineSetting({
+		key: 'ENTRA_DEV_AUTHORITY',
+		label: 'Development authority',
+		type: 'string',
+		default: '',
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		description:
+			'Development only: the origin of a fake Entra tenant on this machine (`pnpm sandbox entra`). Empty: Microsoft.',
+		impact:
+			'Set, Selva trusts that server to say who signs in. Only localhost, 127.0.0.1, [::1] and host.docker.internal are accepted.'
 	})
 ]);

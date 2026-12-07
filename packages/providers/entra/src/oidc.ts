@@ -1,5 +1,5 @@
 import type { ILogger } from '@selvajs/platform';
-import { LOGIN, type EntraKeys } from './keys.js';
+import type { EntraKeys } from './keys.js';
 
 /** Entra and Selva clocks may disagree this much on `exp` and `nbf`. */
 export const CLOCK_SKEW_SECONDS = 5 * 60;
@@ -41,7 +41,7 @@ export class EntraOidc {
 		redirectUri: string;
 		scopes: readonly string[];
 	}): string {
-		const url = new URL(`${LOGIN}/${this.cfg.tenantId}/oauth2/v2.0/authorize`);
+		const url = new URL(`${this.keys.authority}/oauth2/v2.0/authorize`);
 		const params: Record<string, string> = {
 			client_id: this.cfg.clientId,
 			response_type: 'code',
@@ -75,7 +75,7 @@ export class EntraOidc {
 		});
 		let res: Response;
 		try {
-			res = await this.fetchImpl(`${LOGIN}/${this.cfg.tenantId}/oauth2/v2.0/token`, {
+			res = await this.fetchImpl(`${this.keys.authority}/oauth2/v2.0/token`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 				body
@@ -121,7 +121,7 @@ export class EntraOidc {
 
 	private verifyWithKeys(idToken: string) {
 		return this.keys.verify(idToken, {
-			issuer: `${LOGIN}/${this.cfg.tenantId}/v2.0`,
+			issuer: this.keys.issuer,
 			audience: this.cfg.clientId,
 			clockTolerance: CLOCK_SKEW_SECONDS
 		});

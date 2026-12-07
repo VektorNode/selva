@@ -240,7 +240,7 @@ export const WATCHED_PREFIXES = [
 ] as const;
 
 /** Read by tooling, not by the app: not unknown, not reported. */
-export const EXTERNAL_KEYS = ['SELVA_REQUIRE_SUPABASE'] as const;
+export const EXTERNAL_KEYS = ['SELVA_REQUIRE_SUPABASE', 'SELVA_SANDBOX'] as const;
 
 /**
  * Keys no release reads any more, with what took their place. Boot and doctor

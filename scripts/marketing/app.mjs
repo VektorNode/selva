@@ -10,12 +10,9 @@
  * the command in scripts/marketing/README.md. Writes to marketing/app/.
  */
 
-import fs from 'node:fs';
-import path from 'node:path';
-
-import { parseEnv } from '../develop/provider-mix.mjs';
-import { client, setupToken } from '../develop/seed-examples.mjs';
-import { PHONE, flag, launch, openPage, root, still } from './lib.mjs';
+import { client, setupToken } from '../develop/sandbox/client.mjs';
+import { SANDBOX_KEYS } from '../develop/sandbox/mix.mjs';
+import { PHONE, flag, launch, openPage, still } from './lib.mjs';
 
 const appUrl = flag('url', 'http://localhost:5373');
 const only = flag('only');
@@ -90,8 +87,7 @@ const TOKENS = [
 /** Every step tolerates "already there", so a second run only adds what is missing. */
 async function seed() {
 	const api = client(appUrl);
-	const env = parseEnv(fs.readFileSync(path.join(root, 'packages/selva/.env.dev-local'), 'utf8'));
-	const hmacKey = process.env.SELVA_HMAC_KEY ?? env.SELVA_HMAC_KEY;
+	const hmacKey = process.env.SELVA_HMAC_KEY ?? SANDBOX_KEYS.SELVA_HMAC_KEY;
 
 	const setup = await api.action('/setup', {
 		token: setupToken(hmacKey),

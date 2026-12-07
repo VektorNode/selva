@@ -1,77 +1,92 @@
 # Running Selva locally
 
-`<auth>` = `local` | `supabase` | `header`. The `<auth>` commands run on throwaway data in
-`.selva-data/dev-<mix>/` and never touch your own `.env`; they run beside `dev:selva`.
-
-| Command                 | What                                                              | URL              |
-| ----------------------- | ----------------------------------------------------------------- | ---------------- |
-| `pnpm dev:selva`        | Your day-to-day dev server: `packages/selva/.env`, `.selva-data/` | `localhost:5173` |
-| `pnpm dev:<auth>`       | Dev server pinned to a provider mix, hot reload                   | `localhost:5273` |
-| `pnpm run stage <auth>` | Real install in Docker: pm2, Caddy, CLI scaffold, self-update     | `localhost:8180` |
-| `pnpm compute:local`    | Rhino.Compute as the GCP server runs it                           | `localhost:6510` |
-
-`run` is required: pnpm 11 has a built-in `stage`. Run Update only works on `stage`. Run these
-from the repo root, or add `-w` (`pnpm -w run stage down`) from inside a package.
-
-## Stop
-
-| Running                         | Stop                                                            |
-| ------------------------------- | --------------------------------------------------------------- |
-| `pnpm dev:<auth>`               | `Ctrl+C` in its terminal                                        |
-| `pnpm run stage <auth>`         | `pnpm run stage down` (container, registry and its data)        |
-| `pnpm compute:local`            | `pnpm compute:local down`                                       |
-| Supabase stack (`supabase` mix) | `npx supabase stop` in `packages/providers/supabase`; data kept |
-
-`pnpm compute:local status` shows whether Compute runs; `docker ps` lists everything left.
-
-## Flags (`dev` and `stage`)
-
-| Flag                                     | Default                             |
-| ---------------------------------------- | ----------------------------------- |
-| `--data` / `--storage` `local\|supabase` | follow `<auth>` (local for header)  |
-| `--tenancy single\|multi`                | single                              |
-| `--examples`                             | off; uploads `examples/definitions` |
-| `--persona admin\|member\|outsider`      | admin (header only)                 |
+`pnpm sandbox` is the one way to run Selva on throwaway data. It starts any provider, in dev or
+as a real install in Docker, filled with the same fictional company. Your own
+`packages/selva/.env` and `.selva-data/` are never read or written; for those, use
+`pnpm dev:selva`.
 
 ```bash
-pnpm dev:header --data supabase --tenancy multi
-pnpm run stage supabase --examples
+pnpm sandbox local            # or supabase, header, entra
+pnpm sandbox header --docker  # the same, installed with the CLI in a container
 ```
 
-## Sign in
+| Mode       | What runs                                          | URL              |
+| ---------- | -------------------------------------------------- | ---------------- |
+| default    | Vite dev server, hot reload                        | `localhost:5273` |
+| `--docker` | Registry, CLI scaffold, pm2 and Caddy, self-update | `localhost:8180` |
 
-| Setup                     | How                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------ |
-| `--examples`              | `admin@dev.local` / `selva-examples` (`SELVA_SEED_PASSWORD` to override)       |
-| `local`/`supabase`, plain | claim on `/setup`; stage prints the link (`npx selva setup-url` in `stage sh`) |
-| `header`                  | none: Caddy signs you in as the persona                                        |
+The URL is the same for every provider. Under `header`, Caddy takes `5273` and Vite sits behind
+it on `5274`.
 
-`--examples` also registers `compute:local` if no server is set. Start Compute first.
+What starts with it: the Supabase stack for `supabase`, Caddy for `header` (`winget install
+CaddyServer.Caddy`), the fake Entra tenant on `5280` for `entra`, and `pnpm compute:local` when
+the seed needs it.
 
-## Providers
+## Flags
 
-- **local**: files in `.selva-data/dev-<mix>/`; delete to reset.
-- **supabase**: Supabase CLI stack (Docker). API `:54421`, Studio `:54423`, mail `:54424`.
-  One database shared by dev, stage and the provider tests, so it may already be claimed:
-  `npx supabase db reset` in `packages/providers/supabase` empties it; `npx supabase stop` stops it.
-- **header**: Caddy injects the `SELVA-*` headers Entra's proxy would. Dev: open `:8080`, not
-  `:5273`; needs `caddy` on PATH (`winget install CaddyServer.Caddy`).
+| Flag                                     | Default                                      |
+| ---------------------------------------- | -------------------------------------------- |
+| `--tenancy single\|multi`                | single. Entra runs single-tenant only        |
+| `--data` / `--storage` `local\|supabase` | follow the provider; local for header, entra |
+| `--empty`                                | off: seeds the company                       |
+| `--no-build`                             | `--docker` only: skip the package build      |
 
-## Stage
+## The company
+
+[sandbox/company.json](./sandbox/company.json) is the one roster every provider reads. Kestrel
+Architects (50 people) with Brightline Engineering (12) and Northfold Fabrication (8):
+multi-tenant, three orgs; single-tenant, everyone in Kestrel. It holds org owners and admins,
+platform admins, members with project rights, four guests, two disabled accounts, ten groups,
+twelve projects of every visibility, and 40 definitions built from the 13 files in
+`examples/definitions`. Some have several versions or an open draft, share links, stars and
+solves by different people. Four invites stay open (not under Entra, which has none).
+Supabase has no groups: their members join the projects directly. The sandbox turns on sharing
+and platform projects; Ada, the instance admin, owns the one platform project.
+
+Every name is invented, on `.example` domains. Never add a real person or customer.
+
+The seed drives the HTTP API as each person would, so it needs Compute: the first start takes a
+few minutes. On local data the seeded directory is kept as a snapshot, so the next `reset`
+takes seconds. Supabase seeds every time.
+
+## Being someone
+
+| Provider           | How                                                                       |
+| ------------------ | ------------------------------------------------------------------------- |
+| `local`/`supabase` | Any address from the roster, password `sandbox-kestrel-2026`              |
+| `header`           | `/_sandbox/persona` lists everyone; a click switches, no restart          |
+| `entra`            | "Sign in with Microsoft" opens the fake tenant's list. Sign out to switch |
+
+The admin is Ada Lindqvist, `ada.lindqvist@kestrel.example`.
+
+## Commands
 
 ```bash
-pnpm run stage publish            # this tree as next version; update at /admin/system
-pnpm run stage publish --broken   # fails at boot: watch the rollback
-pnpm run stage logs | sh          # logs; shell (npx selva doctor, npx pm2 ls)
-pnpm run stage examples           # seed a running deployment
-pnpm run stage persona <name>     # header: switch identity
-pnpm run stage down               # remove it all
+pnpm sandbox reset <provider> [flags]   # delete that sandbox's data, then start it
+pnpm sandbox status                     # what exists and what runs
+pnpm sandbox down                       # docker sandbox, fake Entra and Supabase stack
+
+# --docker only
+pnpm sandbox publish [--broken]         # this tree as the next version; update at /admin/system
+pnpm sandbox migrate entra              # a header sandbox moves to Entra, as a customer would
+pnpm sandbox logs | sh                  # logs; a shell (npx selva doctor, npx pm2 ls)
 ```
 
-One deployment at a time. `--no-build` skips the build. Differs from a server: plain HTTP
-(use Chrome/Edge/Firefox), no pm2 boot persistence, update check hits a local registry.
-Compute from the container: `http://host.docker.internal:6510`. Open it as `localhost:8180`, not
-`127.0.0.1`: the app checks the origin, and a login from another one fails as a cross-site POST.
+`Ctrl+C` stops a dev sandbox; its data stays in `.selva-data/sandbox-<mix>/` for the next run.
+One docker sandbox at a time. It serves plain HTTP: use Chrome, Edge or Firefox, and open
+`localhost`, not `127.0.0.1` (the app checks the origin). Compute from the container is
+`http://host.docker.internal:6510`.
+
+**Supabase:** API `:54421`, Studio `:54423`, mail `:54424`. Dev, docker and the provider tests
+share one database: `reset supabase` empties it.
+
+**Entra:** `ENTRA_DEV_AUTHORITY` points the provider at the fake tenant; it accepts only
+loopback and `host.docker.internal`. The fake signs real ID tokens and answers the Graph calls
+the directory makes, from the same code as the provider's unit tests.
+
+**Migrating:** `pnpm sandbox header --docker`, click around, then `pnpm sandbox migrate entra`.
+It stops the app, runs `selva entra import-header-auth`, switches to Entra and starts again. Each
+person's first Microsoft sign-in lands on their old account.
 
 ## Compute
 

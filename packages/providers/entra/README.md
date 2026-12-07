@@ -26,13 +26,16 @@ The Selva app already wires this for `SELVA_AUTH_PROVIDER=entra`. `fromEnv` read
 
 ## Entry points
 
-| Import                            | What                                                                                   |
-| --------------------------------- | -------------------------------------------------------------------------------------- |
-| `@selvajs/entra-provider`         | `EntraAuthProvider`, `EntraDirectory`, `EntraProvisioning`, the stores, `callbackUrls` |
-| `@selvajs/entra-provider/config`  | `ENTRA_SETTINGS`, the provider's slice of the config manifest                          |
-| `@selvajs/entra-provider/migrate` | `importHeaderAllowlist` and the stores it needs, for `selva entra import-header-auth`  |
+| Import                            | What                                                                                      |
+| --------------------------------- | ----------------------------------------------------------------------------------------- |
+| `@selvajs/entra-provider`         | `EntraAuthProvider`, `EntraDirectory`, `EntraProvisioning`, the stores, `callbackUrls`    |
+| `@selvajs/entra-provider/config`  | `ENTRA_SETTINGS`, the provider's slice of the config manifest                             |
+| `@selvajs/entra-provider/migrate` | `importHeaderAllowlist` and the stores it needs, for `selva entra import-header-auth`     |
+| `@selvajs/entra-provider/testing` | `FakeEntra`, a fake tenant as a `fetch`: the unit tests and `pnpm sandbox entra` share it |
 
 `/migrate` stays separate so the CLI bundle carries the stores without the OIDC client.
+
+`ENTRA_DEV_AUTHORITY` points the provider at a fake tenant on this machine instead of Microsoft: sign-in at its origin, Graph under `/graph/v1.0`. Only loopback and `host.docker.internal` are accepted; anything else stops the boot.
 
 ## What the provider exposes
 

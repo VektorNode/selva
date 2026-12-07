@@ -63,12 +63,13 @@ The plugin serves the WebSocket (8765 by default) and opens the page on port 517
 
 ## Trying a provider
 
-Each command pins one provider on a throwaway data directory and leaves your `.env` and `.selva-data/` alone:
+`pnpm sandbox` runs one provider on throwaway data, filled with a fictional company (70 people, 40 definitions). It leaves your `.env` and `.selva-data/` alone:
 
 ```bash
-pnpm dev:local       # local provider
-pnpm dev:supabase    # starts the Supabase CLI stack first
-pnpm dev:header      # local Caddy fakes the SSO headers
+pnpm sandbox local       # local provider
+pnpm sandbox supabase    # starts the Supabase CLI stack first
+pnpm sandbox header      # local Caddy plays the SSO proxy
+pnpm sandbox entra       # a fake Entra tenant signs people in
 ```
 
 Details in [scripts/develop/LOCAL.md](https://github.com/VektorNode/selva/blob/main/scripts/develop/LOCAL.md). Provider concepts: [Providers](../providers/overview.md).

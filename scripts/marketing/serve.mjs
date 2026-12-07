@@ -1,29 +1,19 @@
 #!/usr/bin/env node
 
 // The Selva app on its own throwaway data, for app.mjs to fill and photograph: local providers,
-// multi-tenant, sharing on, port 5373. Beside `pnpm dev:local`, whose data it never touches.
+// multi-tenant, sharing on, port 5373. Beside `pnpm sandbox`, whose data it never touches.
 //
 //   node scripts/marketing/serve.mjs
 
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 
+import { SANDBOX_KEYS } from '../develop/sandbox/mix.mjs';
 import { root } from './lib.mjs';
 
 const child = spawn(
 	'pnpm',
-	[
-		'--filter',
-		'@selvajs/selva',
-		'exec',
-		'vite',
-		'dev',
-		'--mode',
-		'dev-local',
-		'--port',
-		'5373',
-		'--strictPort'
-	],
+	['--filter', '@selvajs/selva', 'exec', 'vite', 'dev', '--port', '5373', '--strictPort'],
 	{
 		cwd: root,
 		stdio: 'inherit',
@@ -31,6 +21,9 @@ const child = spawn(
 		shell: process.platform === 'win32',
 		env: {
 			...process.env,
+			...SANDBOX_KEYS,
+			// Keeps vite.config.ts from loading packages/selva/.env over this env.
+			SELVA_SANDBOX: '1',
 			SELVA_AUTH_PROVIDER: 'local',
 			SELVA_DATA_PROVIDER: 'local',
 			SELVA_STORAGE_PROVIDER: 'local',

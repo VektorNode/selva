@@ -6699,12 +6699,20 @@ var CachedJsonFile = class {
 // ../providers/local/src/auth/users.ts
 /** Debounce window for lastLoginAt writes — skip if prior stamp is newer than this. */
 var LAST_LOGIN_DEBOUNCE_MS = 6e4;
-var PBKDF2_ITERATIONS = 1e5;
+var PBKDF2_ITERATIONS = 6e5;
 var PBKDF2_KEYLEN = 32;
 var PBKDF2_DIGEST = 'sha256';
+crypto.randomBytes(16).toString('base64url');
+function derivePasswordKey(password, salt, iterations, digest) {
+	return new Promise((resolve, reject) =>
+		crypto.pbkdf2(password, salt, iterations, PBKDF2_KEYLEN, digest, (err, key) =>
+			err ? reject(err) : resolve(key)
+		)
+	);
+}
 async function hashPassword(password) {
 	const salt = crypto.randomBytes(16).toString('base64url');
-	return `pbkdf2:${PBKDF2_DIGEST}:${PBKDF2_ITERATIONS}:${salt}:${(await new Promise((resolve, reject) => crypto.pbkdf2(password, salt, PBKDF2_ITERATIONS, PBKDF2_KEYLEN, PBKDF2_DIGEST, (err, key) => (err ? reject(err) : resolve(key))))).toString('base64url')}`;
+	return `pbkdf2:${PBKDF2_DIGEST}:${PBKDF2_ITERATIONS}:${salt}:${(await derivePasswordKey(password, salt, PBKDF2_ITERATIONS, PBKDF2_DIGEST)).toString('base64url')}`;
 }
 var empty$9 = () => ({ users: [] });
 function createLocalAuthUserStore(usersFilePath) {
@@ -6712,6 +6720,15 @@ function createLocalAuthUserStore(usersFilePath) {
 	const load = () => store.get();
 	const persist = (file) => store.write(file);
 	return {
+		async upgradePasswordHash(id, previous, password) {
+			if (Number(previous.split(':')[2]) >= PBKDF2_ITERATIONS) return;
+			const hash = await hashPassword(password);
+			const file = await load();
+			const user = file.users.find((candidate) => candidate.id === id);
+			if (user?.passwordHash !== previous) return;
+			user.passwordHash = hash;
+			await persist(file);
+		},
 		async findByEmail(email) {
 			const { users } = await load();
 			return users.find((u) => u.email.toLowerCase() === email.toLowerCase()) ?? null;
@@ -9976,6 +9993,12 @@ composeManifest([
 		'ALLOW_ORG_COMPUTE_OVERRIDE',
 		'Orgs bring their own compute',
 		'Orgs may configure their own Rhino.Compute server.'
+	),
+	flag(
+		'ALLOW_REMOTE_DEFINITIONS',
+		'Remote definitions',
+		'Signed-in callers may send definitions from external URLs to Rhino.Compute.',
+		'Enable only when every signed-in user may run scripts on Compute.'
 	),
 	flag(
 		'ENABLE_SHARING',
