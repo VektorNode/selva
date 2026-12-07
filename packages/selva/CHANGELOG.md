@@ -1,5 +1,11 @@
 # @selvajs/selva
 
+## 4.22.0-beta.1
+
+### Patch Changes
+
+- 101ac44: Entra: `ENTRA_DEV_AUTHORITY` points sign-in at a fake tenant on this machine, for local testing. Only loopback and `host.docker.internal` origins are accepted.
+
 ## 4.22.0-beta.0
 
 ### Minor Changes
