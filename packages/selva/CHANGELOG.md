@@ -1,5 +1,13 @@
 # @selvajs/selva
 
+## 4.22.0-beta.2
+
+### Minor Changes
+
+- fb20d15: Manage team groups from dedicated pages. Add or remove members in manually managed groups, rename or delete groups, and manage project access and roles for each group.
+
+  Search fields show a single clear button in browsers that also provide a built-in one.
+
 ## 4.22.0-beta.1
 
 ### Patch Changes
