@@ -1,5 +1,9 @@
 # @selvajs/cli
 
+## 4.22.0-beta.1
+
+No changes in this release.
+
 ## 4.22.0-beta.0
 
 ### Minor Changes
