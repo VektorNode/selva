@@ -59,7 +59,7 @@
 			<div
 				bind:this={menuEl}
 				role="menu"
-				class="border-border bg-popover text-popover-foreground absolute top-full right-0 z-50 mt-1.5 w-64 overflow-hidden rounded-md border shadow-md"
+				class="border-border bg-popover text-popover-foreground absolute top-full right-0 z-50 mt-1.5 w-72 overflow-hidden rounded-md border shadow-md"
 			>
 				<div class="p-1">
 					{#each items as item (item.href)}
@@ -69,11 +69,15 @@
 							href={item.href}
 							role="menuitem"
 							onclick={() => (open = false)}
-							class={`flex items-start gap-2.5 rounded-sm px-2.5 py-2 text-sm transition-colors ${
+							class={`flex items-center gap-3 rounded-sm p-2 text-sm transition-colors ${
 								active ? 'bg-selected text-foreground' : 'text-foreground hover:bg-hover'
 							}`}
 						>
-							<Icon class="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-70" />
+							<span
+								class="border-border bg-card text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md border"
+							>
+								<Icon class="size-4" />
+							</span>
 							<div class="min-w-0 flex-1">
 								<p class="leading-tight font-medium">{item.label}</p>
 								<p class="text-muted-foreground mt-0.5 text-xs leading-snug">
