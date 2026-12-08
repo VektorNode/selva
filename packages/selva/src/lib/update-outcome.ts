@@ -163,7 +163,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 	if (exitCode === 11 || has(logs, 'PM2_NAME_TAKEN')) {
 		const owner = firstMatch(logs, /PM2_NAME_TAKEN: pm2's '[^']*' runs from (\S+),/);
 		// Absent from logs written before the runner named the daemon.
-		const daemon = firstMatch(logs, /pm2 daemon at PM2_HOME=(\S+?)\.?\s/);
+		const daemon = firstMatch(logs, /pm2 daemon at PM2_HOME=(.+?)\.?$/m);
 		return {
 			severity: 'warning',
 			title: `Update cancelled: another Selva install${owner ? ` (${owner})` : ''} uses this install's PM2 app name. The app is untouched.`,

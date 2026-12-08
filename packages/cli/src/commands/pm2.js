@@ -4,11 +4,12 @@
 
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, execSync } from 'node:child_process';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
-import { requireDeploymentDir, resolveDeploymentDir } from '../paths.js';
+import { pm2HomeOf, requireDeploymentDir, resolveDeploymentDir } from '../paths.js';
 import { readEnvFile } from '../env.js';
 import { needsSupabaseProvider } from '../deployment-package.js';
 import { checkSupabaseMigrations, providerTagFor } from '../checks/migrations.js';
@@ -47,13 +48,23 @@ export function foreignOwner(list, name, dir, realpath = realpathSync) {
 	return real(owner) === real(dir) ? null : owner;
 }
 
-export function nameTakenMessage(name, owner, dir) {
+// Renaming only fixes two installs sharing one daemon. An install with its own
+// PM2_HOME, reached without it, passes the check after a rename and starts a second
+// copy in the wrong daemon: naming the daemon tells the two cases apart.
+export function nameTakenMessage(name, owner, dir, pm2Home = defaultPm2Home()) {
 	return (
-		`pm2's '${name}' runs from ${owner}, not from this install (${dir}). Two installs share ` +
-		`one pm2 app name, and pm2 finds an app by name alone: a stop here would take the other ` +
-		`install down, and a start would restart it instead of starting this one. Give this ` +
-		`install its own \`name\` in ${join(dir, 'ecosystem.config.cjs')}, then run \`npx selva start\`.`
+		`pm2's '${name}' runs from ${owner}, not from this install (${dir}). This is the pm2 ` +
+		`daemon at PM2_HOME=${pm2Home}. pm2 finds an app by name alone: a stop here would take ` +
+		`the other install down, and a start would restart it instead of starting this one. ` +
+		`If this install runs under its own PM2_HOME, run the command again with PM2_HOME set ` +
+		`to it; do not rename the app. If both installs share ` +
+		`this daemon, give this install its own \`name\` in ${join(dir, 'ecosystem.config.cjs')}, ` +
+		`then run \`npx selva start\`.`
 	);
+}
+
+function defaultPm2Home() {
+	return pm2HomeOf(process.env, homedir());
 }
 
 // pm2's process list, or null when there is no local pm2 or its output is unreadable.
@@ -222,14 +233,36 @@ export async function runUpdate() {
 	const before = readRuntimeVersion(dir);
 	p.log.info(`Current @selvajs/selva: ${before ?? 'unknown'}`);
 
-	// The admin-center "Run update" button runs the same list: keep them in sync.
-	const packages = ['@selvajs/cli', '@selvajs/selva'];
+	// The admin page's "Run update" installs the same list at the same tag, from the
+	// same channel file: keep them in sync.
+	const tag = channelTag(dir, before);
+	const packages = ['@selvajs/cli', '@selvajs/selva'].map((name) => `${name}@${tag}`);
 	const env = readEnvFile(join(dir, '.env'));
+	const npmEnv = npmEnvFor(env);
 	const supabase = needsSupabaseProvider(env);
 
+	// Everything that can refuse runs before the app stops, as in the admin page's runner.
+	const target = viewRelease(dir, tag, npmEnv);
+	if (!target) {
+		p.log.warn(`Could not ask npm which version '${tag}' is: updating without the version checks.`);
+	} else if (target.version === before) {
+		p.outro(`Already on the '${tag}' version (${before}). Nothing to do.`);
+		return;
+	} else {
+		const refusal = dataFormatRefusal(readInstalledDataFormat(dir), target);
+		if (refusal) {
+			p.outro(pc.red(refusal));
+			process.exitCode = 1;
+			return;
+		}
+	}
+	const downgrade = Boolean(target && before && compareReleases(target.version, before) < 0);
+
 	const confirmed = await p.confirm({
-		message: 'Refresh all @selvajs/* packages and restart the app?',
-		initialValue: true
+		message: downgrade
+			? `'${tag}' is ${target.version}, OLDER than the installed ${before}. Downgrade and restart the app?`
+			: `Install ${packages.join(' and ')}${target ? ` (${target.version})` : ''} and restart the app?`,
+		initialValue: !downgrade
 	});
 	if (p.isCancel(confirmed) || !confirmed) {
 		p.cancel('Cancelled.');
@@ -238,6 +271,19 @@ export async function runUpdate() {
 
 	ensurePm2InSync(dir);
 	const APP_NAME = requireOwnApp(dir);
+
+	const s = p.spinner();
+	if (target && !(await fetchRelease(dir, packages, npmEnv, s))) {
+		p.outro(
+			pc.red(
+				`npm lists @selvajs/selva@${target.version} but has not served its files after 5 minutes.\n` +
+					'A release just published takes a few minutes to become downloadable. Nothing was\n' +
+					'stopped. Update again shortly.'
+			)
+		);
+		process.exitCode = 1;
+		return;
+	}
 
 	const stopStatus = runPm2(dir, ['stop', APP_NAME], { inherit: false });
 	if (stopStatus !== 0) {
@@ -248,28 +294,24 @@ export async function runUpdate() {
 	// run would keep serving the old build from replaced files, and would answer the
 	// health check below as if it were the new version.
 	if (await stillAnswering(env)) {
-		runPm2(dir, ['start', APP_NAME, '--update-env'], { inherit: false });
-		p.outro(
-			pc.red(
-				`Something still answers on port ${env.PORT || 3000} after \`pm2 stop ${APP_NAME}\`, so nothing was installed.\n` +
-					`Either this install's pm2 does not run that process, or it did not exit. Find what holds\n` +
-					'the port (`ss -ltnp`), stop it there, run `npx selva start`, then update again.'
-			)
-		);
+		// Only restart what the stop stopped. When this daemon has no such app, a start
+		// registers a second copy here, next to the one that holds the port.
+		if (stopStatus === 0) runPm2(dir, ['start', APP_NAME, '--update-env'], { inherit: false });
+		p.outro(pc.red(notStoppedMessage(APP_NAME, env.PORT || 3000)));
 		process.exitCode = 1;
 		return;
 	}
 
-	const s = p.spinner();
-	s.start(`npm update ${packages.join(' ')}`);
+	s.start(`npm install ${packages.join(' ')}`);
 	try {
-		execSync(`npm update --save --prefer-online ${packages.join(' ')}`, {
+		execSync(`npm install --save --prefer-online ${packages.join(' ')}`, {
 			cwd: dir,
+			env: npmEnv,
 			stdio: 'pipe'
 		});
-		s.stop('npm update finished');
+		s.stop('npm install finished');
 	} catch (err) {
-		s.stop('npm update failed');
+		s.stop('npm install failed');
 		runPm2(dir, ['start', APP_NAME, '--update-env'], { inherit: false });
 		throw err;
 	}
@@ -277,7 +319,7 @@ export async function runUpdate() {
 	const after = readRuntimeVersion(dir);
 	p.log.info(`New @selvajs/selva:     ${after ?? 'unknown'}`);
 
-	realignPm2Pin(dir, s);
+	realignPm2Pin(dir, s, npmEnv);
 
 	if (supabase) {
 		// Provider code is bundled into @selvajs/selva, but the migration SQL ships
@@ -286,7 +328,11 @@ export async function runUpdate() {
 		const spec = `@selvajs/supabase-provider@${providerTagFor(after)}`;
 		s.start(`npm install ${spec}`);
 		try {
-			execSync(`npm install --save --prefer-online ${spec}`, { cwd: dir, stdio: 'pipe' });
+			execSync(`npm install --save --prefer-online ${spec}`, {
+				cwd: dir,
+				env: npmEnv,
+				stdio: 'pipe'
+			});
 			s.stop(`${spec} installed`);
 		} catch (err) {
 			s.stop(`npm install ${spec} failed`);
@@ -297,7 +343,7 @@ export async function runUpdate() {
 	if (before && after && before === after) {
 		p.log.warn(
 			[
-				'No packages were updated — already on the latest version your npm cache knows about.',
+				`No packages were updated — already on the '${tag}' version your npm cache knows about.`,
 				'If you expected a newer version (e.g. one was just published), your cache may be stale:',
 				'',
 				'  npm cache clean --force',
@@ -336,6 +382,26 @@ export async function runUpdate() {
 	process.exitCode = 1;
 }
 
+/**
+ * The npm dist-tag to update to: the channel the admin page's switch stores in
+ * `selva-channel.json`. Installing by tag, not `npm update`: by semver a range like
+ * `^4.21.0-beta.15` matches the stable 4.21.3 but no 4.22.0 prerelease, so a beta
+ * install would leave its channel.
+ *
+ * Without the file a prerelease runtime is on beta, as `readChannel` in the app
+ * decides: `latest` would move it back to an older stable release.
+ */
+export function channelTag(dir, runtimeVersion) {
+	try {
+		const { channel } = JSON.parse(readFileSync(join(dir, 'selva-channel.json'), 'utf8'));
+		if (channel === 'beta') return 'beta';
+		if (channel === 'stable') return 'latest';
+	} catch {
+		// No channel file, or an unreadable one: fall through.
+	}
+	return providerTagFor(runtimeVersion);
+}
+
 // Moves the deployment onto the pm2 the just-installed CLI pins, then swaps the
 // daemon. Without it a release that bumps pm2 needs `selva migrate` and
 // `pm2 update` by hand on every host. Runs from the OLD CLI, so the pin is read
@@ -357,14 +423,21 @@ function readPm2Pins(dir) {
 	};
 }
 
-function realignPm2Pin(dir, s) {
+function realignPm2Pin(dir, s, npmEnv) {
 	const { declared, pinned } = readPm2Pins(dir);
 	if (!pinned || pinned === declared) return;
+	// A downgrade can pin an older pm2. Installing it leaves the daemon newer than the
+	// CLI, the one skew `pm2 update` cannot repair: keep the newer pm2.
+	if (pinMovesBack(declared, pinned)) {
+		p.log.info(`Keeping pm2 ${declared}: this release pins the older ${pinned}.`);
+		return;
+	}
 
 	s.start(`npm install pm2@${pinned}`);
 	try {
 		execSync(`npm install --save --save-exact --prefer-online pm2@${pinned}`, {
 			cwd: dir,
+			env: npmEnv,
 			stdio: 'pipe'
 		});
 		s.stop(`pm2 ${declared ?? '(none)'} → ${pinned}`);
@@ -381,6 +454,136 @@ function realignPm2Pin(dir, s) {
 	} catch (err) {
 		p.log.warn(`${err instanceof Error ? err.message : err}`);
 	}
+}
+
+/** True when `pinned` names an older pm2 than `declared` (`7.2.0` or `^7.2.0`). */
+export function pinMovesBack(declared, pinned) {
+	const bare = (pin) => /\d+\.\d+\.\d+/.exec(pin ?? '')?.[0] ?? null;
+	return daemonOutranksCli(bare(declared), bare(pinned));
+}
+
+// `.env` keys npm reads for its registry, proxy and CA. The app gets `.env` from
+// `node --env-file`; this shell may not, and npm would then reach the public registry.
+// The admin page's runner forwards the same list (runnerEnv).
+const NPM_NETWORK_KEY =
+	/^(npm_config_(registry|proxy|https_proxy|noproxy|cafile|strict_ssl)|https?_proxy|no_proxy|node_extra_ca_certs)$/i;
+
+/** The environment for npm: the shell's, plus `.env`'s npm network settings it lacks. */
+export function npmEnvFor(fileEnv, shell = process.env) {
+	const fromFile = Object.entries(fileEnv).filter(
+		([key, value]) => NPM_NETWORK_KEY.test(key) && value
+	);
+	// The shell wins, as it does under `node --env-file`.
+	return { ...Object.fromEntries(fromFile), ...shell };
+}
+
+/** `{ version, dataFormat }` that `tag` resolves to, or null when npm can't say. */
+function viewRelease(dir, tag, npmEnv) {
+	try {
+		const out = execSync(`npm view @selvajs/selva@${tag} version selva.dataFormat --json`, {
+			cwd: dir,
+			env: npmEnv,
+			stdio: 'pipe',
+			encoding: 'utf8'
+		});
+		const parsed = JSON.parse(out);
+		// A release without a data format answers the version alone, as a bare string.
+		const view = typeof parsed === 'string' ? { version: parsed } : parsed;
+		if (typeof view?.version !== 'string') return null;
+		return { version: view.version, dataFormat: asDataFormat(view['selva.dataFormat']) };
+	} catch {
+		return null;
+	}
+}
+
+// A release that declares no data format is format 1.
+function asDataFormat(value) {
+	const format = Number(value);
+	return Number.isInteger(format) && format > 0 ? format : 1;
+}
+
+function readInstalledDataFormat(dir) {
+	try {
+		const pkg = JSON.parse(
+			readFileSync(join(dir, 'node_modules', '@selvajs', 'selva', 'package.json'), 'utf8')
+		);
+		return asDataFormat(pkg.selva?.dataFormat);
+	} catch {
+		return 1;
+	}
+}
+
+/**
+ * Why `target` must not be installed, or null. A release on a lower data format
+ * cannot read what this deployment stored, such as Compute API keys: it would boot
+ * degraded, and this command has no rollback.
+ */
+export function dataFormatRefusal(installedFormat, target) {
+	if (target.dataFormat >= installedFormat) return null;
+	return (
+		`@selvajs/selva@${target.version} reads data format ${target.dataFormat}, but this ` +
+		`deployment is on format ${installedFormat}.\nIt could not read what the installed ` +
+		'version has stored, such as Compute API keys. Nothing was stopped or installed.\n' +
+		'Switch the release channel back to stay on the installed version. To go back anyway, ' +
+		'see "Going back to an older release" in the admin guide.'
+	);
+}
+
+/** Orders two release versions by semver precedence, prereleases included. */
+export function compareReleases(a, b) {
+	const split = (v) => {
+		const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(String(v));
+		return { core: core.split('.').map(Number), pre: pre ? pre.split('.') : [] };
+	};
+	const [x, y] = [split(a), split(b)];
+	for (let i = 0; i < 3; i++) {
+		if (x.core[i] !== y.core[i]) return x.core[i] > y.core[i] ? 1 : -1;
+	}
+	// A release outranks its own prereleases.
+	if (!x.pre.length && !y.pre.length) return 0;
+	if (!x.pre.length) return 1;
+	if (!y.pre.length) return -1;
+	for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+		const [m, n] = [x.pre[i], y.pre[i]];
+		if (m === undefined) return -1;
+		if (n === undefined) return 1;
+		if (m === n) continue;
+		const [mn, nn] = [/^\d+$/.test(m), /^\d+$/.test(n)];
+		if (mn && nn) return Number(m) > Number(n) ? 1 : -1;
+		if (mn !== nn) return mn ? -1 : 1;
+		return m > n ? 1 : -1;
+	}
+	return 0;
+}
+
+// npm lists a fresh release minutes before it serves the tarball. Waiting here, with
+// the app still up, keeps a 404 from failing the install after the stop.
+async function fetchRelease(dir, packages, npmEnv, s, tries = 10, pause = 30_000) {
+	s.start(`Waiting for npm to serve ${packages.join(' ')}`);
+	for (let i = 0; i < tries; i++) {
+		try {
+			execSync(`npm cache add ${packages.join(' ')}`, { cwd: dir, env: npmEnv, stdio: 'pipe' });
+			s.stop('npm serves the release files');
+			return true;
+		} catch {
+			if (i < tries - 1) await new Promise((r) => setTimeout(r, pause));
+		}
+	}
+	s.stop('npm does not serve the release files yet');
+	return false;
+}
+
+// When this daemon has no app of this name, the port's owner most likely runs under
+// another PM2_HOME: name the daemon asked so the operator can tell.
+function notStoppedMessage(name, port) {
+	return (
+		`Something still answers on port ${port} after \`pm2 stop ${name}\` in the pm2 daemon at\n` +
+		`PM2_HOME=${defaultPm2Home()}, so nothing was installed.\n` +
+		'If this install runs under its own PM2_HOME, that was the wrong daemon: update again with\n' +
+		'PM2_HOME set, and do not run `npx selva start` without it. Otherwise this pm2 does not run\n' +
+		'that process, or it did not exit. Find what holds the port (`ss -ltnp`), stop it there,\n' +
+		'run `npx selva start`, then update again.'
+	);
 }
 
 function healthUrl(env) {

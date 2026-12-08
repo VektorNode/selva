@@ -64,6 +64,16 @@ describe('release channel persistence', () => {
 		expect(readChannel()).toBe('stable');
 	});
 
+	it('without a stored channel, keeps a prerelease runtime on beta', () => {
+		writeFileSync(
+			join(deployDir, 'node_modules', '@selvajs', 'selva', 'package.json'),
+			JSON.stringify({ name: '@selvajs/selva', version: '4.22.0-beta.2' })
+		);
+		expect(readChannel()).toBe('beta');
+		writeChannel('stable');
+		expect(readChannel()).toBe('stable');
+	});
+
 	it('rejects an invalid channel on write', () => {
 		// @ts-expect-error — testing the runtime guard
 		expect(() => writeChannel('nightly')).toThrow();

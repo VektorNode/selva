@@ -19,6 +19,7 @@ import { posix as path } from 'node:path';
 import { homedir } from 'node:os';
 import { green, red, yellow, fixable } from './result.js';
 import { escalationHint, runPrivileged } from './privileged.js';
+import { pm2HomeOf } from '../paths.js';
 
 /** The real OS. Tests pass a stand-in with the same shape. */
 export const systemEnv = {
@@ -55,7 +56,7 @@ export function checkBootPersistence(dir, env = systemEnv) {
 // dump.pm2 is what `pm2 resurrect` replays. Without it the unit starts pm2 and
 // pm2 starts nothing.
 function checkSavedProcessList(dir, env) {
-	const pm2Home = env.env().PM2_HOME ?? path.join(env.homedir(), '.pm2');
+	const pm2Home = pm2HomeOf(env.env(), env.homedir(), path.join);
 	if (env.exists(path.join(pm2Home, 'dump.pm2'))) {
 		return green('pm2 process list saved (dump.pm2 present)');
 	}
@@ -73,16 +74,57 @@ function checkSavedProcessList(dir, env) {
 	);
 }
 
+/**
+ * The boot unit for the daemon this shell reaches, and the `pm2 startup` flags that
+ * write it.
+ *
+ * pm2 names every unit `pm2-<user>` and, given `--hp`, resurrects `<hp>/.pm2`. A
+ * daemon under its own PM2_HOME needs its own unit name, or it overwrites the
+ * default daemon's unit, and no `--hp`: pm2 then takes PM2_HOME from its environment.
+ */
+export function bootUnit(user, env) {
+	const vars = env.env();
+	const pm2Home = pm2HomeOf(vars, env.homedir(), path.join);
+	const home = vars.HOME ?? env.homedir();
+	if (pm2Home === path.join(home, '.pm2')) {
+		return {
+			name: `pm2-${user}`,
+			pm2Home: null,
+			flags: ['-u', user, '--hp', home]
+		};
+	}
+	const suffix = path
+		.basename(pm2Home)
+		.replace(/^\.+/, '')
+		.replace(/[^A-Za-z0-9_-]+/g, '-');
+	const name = `pm2-${user}-${suffix || 'home'}`;
+	return { name, pm2Home, flags: ['-u', user, '--service-name', name] };
+}
+
+// Printed in full: the line pm2 itself prints when not root always says `--hp $HOME`
+// and drops PM2_HOME, which writes the default daemon's unit.
+function startupCommand(dir, unit) {
+	const bin = path.join(dir, 'node_modules', '.bin');
+	const pm2 = path.join(dir, 'node_modules', 'pm2', 'bin', 'pm2');
+	const home = unit.pm2Home ? ` PM2_HOME=${unit.pm2Home}` : '';
+	const target = unit.pm2Home ? `--service-name ${unit.name}` : '--hp $HOME';
+	return `sudo env PATH=$PATH:${bin}${home} ${pm2} startup systemd -u $USER ${target}`;
+}
+
 function checkSystemdUnit(dir, env) {
 	const user = env.env().USER ?? env.env().LOGNAME;
-	const unitPath = user ? `/etc/systemd/system/pm2-${user}.service` : null;
+	const unit = user ? bootUnit(user, env) : null;
+	const unitPath = unit ? `/etc/systemd/system/${unit.name}.service` : null;
 
 	if (!unitPath || !env.exists(unitPath)) {
 		return [
 			yellow(
 				'pm2 systemd boot unit not installed — the app will NOT restart after a ' +
-					'reboot. Run `npx pm2 startup systemd -u $USER --hp $HOME` and paste the ' +
-					'printed command (point it at this deployment’s pm2).',
+					'reboot. Run ' +
+					(unit
+						? `\`${startupCommand(dir, unit)}\`.`
+						: '`npx pm2 startup systemd -u $USER --hp $HOME` and paste the printed ' +
+							'command (point it at this deployment’s pm2).'),
 				user
 					? fixable('install the pm2 systemd boot unit (needs sudo)', () =>
 							installBootUnit(dir, user, env)
@@ -92,15 +134,15 @@ function checkSystemdUnit(dir, env) {
 		];
 	}
 
-	let unit;
+	let text;
 	try {
-		unit = env.readFile(unitPath);
+		text = env.readFile(unitPath);
 	} catch {
 		return [yellow(`pm2 systemd unit present but unreadable (${unitPath})`)];
 	}
 
 	const localPm2 = path.join(dir, 'node_modules', 'pm2', 'bin', 'pm2');
-	const execStart = /^ExecStart=(.+)$/m.exec(unit)?.[1] ?? '';
+	const execStart = /^ExecStart=(.+)$/m.exec(text)?.[1] ?? '';
 	if (execStart.includes(localPm2)) {
 		return [green('pm2 systemd boot unit installed (uses deployment-local pm2)')];
 	}
@@ -112,8 +154,7 @@ function checkSystemdUnit(dir, env) {
 				`expected:  ${localPm2} resurrect\n     ` +
 				`Reboots will resurrect via the wrong pm2 (version skew). Re-run startup ` +
 				`with the local binary:\n     ` +
-				`sudo env PATH=$PATH:${path.join(dir, 'node_modules', '.bin')} ${localPm2} ` +
-				`startup systemd -u $USER --hp $HOME`,
+				startupCommand(dir, unit),
 			fixable('repoint the boot unit at this deployment’s pm2 (needs sudo)', () =>
 				installBootUnit(dir, user, env)
 			)
@@ -142,19 +183,18 @@ function installBootUnit(dir, user, env) {
 		return red('pm2 not installed in this deployment — run `npm install` first');
 	}
 
-	const home = env.env().HOME ?? env.homedir();
+	const unit = bootUnit(user, env);
 	const binDir = path.join(dir, 'node_modules', '.bin');
+	// sudo resets the environment, so PM2_HOME has to ride in the `env` argument list.
 	const result = env.runPrivileged(
 		'env',
 		[
 			`PATH=${env.env().PATH ?? ''}:${binDir}`,
+			...(unit.pm2Home ? [`PM2_HOME=${unit.pm2Home}`] : []),
 			localPm2,
 			'startup',
 			'systemd',
-			'-u',
-			user,
-			'--hp',
-			home
+			...unit.flags
 		],
 		{ cwd: dir }
 	);

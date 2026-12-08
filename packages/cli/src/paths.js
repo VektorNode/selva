@@ -48,6 +48,14 @@ export function readEnvTemplate(dir) {
 	return '';
 }
 
+/**
+ * The pm2 daemon's directory. `||`, not `??`: pm2 treats an empty PM2_HOME as unset.
+ * `joinPath` lets the Linux-only boot checks build POSIX paths on any test host.
+ */
+export function pm2HomeOf(vars, home, joinPath = join) {
+	return vars.PM2_HOME || joinPath(home, '.pm2');
+}
+
 // Either .env or ecosystem.config.cjs is enough — selva.config.js and
 // node_modules are expected too, but init should still fix a partial install.
 export function isDeploymentDir(dir) {

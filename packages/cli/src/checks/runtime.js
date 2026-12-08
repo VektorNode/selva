@@ -18,6 +18,7 @@ import { homedir } from 'node:os';
 import { fixable, green, red, yellow } from './result.js';
 import { PM2_VERSION } from '../deployment-package.js';
 import { appName, foreignOwner, nameTakenMessage } from '../commands/pm2.js';
+import { pm2HomeOf } from '../paths.js';
 
 /** The real OS. Tests pass a stand-in with the same shape. */
 export const runtimeEnv = {
@@ -227,7 +228,7 @@ function checkPm2Daemon(dir, env) {
 	const bin = join(dir, 'node_modules', '.bin', env.platform() === 'win32' ? 'pm2.cmd' : 'pm2');
 	if (!env.exists(bin)) return [];
 
-	const pm2Home = env.env().PM2_HOME ?? join(env.homedir(), '.pm2');
+	const pm2Home = pm2HomeOf(env.env(), env.homedir());
 	const pidPath = join(pm2Home, 'pm2.pid');
 	if (!env.exists(pidPath)) {
 		return [yellow('pm2 daemon is not running — it starts on `selva start`')];
@@ -296,7 +297,9 @@ function checkAppProcess(bin, dir, env) {
 	}
 	const APP_NAME = appName(dir);
 	const owner = foreignOwner(list, APP_NAME, dir, env.realpath);
-	if (owner) return red(nameTakenMessage(APP_NAME, owner, dir));
+	if (owner) {
+		return red(nameTakenMessage(APP_NAME, owner, dir, pm2HomeOf(env.env(), env.homedir())));
+	}
 	const app = list.find((proc) => proc.name === APP_NAME);
 	const status = app?.pm2_env?.status;
 	if (status === 'online') return green(`${APP_NAME} is online`);
@@ -326,7 +329,7 @@ function checkPm2LogRotation(dir, env) {
 	const bin = join(dir, 'node_modules', '.bin', env.platform() === 'win32' ? 'pm2.cmd' : 'pm2');
 	if (!env.exists(bin)) return [];
 
-	const pm2Home = env.env().PM2_HOME ?? join(env.homedir(), '.pm2');
+	const pm2Home = pm2HomeOf(env.env(), env.homedir());
 	if (env.exists(join(pm2Home, 'modules', 'pm2-logrotate'))) {
 		return [green('pm2-logrotate installed — pm2 logs are rotated')];
 	}

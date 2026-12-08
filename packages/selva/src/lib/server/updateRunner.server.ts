@@ -156,6 +156,19 @@ TAG=${distTag}
 PM2="$(dirname "$ECOSYSTEM")/node_modules/.bin/pm2"
 [ -x "$PM2" ] || PM2=pm2
 
+# Printed commands carry this daemon: pasted into a fresh shell, they would act on ~/.pm2.
+WITH_PM2_HOME=\${PM2_HOME:+PM2_HOME=$(printf %q "$PM2_HOME") }
+
+# npm's registry, proxy and CA settings arrive prefixed (runnerEnv) and leave the
+# environment here, so \`pm2 start --update-env\` can't store them on the app.
+NPM_ENV=()
+for name in $(compgen -e); do
+  case "$name" in
+    SELVA_NPM_ENV_*) NPM_ENV+=("\${name#SELVA_NPM_ENV_}=\${!name}"); unset "$name" ;;
+  esac
+done
+npm() { env "\${NPM_ENV[@]}" npm "$@"; }
+
 # pm2 finds an app by name alone, and the name is whatever this install's
 # ecosystem file declares. Two installs under one pm2 daemon need different ones.
 APP=$(node -p "require(process.argv[1]).apps[0].name" "$ECOSYSTEM" 2>/dev/null)
@@ -274,7 +287,7 @@ on_exit() {
   if [ "$STATUS" != "online" ]; then
     echo "[RECOVER] $APP is '$STATUS' — starting from ecosystem.config.cjs"
     start_app >/dev/null 2>&1 || \\
-      echo "[RECOVER] pm2 start failed — manual intervention required: cd $(dirname "$ECOSYSTEM") && ./node_modules/.bin/pm2 delete $APP; ./node_modules/.bin/pm2 start ecosystem.config.cjs"
+      echo "[RECOVER] pm2 start failed — manual intervention required: cd $(dirname "$ECOSYSTEM") && \${WITH_PM2_HOME}./node_modules/.bin/pm2 delete $APP; \${WITH_PM2_HOME}./node_modules/.bin/pm2 start ecosystem.config.cjs"
   fi
   # Terminal marker: the restarted app's outcome reconciler greps this to turn
   # the run into an audit event (selfUpdate.server.ts). Keep the format stable.
@@ -294,7 +307,7 @@ on_signal() {
   SIG=$1
   echo "[FATAL] KILLED: runner received SIG$SIG before finishing."
   echo "[FATAL] Nothing was installed by this run. If the app is down, recover with:"
-  echo "[FATAL]   cd $(dirname "$ECOSYSTEM") && pm2 start ecosystem.config.cjs --update-env"
+  echo "[FATAL]   cd $(dirname "$ECOSYSTEM") && \${WITH_PM2_HOME}./node_modules/.bin/pm2 start ecosystem.config.cjs --update-env"
   echo "[FATAL] A systemd-supervised pm2 can do this when 'pm2 update' recycles the daemon."
   exit $2
 }
@@ -403,7 +416,7 @@ if echo "$PING_OUT" | grep -q "out-of-date"; then
     echo "[FATAL] SYSTEMD_PM2: this deployment's PM2 is supervised by systemd, and the daemon"
     echo "[FATAL] needs a resync. Running 'pm2 update' here would restart the systemd unit and"
     echo "[FATAL] kill this runner mid-update. Resync manually from a shell, then retry:"
-    echo "[FATAL]   cd $(dirname "$ECOSYSTEM") && ./node_modules/.bin/pm2 update"
+    echo "[FATAL]   cd $(dirname "$ECOSYSTEM") && \${WITH_PM2_HOME}./node_modules/.bin/pm2 update"
     echo "[FATAL] Aborting WITHOUT stopping the app — it is still running."
     exit 9
   fi
@@ -428,10 +441,15 @@ if [ -n "$OWNER" ]; then
   OWNER_REAL=$(cd "$OWNER" 2>/dev/null && pwd -P)
 fi
 if [ -n "$OWNER" ] && [ -n "$HERE" ] && [ "\${OWNER_REAL:-$OWNER}" != "$HERE" ]; then
+  # Renaming is only the fix when both installs share this daemon. When this one runs
+  # under its own PM2_HOME, a new name passes this check and starts a second copy here,
+  # next to the real one: naming the daemon lets the operator tell the two cases apart.
   echo "[FATAL] PM2_NAME_TAKEN: pm2's '$APP' runs from $OWNER, not from this install ($HERE)."
-  echo "[FATAL] Two installs share one pm2 app name, so this update would have stopped the other one."
-  echo "[FATAL] Give this install its own name: change 'name' in $ECOSYSTEM, then from a shell:"
-  echo "[FATAL]   cd $HERE && npx selva start"
+  echo "[FATAL] Asked the pm2 daemon at PM2_HOME=\${PM2_HOME:-$HOME/.pm2}."
+  echo "[FATAL] If this install runs under its own PM2_HOME, that is the wrong daemon: start the"
+  echo "[FATAL] app with PM2_HOME set, so the update inherits it. Do NOT rename the app."
+  echo "[FATAL] If both installs share this daemon, give this install its own 'name' in"
+  echo "[FATAL] $ECOSYSTEM, then from a shell: cd $HERE && \${WITH_PM2_HOME}npx selva start"
   echo "[FATAL] Aborting WITHOUT stopping the app — it is still running."
   exit 11
 fi
@@ -503,7 +521,7 @@ if [ -n "$SURVIVOR" ]; then
   echo "[FATAL] Either this install's pm2 does not run that process, or it did not exit."
   echo "[FATAL] Nothing was installed. Find what holds the port, stop it there, then start the app from this install:"
   echo "[FATAL]   ss -ltnp | grep ':$PORT '"
-  echo "[FATAL]   cd $HERE && npx selva start"
+  echo "[FATAL]   cd $HERE && \${WITH_PM2_HOME}npx selva start"
   exit 12
 fi
 
@@ -539,21 +557,31 @@ fi
 # than the CLI, the one skew \`pm2 update\` cannot repair.
 PM2_DECLARED=$(node -p "require('./package.json').dependencies?.pm2 ?? ''" 2>/dev/null)
 PM2_PIN=$(node -p "require('./node_modules/@selvajs/cli/package.json').devDependencies?.pm2 ?? ''" 2>/dev/null)
-if [ -n "$PM2_PIN" ] && [ "$PM2_PIN" != "$PM2_DECLARED" ]; then
+# A downgrade can pin an older pm2. Installing it leaves the daemon newer than the
+# CLI, the one skew \`pm2 update\` cannot repair (step 2): keep the newer pm2.
+PM2_PIN_OLDER=$(node -e "
+  const v = (s) => (/[0-9]+[.][0-9]+[.][0-9]+/.exec(s) ?? ['0.0.0'])[0].split('.').map(Number);
+  const [pin, declared] = [v(process.argv[1]), v(process.argv[2])];
+  const d = pin.map((n, i) => n - declared[i]).find((n) => n !== 0) ?? 0;
+  process.stdout.write(d < 0 ? 'yes' : '');
+" "$PM2_PIN" "$PM2_DECLARED" 2>/dev/null)
+if [ -n "$PM2_PIN_OLDER" ]; then
+  echo "[INFO] Keeping pm2 $PM2_DECLARED: this release pins the older $PM2_PIN"
+elif [ -n "$PM2_PIN" ] && [ "$PM2_PIN" != "$PM2_DECLARED" ]; then
   echo "[STEP] Moving pm2 \${PM2_DECLARED:-(none)} → $PM2_PIN, the version this release pins"
   if npm install --save --save-exact --prefer-online "pm2@$PM2_PIN"; then
     if pm2_under_systemd; then
       echo "[WARN] PM2_RESYNC_NEEDED: pm2 is now $PM2_PIN, but its daemon still runs the old version."
       echo "[WARN] Swapping it here would restart the systemd unit and kill this runner. From a shell:"
-      echo "[WARN]   cd $(dirname "$ECOSYSTEM") && npx pm2 update && npx pm2 list"
+      echo "[WARN]   cd $(dirname "$ECOSYSTEM") && \${WITH_PM2_HOME}npx pm2 update && \${WITH_PM2_HOME}npx pm2 list"
       echo "[WARN] Let it finish: interrupting it leaves $APP unregistered."
     elif ! "$PM2" update; then
       echo "[WARN] PM2_RESYNC_NEEDED: 'pm2 update' failed — the daemon still runs the old pm2."
-      echo "[WARN]   cd $(dirname "$ECOSYSTEM") && npx pm2 update && npx pm2 list"
+      echo "[WARN]   cd $(dirname "$ECOSYSTEM") && \${WITH_PM2_HOME}npx pm2 update && \${WITH_PM2_HOME}npx pm2 list"
     fi
   else
     echo "[WARN] PM2_PIN_FAILED: could not install pm2@$PM2_PIN — the previous pm2 still runs the app."
-    echo "[WARN] Retry from a shell: cd $(dirname "$ECOSYSTEM") && npx selva migrate"
+    echo "[WARN] Retry from a shell: cd $(dirname "$ECOSYSTEM") && \${WITH_PM2_HOME}npx selva migrate"
   fi
 fi
 
@@ -565,7 +593,7 @@ fi
 # a \`pm2 update\` (step 2) isn't guaranteed to preserve.
 echo "[STEP] Starting $APP with new build"
 if ! start_app; then
-  echo "[FATAL] pm2 start failed — investigate with \\\`pm2 logs $APP\\\`"
+  echo "[FATAL] pm2 start failed — investigate with \\\`\${WITH_PM2_HOME}npx pm2 logs $APP\\\`"
   exit 2
 fi
 
@@ -639,7 +667,7 @@ if [ -s "$HEALTH_BODY" ]; then
     echo "[FATAL] SELVA_AT_REST_KEY, then re-run the update."
   else
     echo "[FATAL] The health endpoint did not report a known cause. Inspect the body above and"
-    echo "[FATAL] \\\`pm2 logs $APP\\\` for what the new version failed on."
+    echo "[FATAL] \\\`\${WITH_PM2_HOME}npx pm2 logs $APP\\\` for what the new version failed on."
   fi
 
   rm -f "$HEALTH_BODY"
@@ -680,7 +708,7 @@ if [ "$ROLLBACK_CODE" = "200" ]; then
 fi
 
 echo "[FATAL] Rollback restart also failed health check (HTTP $ROLLBACK_CODE)"
-echo "[FATAL] Manual recovery required. Check: pm2 logs $APP"
+echo "[FATAL] Manual recovery required. Check: \${WITH_PM2_HOME}npx pm2 logs $APP"
 exit 6
 `;
 }
@@ -710,6 +738,41 @@ export function npmInstallArgs(channel: ReleaseChannel): string[] {
 	const tag = channelTag(channel);
 	return ['install', '--save', '--prefer-online', `@selvajs/cli@${tag}`, `@selvajs/selva@${tag}`];
 }
+
+/**
+ * The runner's whole environment. An allowlist, not `process.env`: the runner ends in
+ * `pm2 start --update-env`, which would store this process's env, `.env` values
+ * included, on the app. Node's `--env-file` never overrides a set variable, so later
+ * `.env` edits would stop taking effect.
+ *
+ * PM2_HOME picks the pm2 daemon. Dropping it sends every pm2 call to `~/.pm2`, which
+ * on a host with one daemon per install belongs to another install.
+ *
+ * npm's registry, proxy and CA settings go under a prefix the runner strips before
+ * any pm2 call and hands to npm alone. Without them the update installs from the
+ * public registry what the admin page checked against a mirror.
+ */
+export function runnerEnv(
+	installDir: string,
+	source: Record<string, string | undefined> = process.env
+): Record<string, string | undefined> {
+	const npmNetwork = Object.entries(source)
+		.filter(([key, value]) => value && NPM_NETWORK_KEY.test(key))
+		.map(([key, value]) => [`SELVA_NPM_ENV_${key}`, value]);
+	return {
+		// The deployment-local pm2 first, so daemon and CLI stay on one version.
+		PATH: `${join(installDir, 'node_modules', '.bin')}:${source.PATH ?? ''}`,
+		HOME: source.HOME,
+		INSTALL_DIR: installDir,
+		...(source.PM2_HOME ? { PM2_HOME: source.PM2_HOME } : {}),
+		...Object.fromEntries(npmNetwork)
+	};
+}
+
+// Only these: the app's env can hold npm_config_* from `npm start` (prefix, cache,
+// user agent), which would redirect the install.
+const NPM_NETWORK_KEY =
+	/^(npm_config_(registry|proxy|https_proxy|noproxy|cafile|strict_ssl)|https?_proxy|no_proxy|node_extra_ca_certs)$/i;
 
 export function detectUpdatePlan(
 	env: Record<string, string | undefined>,

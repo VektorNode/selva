@@ -11,7 +11,14 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { appName, foreignOwner, requireOwnApp, stillAnswering } from '../commands/pm2.js';
+import {
+	appName,
+	channelTag,
+	foreignOwner,
+	nameTakenMessage,
+	requireOwnApp,
+	stillAnswering
+} from '../commands/pm2.js';
 
 function install(ecosystem) {
 	const dir = mkdtempSync(join(tmpdir(), 'selva-install-'));
@@ -69,6 +76,46 @@ test('refuses to act on an app another install owns, and says how to rename', ()
 		assert.equal(requireOwnApp(dir, [entry('selva-compute', dir)]), 'selva-compute');
 		// No pm2, or a list it could not read: nothing to refuse.
 		assert.equal(requireOwnApp(dir, null), 'selva-compute');
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// A host can give each install its own daemon instead of its own name. Reached
+// without its PM2_HOME, an install finds another's app in ~/.pm2, and renaming it
+// would start a second copy there.
+test('the refusal names the daemon it asked', () => {
+	const message = nameTakenMessage(
+		'selva-compute',
+		'/home/selva/selva',
+		'/home/selva/selva-test',
+		'/home/selva/.pm2'
+	);
+	assert.match(message, /daemon at PM2_HOME=\/home\/selva\/\.pm2\./);
+	assert.match(message, /own PM2_HOME.*do not rename/s);
+});
+
+// `npm update` follows semver: `^4.21.0-beta.15` matches the stable 4.21.3 but no
+// 4.22.0 prerelease, so a beta install landed on stable while the admin UI moved it
+// to the next beta.
+test('updates to the tag of the channel the admin UI stored', () => {
+	const dir = install();
+	try {
+		writeFileSync(join(dir, 'selva-channel.json'), '{ "channel": "beta" }');
+		assert.equal(channelTag(dir, '4.21.3'), 'beta');
+		writeFileSync(join(dir, 'selva-channel.json'), '{ "channel": "stable" }');
+		assert.equal(channelTag(dir, '4.21.0-beta.15'), 'latest');
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test('without a stored channel, a beta install stays on beta', () => {
+	const dir = install();
+	try {
+		assert.equal(channelTag(dir, '4.21.0-beta.15'), 'beta');
+		assert.equal(channelTag(dir, '4.21.3'), 'latest');
+		assert.equal(channelTag(dir, undefined), 'latest');
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

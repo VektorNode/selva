@@ -17,13 +17,14 @@
 
 import { describe, it, expect } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { writeFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
 	buildNpmRunnerScript,
 	buildLauncher,
 	npmInstallArgs,
+	runnerEnv,
 	shellQuote
 } from '#lib/server/updateRunner.server.js';
 import { deriveOutcome, TIMED_OUT } from '#lib/update-outcome.js';
@@ -561,6 +562,24 @@ describe('a release that bumps pm2 needs no manual migrate', () => {
 		expect(block).not.toMatch(/\bexit\b/);
 	});
 
+	// Same reason, forward path: a downgrade's CLI pins an older pm2.
+	itParses('keeps the installed pm2 when the release pins an older one', () => {
+		const snippet = script.slice(
+			script.indexOf('PM2_PIN_OLDER=$(node'),
+			script.indexOf('if [ -n "$PM2_PIN_OLDER" ]')
+		);
+		const older = (pin: string, declared: string) =>
+			execFileSync(
+				BASH!,
+				['-c', `PM2_PIN=${pin}; PM2_DECLARED=${declared}\n${snippet}\nprintf %s "$PM2_PIN_OLDER"`],
+				{ encoding: 'utf8' }
+			);
+		expect(older('7.1.2', '7.2.0')).toBe('yes');
+		expect(older('7.1.2', '^7.2.0')).toBe('yes');
+		expect(older('7.2.0', '7.1.2')).toBe('');
+		expect(older('7.2.0', "''")).toBe('');
+	});
+
 	it('keeps the new pm2 on rollback — the old one would leave the daemon newer', () => {
 		const rollback = script.slice(script.indexOf('# 7. Rollback path.'));
 		expect(rollback).not.toContain('pm2@');
@@ -655,6 +674,8 @@ describe('the update only replaces a process it controls, run for real', () => {
 					'PORT=3001',
 					'ECOSYSTEM=/srv/selva-test/ecosystem.config.cjs',
 					'HERE=/srv/selva-test',
+					'PM2_HOME=/home/selva/.pm2',
+					'WITH_PM2_HOME="PM2_HOME=/home/selva/.pm2 "',
 					`BODIES=${shellQuote(bodies.replace(/\\/g, '/'))}`,
 					'pm2_stub() { echo "PM2 $*"; }',
 					'PM2=pm2_stub',
@@ -693,6 +714,28 @@ describe('the update only replaces a process it controls, run for real', () => {
 		expect(out).not.toContain('CONTINUED');
 	});
 
+	// An install with its own PM2_HOME, reached without it, finds another install's
+	// app in ~/.pm2. Renaming would then start a second copy in the wrong daemon.
+	itParses('names the daemon it asked, and the admin UI passes that on', () => {
+		const { out } = stopStep('/srv/selva', [HEALTH('old')]);
+		expect(out).toContain('Asked the pm2 daemon at PM2_HOME=/home/selva/.pm2.');
+		const outcome = deriveOutcome(11, out);
+		expect(outcome.title).toContain('/srv/selva');
+		expect(outcome.detail).toContain('`/home/selva/.pm2`');
+		expect(outcome.detail).toContain('do not rename it');
+		// A command pasted into a fresh shell must reach the same daemon.
+		expect(out).toContain('PM2_HOME=/home/selva/.pm2 npx selva start');
+	});
+
+	it('reads a daemon path with a space in it whole', () => {
+		const outcome = deriveOutcome(
+			11,
+			"[FATAL] PM2_NAME_TAKEN: pm2's 'selva-compute' runs from /srv/a, not from this install (/srv/b).\n" +
+				'[FATAL] Asked the pm2 daemon at PM2_HOME=/srv/my apps/.pm2.\n'
+		);
+		expect(outcome.detail).toContain('`/srv/my apps/.pm2`');
+	});
+
 	itParses('refuses to install under a process that outlived the stop', () => {
 		const { status, out } = stopStep('/srv/selva-test', [HEALTH('old')]);
 		expect(status).toBe(12);
@@ -713,6 +756,71 @@ describe('the update only replaces a process it controls, run for real', () => {
 		expect(script.indexOf('PM2_NAME_TAKEN')).toBeLessThan(script.indexOf('Stopping $APP'));
 		expect(script.indexOf('NOT_STOPPED')).toBeGreaterThan(script.indexOf('Stopping $APP'));
 		expect(script.indexOf('NOT_STOPPED')).toBeLessThan(npm);
+	});
+
+	it("hands the runner the app's PM2_HOME and npm network settings, nothing else", () => {
+		const source = {
+			PATH: '/usr/bin',
+			HOME: '/home/selva',
+			PM2_HOME: '/home/selva/.pm2-test',
+			NPM_CONFIG_REGISTRY: 'https://npm.internal',
+			HTTPS_PROXY: 'http://proxy:3128',
+			// From `npm start`: forwarded, it would redirect the install.
+			npm_config_prefix: '/somewhere/else',
+			SELVA_AT_REST_KEY: 'secret'
+		};
+		expect(runnerEnv('/home/selva/selva-test', source)).toEqual({
+			PATH: `${join('/home/selva/selva-test', 'node_modules', '.bin')}:/usr/bin`,
+			HOME: '/home/selva',
+			INSTALL_DIR: '/home/selva/selva-test',
+			PM2_HOME: '/home/selva/.pm2-test',
+			SELVA_NPM_ENV_NPM_CONFIG_REGISTRY: 'https://npm.internal',
+			SELVA_NPM_ENV_HTTPS_PROXY: 'http://proxy:3128'
+		});
+		expect(runnerEnv('/srv/selva', { HOME: '/home/selva' })).not.toHaveProperty('PM2_HOME');
+	});
+
+	// `pm2 start --update-env` stores the caller's env on the app. A `.env` value stored
+	// there outranks the file under `node --env-file`, so later edits would do nothing.
+	itParses('gives npm its network settings and keeps them from pm2', () => {
+		const script = runner();
+		const fragment = script.slice(
+			script.indexOf('NPM_ENV=()'),
+			script.indexOf('# pm2 finds an app by name alone')
+		);
+		const dir = mkdtempSync(join(tmpdir(), 'selva-runner-'));
+		try {
+			mkdirSync(join(dir, 'bin'));
+			writeFileSync(
+				join(dir, 'bin', 'npm'),
+				'#!/bin/bash\necho "npm sees ${NPM_CONFIG_REGISTRY:-nothing}"\n',
+				{ mode: 0o755 }
+			);
+			const file = join(dir, 'npm.sh');
+			writeFileSync(
+				file,
+				[
+					'cd "$(dirname "$0")" && PATH="./bin:$PATH"',
+					fragment,
+					'npm view @selvajs/selva version',
+					'echo "pm2 sees ${NPM_CONFIG_REGISTRY:-nothing} ${SELVA_NPM_ENV_NPM_CONFIG_REGISTRY:-nothing}"'
+				].join('\n')
+			);
+			const run = spawnSync(BASH!, [file], {
+				encoding: 'utf8',
+				env: {
+					// pnpm exports its own npm_config_registry to the test process.
+					...Object.fromEntries(
+						Object.entries(process.env).filter(([key]) => !/^npm_config_registry$/i.test(key))
+					),
+					SELVA_NPM_ENV_NPM_CONFIG_REGISTRY: 'https://npm.internal'
+				}
+			});
+			expect(run.stdout).toContain('npm sees https://npm.internal');
+			expect(run.stdout).toContain('pm2 sees nothing nothing');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	it('names the pm2 app from the ecosystem file, not a fixed string', () => {

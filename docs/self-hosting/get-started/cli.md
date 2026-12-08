@@ -40,7 +40,7 @@ Session cookies are `Secure` unless `ORIGIN` starts with `http://`, so over plai
 | `selva stop`                        | `pm2 stop` on this deployment's app                                             |
 | `selva restart`                     | `pm2 restart --update-env` on this deployment's app                             |
 | `selva logs`                        | Tails logs. Extra args pass through (`--lines 200`).                            |
-| `selva update`                      | Updates `@selvajs/cli` and `@selvajs/selva`, then restarts.                     |
+| `selva update`                      | Installs `@selvajs/cli` and `@selvajs/selva` on the release channel, restarts.  |
 | `selva init`                        | Re-asks the setup questions and updates the answered keys in `.env`.            |
 | `selva config show [--all]`         | What `.env` sets, what is default, what is wrong, what changed since boot.      |
 | `selva config set KEY=VALUE`        | Checks one value, edits only its line, keeps a backup. `unset KEY` removes one. |
@@ -81,6 +81,10 @@ name: 'selva-test',
 Then `npx selva start` and `npx pm2 save`. Every `selva` command and the admin page's update read the name from that file. Give it its own `PORT` in `.env` too.
 
 `selva start`, `stop`, `restart`, `update` and `migrate` refuse to run when pm2's app of that name belongs to another directory, and `doctor` reports it. The admin page's update cancels before it stops anything.
+
+A deployment can also keep its own pm2 daemon instead of its own name: start it with its own `PM2_HOME` and set that variable for every `selva` and `pm2` command you run in it (`PM2_HOME=~/.pm2-test npx selva update`). The admin page's update inherits it from the running app. A command run without it reaches `~/.pm2`. When `update` then finds another install's app, or nothing it can stop, it names the daemon it asked: set `PM2_HOME` and retry, don't rename the app or run `selva start` without it.
+
+Each daemon needs its own boot unit and saved process list. With `PM2_HOME` set, `npx selva doctor --fix` installs one named `pm2-$USER-<daemon dir>` and runs `pm2 save` against that daemon.
 
 ## Running other Node apps on the same server
 

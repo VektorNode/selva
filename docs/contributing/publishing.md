@@ -81,7 +81,7 @@ A self-hosted instance tracks one **release channel**, chosen in **Admin → Sys
 - **Stable** (default): installs the npm `latest` dist-tag.
 - **Beta**: installs the npm `beta` dist-tag (the pre-releases from the `beta` branch above).
 
-The choice is persisted to `selva-channel.json` in the deployment dir, next to `ecosystem.config.cjs`, so **both** the app and the update runner read it. Switching is **switch-only**: nothing updates until the operator runs **Application Update**, which installs `@selvajs/{cli,selva}@<channel-tag>`.
+The choice is persisted to `selva-channel.json` in the deployment dir, next to `ecosystem.config.cjs`, so **both** the app and the update runner read it. Without that file an install running a prerelease is on Beta, any other on Stable; `selva update` reads the file the same way. Switching is **switch-only**: nothing updates until the operator runs **Application Update** or `selva update`, which install `@selvajs/{cli,selva}@<channel-tag>`.
 
 Reverting beta → stable is the same: switch to Stable, then Update. The runner installs the exact `@latest` version rather than running `npm update`, which is what lets it **downgrade** from a beta (`npm update` can't move backwards).
 

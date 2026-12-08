@@ -21,7 +21,8 @@ import {
 	readRuntimeVersion,
 	buildLauncher,
 	buildNpmRunnerScript,
-	detectUpdatePlan
+	detectUpdatePlan,
+	runnerEnv
 } from '#lib/server/updateRunner.server.js';
 
 // Where the bash wrapper mirrors all script output (`updateLogPath` — in the
@@ -133,24 +134,9 @@ export const POST: RequestHandler = async ({ locals }) => {
 				const cmd = 'bash';
 				const args = ['-c', buildLauncher(runnerScript, updateLogPath(plan.cwd), prelude)];
 
-				// Prepend the deployment's node_modules/.bin to PATH so the bash
-				// script finds the project-local pm2 (and any other tooling
-				// installed as a deployment dependency). Without this the script
-				// inherits the SvelteKit process's PATH, which on most servers
-				// doesn't include node_modules/.bin — so `pm2` resolves to
-				// whatever's globally installed, or fails outright if no global
-				// pm2 exists. Both are wrong: we want the project-local pm2 so
-				// daemon and CLI stay aligned. Mirrors the local-only resolution
-				// in @selvajs/cli's pm2Bin().
-				const localBin = join(plan.cwd, 'node_modules', '.bin');
 				const child = spawn(cmd, args, {
 					cwd: plan.cwd,
-					env: {
-						PATH: `${localBin}:${process.env.PATH ?? ''}`,
-
-						HOME: process.env.HOME,
-						INSTALL_DIR: plan.cwd
-					},
+					env: runnerEnv(plan.cwd),
 					detached: true,
 					stdio: ['ignore', 'pipe', 'pipe']
 				});

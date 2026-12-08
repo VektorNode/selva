@@ -49,7 +49,7 @@ const USAGE = {
 	update: {
 		usage: 'selva update',
 		blurb:
-			'npm update @selvajs/cli + @selvajs/selva, then restart. Rolls the\ndependency tree back if the install fails.'
+			"npm install @selvajs/cli + @selvajs/selva at the release channel's tag (the\nchannel the admin UI sets), then restart. Rolls the dependency tree back if\nthe install fails."
 	},
 	migrate: {
 		usage: 'selva migrate [--dry-run | --undo]',
@@ -166,7 +166,7 @@ function printHelp() {
 			'  stop                    pm2 stop',
 			'  restart                 pm2 restart --update-env',
 			'  logs                    pm2 logs',
-			'  update                  npm update @selvajs/cli + @selvajs/selva, then restart',
+			'  update                  install @selvajs/cli + @selvajs/selva at the channel tag, then restart',
 			'  migrate                 Bring package.json onto the current layout',
 			'  setup-proxy             Install + configure Caddy with TLS for this deployment',
 			'  setup-url               Print the link that creates the first admin',
