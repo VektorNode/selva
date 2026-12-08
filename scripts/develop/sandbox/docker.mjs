@@ -72,7 +72,8 @@ export function stageVersion(base, round) {
  * match from both.
  */
 export function stageCaddyfile({ personaLines, forwardPorts = [] } = {}) {
-	let text = renderCaddyfile({ domain: `:${PROXY_INNER_PORT}`, acmeEmail: 'stage@localhost' });
+	// Plain HTTP never asks ACME for a certificate; `.invalid` is reserved, so nothing is mailed.
+	let text = renderCaddyfile({ domain: `:${PROXY_INNER_PORT}`, acmeEmail: 'stage@selva.invalid' });
 
 	if (personaLines) {
 		const slot = /\t# === HEADER AUTH SLOT ===\n\t#[^\n]*\n/;
