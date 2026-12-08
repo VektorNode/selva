@@ -1,5 +1,13 @@
 # @selvajs/ui
 
+## 7.1.1-beta.2
+
+### Patch Changes
+
+- 1de7514: Shorter, accurate UI text. Descriptions that repeated a title or button are gone, and text that promised features Selva doesn't have is corrected, such as an org switcher, a solve and edit activity feed, and a retention window before deletion.
+
+  An error for a URL file that is too large no longer suggests uploading it instead: uploads have the same size limit.
+
 ## 7.1.1-beta.1
 
 ### Patch Changes
