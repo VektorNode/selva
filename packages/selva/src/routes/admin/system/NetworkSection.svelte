@@ -85,7 +85,7 @@
 			if (!res.ok) {
 				error =
 					res.status === 413
-						? `Upload rejected (HTTP 413) — a body-size limit in the chain is below ${sizeMb} MB ` +
+						? `Upload rejected (HTTP 413): a body-size limit in the chain is below ${sizeMb} MB ` +
 							`(adapter-node BODY_SIZE_LIMIT, or a proxy request cap).`
 						: `Upload test failed (HTTP ${res.status}).`;
 				return;
@@ -111,9 +111,8 @@
 	<Card.Header>
 		<Card.Title class="text-sm font-medium">Network throughput</Card.Title>
 		<Card.Description>
-			Transfers incompressible random data between this browser and the server — through every
-			proxy/tunnel on the path — to measure real transport speed in each direction. No compute
-			involvement; large solve transfers can't go faster than these numbers.
+			Transfer speed between this browser and the server, through every proxy on the path. Large
+			solve transfers can't go faster than this.
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="space-y-4">

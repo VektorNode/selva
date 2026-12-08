@@ -84,10 +84,11 @@
 
 	const visibilityHint = $derived(
 		{
-			public: 'Any authenticated user can solve this project.',
-			org: 'Any member of the organization can solve this project.',
-			private: 'Only the project members listed under Members can solve this project.',
-			platform: 'Managed by platform admins — access is granted per org or user.'
+			public:
+				'Every org member can solve this project, and every signed-in user if the instance allows cross-org public projects.',
+			org: 'Every org member can solve this project.',
+			private: "Only this project's members can solve it.",
+			platform: 'Platform admins grant access per org or user.'
 		}[visibility]
 	);
 
@@ -104,11 +105,11 @@
 	const membershipMeaning = $derived(
 		{
 			public:
-				'Every authenticated user can already view and solve this project, whether or not they are a member. Membership here only grants editing rights.',
-			org: 'Every member of the organization can already view and solve this project, whether or not they are a member here. Membership only grants editing rights.',
+				'Everyone who can see this public project can view and solve it, member or not. Membership only adds a role.',
+			org: 'Every org member can view and solve this project, member or not. Membership only adds a role.',
 			private: 'This project is private, so this list is exactly who can reach it.',
 			platform:
-				'Access to a platform project is granted by platform admins per org or user. Membership here only grants editing rights.'
+				'Platform admins grant access to this project per org or user. Membership only adds a role.'
 		}[project.visibility]
 	);
 
@@ -117,9 +118,9 @@
 		if (membersGrantAccess) {
 			return `Remove ${who} from this project? They lose access to it.`;
 		}
-		return `Remove ${who} from this project? They lose editing rights, but ${
-			project.visibility === 'org' ? 'every member of the organization' : 'anyone who can reach it'
-		} keeps view and solve access — including them. Make the project private if you need to cut off access.`;
+		return `Remove ${who} from this project? They lose their role but keep view and solve access, like ${
+			project.visibility === 'org' ? 'every org member' : 'anyone who can reach it'
+		}. Make the project private to cut off access.`;
 	}
 
 	const availableUsers = $derived.by(() => {
@@ -163,7 +164,6 @@
 	>
 		<Dialog.Header class="shrink-0">
 			<Dialog.Title>Project settings</Dialog.Title>
-			<Dialog.Description>Manage this project's details and members.</Dialog.Description>
 		</Dialog.Header>
 
 		<Tabs.Root
@@ -225,7 +225,7 @@
 						title="No members yet"
 						description={membersGrantAccess
 							? 'Add members to give them access to this project.'
-							: 'Add members to give them editing rights on this project.'}
+							: 'Add members to give them a role on this project.'}
 					/>
 				{:else if project.members.length > 0}
 					<div class="border-border bg-card min-h-0 flex-1 overflow-y-auto rounded-md border">

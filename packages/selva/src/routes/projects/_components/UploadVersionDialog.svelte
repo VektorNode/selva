@@ -236,7 +236,7 @@
 					{#if check.result.defaultsPending}
 						<p class="text-muted-foreground text-xs">
 							Compute has not read the values saved in this file yet, so changed defaults are not
-							listed. The form gets them once it has.
+							listed.
 						</p>
 					{/if}
 					{#if inventory}

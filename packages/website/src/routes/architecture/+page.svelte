@@ -27,7 +27,7 @@
 </script>
 
 <svelte:head>
-	<title>Architecture — how a Selva solve flows</title>
+	<title>Architecture: how a Selva solve flows</title>
 	<meta
 		name="description"
 		content="Step by step: how a Selva solve flows from a browser input to rendered geometry, in both runtime modes."
@@ -41,8 +41,7 @@
 		How a solve flows through Selva
 	</h1>
 	<p class="text-muted-foreground mt-4 max-w-2xl leading-relaxed">
-		From a slider move to rendered geometry, step by step — every layer the request crosses, and
-		what changes between the two runtime modes. Click any step to expand it.
+		From a slider move to rendered geometry, in both runtime modes. Click a step to expand it.
 	</p>
 
 	<!-- Mode switcher -->
@@ -62,8 +61,8 @@
 			through provider interfaces, so the flow is the same whether Postgres or files on disk sit
 			behind them.
 		{:else}
-			The plugin preview: the browser talks straight to Grasshopper over one WebSocket. No server,
-			no auth, no database — the definition is already open in Rhino.
+			The plugin preview: the browser talks straight to Grasshopper over one WebSocket. No database
+			and no compute server: the definition is already open in Rhino.
 		{/if}
 	</p>
 
@@ -75,7 +74,7 @@
 		</span>
 		<span class="flex items-center gap-1.5">
 			<span class="bg-chart-3 size-2 rounded-full" aria-hidden="true"></span>
-			a cache — a hit skips what follows
+			a cache: a hit skips what follows
 		</span>
 	</div>
 
@@ -174,17 +173,13 @@
 		</h2>
 		<p class="text-muted-foreground mt-3 max-w-2xl text-sm leading-relaxed">
 			{#if mode === 'cloud'}
-				The same cloud-mode solve as above, as headers and JSON bodies. One request —
-				<code class="bg-muted rounded-sm px-1 py-0.5 text-xs">radius 12.5</code>,
-				<code class="bg-muted rounded-sm px-1 py-0.5 text-xs">capped true</code> — from the browser to
-				Grasshopper and back. Read the bodies top to bottom: a flat object becomes a named tree, solves,
-				and comes back flat.
+				The same cloud-mode solve as above, as headers and JSON bodies: one request with
+				<code class="bg-muted rounded-sm px-1 py-0.5 text-xs">radius 12.5</code> and
+				<code class="bg-muted rounded-sm px-1 py-0.5 text-xs">capped true</code>, from the browser
+				to Grasshopper and back.
 			{:else}
-				The same local-mode solve as above, as the frames that cross the socket. The same two values
-				— <code class="bg-muted rounded-sm px-1 py-0.5 text-xs">radius 12.5</code>,
-				<code class="bg-muted rounded-sm px-1 py-0.5 text-xs">capped true</code> — but no request and
-				no response: four frames in one direction, then the other. Watch where the meshes go, and what
-				keeps them in order.
+				The same local-mode solve as above, as the frames that cross the socket. The same two
+				values, but no request and no response: frames in one direction, then the other.
 			{/if}
 		</p>
 
@@ -219,12 +214,8 @@
 			</button>
 		</h2>
 		<p class="text-muted-foreground mt-3 max-w-2xl text-sm leading-relaxed">
-			Each one is an environment variable read once at boot — the limits through <code
-				class="bg-muted rounded-sm px-1 py-0.5 text-xs"
-			>
-				resolveComputeLimits
-			</code>, the debug flag alongside the solve engine. Unset, every knob falls back to the
-			default below — nothing here is required to run Selva.
+			Each one is an environment variable read once at boot. Unset, it falls back to the default
+			below; none is required.
 		</p>
 
 		{#if configOpen}

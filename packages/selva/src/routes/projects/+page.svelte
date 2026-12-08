@@ -348,9 +348,7 @@
 				class="mb-0"
 				eyebrow="Projects"
 				title={activeProject?.name ?? 'All projects'}
-				description={activeProject
-					? activeProject.description || undefined
-					: 'Definitions across every project in this organization.'}
+				description={activeProject?.description || undefined}
 			>
 				{#snippet actions()}
 					{#if data.canManageProjects && activeProject?.canManage}
@@ -389,13 +387,7 @@
 			</div>
 
 			{#if filtered.length === 0}
-				<EmptyState
-					size="lg"
-					title="No definitions found"
-					description={searchQuery
-						? 'Try adjusting your search'
-						: 'Add your first definition to get started'}
-				/>
+				<EmptyState size="lg" title="No definitions found" />
 			{:else if viewMode === 'grid'}
 				<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 					{#each pagedRecords as record (record.guid)}
@@ -522,7 +514,7 @@
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete "{deletingProject?.name ?? ''}"?</AlertDialog.Title>
 			<AlertDialog.Description>
-				This will remove the project and all member assignments. Definitions will become unassigned.
+				This deletes the project and every definition in it.
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>

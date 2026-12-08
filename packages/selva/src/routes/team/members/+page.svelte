@@ -165,9 +165,7 @@
 	<SectionHeader
 		eyebrow={areaLabel('team')}
 		title="Members & roles"
-		description={data.orgId
-			? `${data.members.length} member${data.members.length === 1 ? '' : 's'} in this organization.`
-			: 'No active organization. Switch orgs from the user menu.'}
+		description={data.orgId ? undefined : "You aren't in an organization."}
 	>
 		{#snippet actions()}
 			{#if data.orgId && data.allowsInvites}
@@ -199,13 +197,9 @@
 					Members
 					<span class="text-muted-foreground ml-1 font-normal">({data.members.length})</span>
 				</Card.Title>
-				<Card.Description>
-					Roles and per-member permissions.{isOwner
-						? ' You can change roles and permissions.'
-						: isOwnerOrAdmin
-							? ' You can grant member permissions; only the owner can change roles.'
-							: ''}
-				</Card.Description>
+				{#if isOwnerOrAdmin && !isOwner}
+					<Card.Description>Only an owner can change roles.</Card.Description>
+				{/if}
 			</Card.Header>
 			<Card.Content class="space-y-4">
 				{#if data.members.length === 0}
@@ -249,10 +243,7 @@
 					{/if}
 
 					{#if visibleMembers.length === 0}
-						<EmptyState
-							title="No matching members"
-							description="Adjust or clear the filters above."
-						/>
+						<EmptyState title="No matching members" />
 					{:else}
 						<div class="divide-y rounded-lg border">
 							{#each pagedMembers as member (member.userId)}
@@ -288,7 +279,7 @@
 													<span
 														class={`rounded-full border px-2 py-0.5 font-mono text-[10px] tracking-wide uppercase ${ROLE_TONE[member.role]}`}
 														title={isSoleOwner
-															? 'Sole owner — promote another member to owner before changing this role.'
+															? 'Sole owner. Make another member an owner before changing this role.'
 															: isSelf
 																? 'You cannot change your own role.'
 																: undefined}
@@ -366,7 +357,7 @@
 	bind:open={showRemoveConfirm}
 	title="Remove member?"
 	description={confirmingRemove
-		? `Remove "${confirmingRemove.email ?? confirmingRemove.displayName ?? confirmingRemove.userId}" from this organization? They lose access to every project in it, and any pending invites to their email are revoked. Projects they solely own are left without an owner and can be adopted from Team → Reclaim.`
+		? `Remove "${confirmingRemove.email ?? confirmingRemove.displayName ?? confirmingRemove.userId}" from this organization? They lose access to every project in it, and pending invites to their email are revoked. Projects only they own are left without an owner until someone reclaims them.`
 		: undefined}
 	confirmLabel="Remove"
 	pendingLabel="Removing…"

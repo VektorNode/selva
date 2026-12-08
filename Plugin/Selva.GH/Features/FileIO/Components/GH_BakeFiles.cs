@@ -15,7 +15,7 @@ public class GH_BakeFiles : GH_Component
 {
     public GH_BakeFiles()
         : base("Bake Files", "BakeFiles",
-            "Write multiple files to disk at a specified path",
+            "Writes files to a folder on disk",
             "Selva", "IO")
     {
     }
@@ -31,17 +31,17 @@ public class GH_BakeFiles : GH_Component
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddGenericParameter("Files", "F", "File data to bake (from Create File or Block to File components)",
+        pManager.AddGenericParameter("Files", "F", "File data to write",
             GH_ParamAccess.list);
-        pManager.AddTextParameter("Base Path", "P", "Folder path where files will be written",
+        pManager.AddTextParameter("Base Path", "P", "Folder to write into; created if missing",
             GH_ParamAccess.item);
-        pManager.AddBooleanParameter("Bake", "B", "Set to true to write files to disk",
+        pManager.AddBooleanParameter("Bake", "B", "True writes the files",
             GH_ParamAccess.item, false);
     }
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddTextParameter("Paths", "Paths", "Full file paths that were written", GH_ParamAccess.list);
+        pManager.AddTextParameter("Paths", "Paths", "Full paths of the written files", GH_ParamAccess.list);
         pManager.AddTextParameter("Status", "S", "Status message", GH_ParamAccess.item);
     }
 
@@ -67,7 +67,7 @@ public class GH_BakeFiles : GH_Component
 
         if (!bake)
         {
-            DA.SetData(1, "Ready to bake (set 'Bake' to true)");
+            DA.SetData(1, "Ready: set Bake to true");
             return;
         }
 
@@ -76,7 +76,7 @@ public class GH_BakeFiles : GH_Component
             var writtenPaths = BakeFilesToDisk(files, basePath);
 
             DA.SetDataList(0, writtenPaths);
-            DA.SetData(1, $"Successfully wrote {writtenPaths.Count} file(s)");
+            DA.SetData(1, $"Wrote {writtenPaths.Count} file(s)");
         }
         catch (Exception ex)
         {

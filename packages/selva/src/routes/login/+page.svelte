@@ -105,7 +105,6 @@
 	<div class="w-full max-w-sm space-y-6">
 		<div class="space-y-1 text-center">
 			<h2 class="text-foreground text-2xl font-bold tracking-tight">Sign in</h2>
-			<p class="text-muted-foreground text-sm">Sign in to your account</p>
 		</div>
 
 		{#if page.url.searchParams.get('reauth') === '1' && !form?.error}
@@ -215,9 +214,8 @@
 		{#if noAuthMethods && data.hasProxyAuth && data.proxyHeadersMissing}
 			<div class="space-y-3">
 				<p class="text-muted-foreground text-sm">
-					This deployment uses forward-auth — sign-in happens upstream at your identity provider,
-					not on this page. If you're seeing this page, your proxy didn't forward the identity
-					headers. Check that:
+					Sign-in happens at your identity provider, in front of this app. The proxy didn't forward
+					your identity. Check that:
 				</p>
 				<ul class="text-muted-foreground list-disc space-y-1 pl-5 text-xs">
 					<li>You're reaching the app through the proxy, not directly</li>
@@ -238,8 +236,7 @@
 					to this deployment yet.
 				</p>
 				<p class="text-muted-foreground text-xs">
-					Ask an administrator to add you to the allowlist. Once added, reload this page — no second
-					sign-in is needed.
+					Ask an administrator to add you, then reload this page.
 				</p>
 				{#if data.requestHeaders}
 					{@render requestHeaderDump(data.requestHeaders)}

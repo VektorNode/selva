@@ -129,9 +129,6 @@
 	<Dialog.Content class="sm:max-w-6xl">
 		<Dialog.Header>
 			<Dialog.Title>Sync with Grasshopper</Dialog.Title>
-			<Dialog.Description>
-				Review changes between your schema and Grasshopper, then select which changes to apply.
-			</Dialog.Description>
 		</Dialog.Header>
 
 		<div class="space-y-6">
@@ -141,7 +138,7 @@
 				</div>
 			{:else if !syncDiff || !hasChanges}
 				<div class="text-muted-foreground flex items-center justify-center py-8">
-					<div>No differences found. Your schema is in sync with Grasshopper!</div>
+					<div>In sync with Grasshopper.</div>
 				</div>
 			{:else}
 				{#if (syncDiff.fromGH?.length ?? 0) > 0}

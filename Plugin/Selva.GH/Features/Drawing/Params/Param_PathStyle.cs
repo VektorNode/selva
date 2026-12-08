@@ -8,7 +8,7 @@ public class Param_PathStyle : GH_Param<PathStyleGoo>
 {
     public Param_PathStyle()
         : base("Param Path Style", "PPS",
-            "Path style bundle (stroke + fill)",
+            "Stroke and fill style",
             "Params", "Selva", GH_ParamAccess.item)
     { }
 

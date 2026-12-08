@@ -47,7 +47,7 @@ public class DynamicValueListGoo : GH_Goo<DynamicValueListGoo>, ISelvaSerializab
 
     public override bool IsValid => Payload?.Options != null;
     public override string TypeName => "Dynamic Value List";
-    public override string TypeDescription => "Runtime-computed value list routing payload";
+    public override string TypeDescription => "Options for Get Dynamic Value Lists";
 
     public override IGH_Goo Duplicate()
     {

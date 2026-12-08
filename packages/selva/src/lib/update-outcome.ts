@@ -69,7 +69,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 	) {
 		return {
 			severity: 'critical',
-			title: 'Update failed AND rollback failed — the app may be OFFLINE',
+			title: 'Update failed AND rollback failed: the app may be OFFLINE',
 			detail:
 				'Both the new version and the rollback failed their health check. ' +
 				'SSH into the server and run: `npx selva logs`, then ' +
@@ -98,7 +98,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 	if (exitCode === 4) {
 		return {
 			severity: 'critical',
-			title: 'Update failed and the rollback could not reinstall — the app may be OFFLINE',
+			title: 'Update failed and the rollback could not reinstall: the app may be OFFLINE',
 			detail:
 				'The previous version could not be restored from npm. SSH into the ' +
 				'server and run `npx selva logs`; if the app is down, reinstall ' +
@@ -130,7 +130,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 	if (exitCode === 143 || exitCode === 130 || exitCode === 129 || has(logs, 'KILLED')) {
 		return {
 			severity: 'critical',
-			title: 'Update was killed before it finished — nothing was installed',
+			title: 'Update was killed before it finished: nothing was installed',
 			detail:
 				'The runner was terminated mid-update, most often by a systemd-supervised ' +
 				'PM2 restarting its whole control group. The version on disk is unchanged. ' +
@@ -148,7 +148,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 		return {
 			severity: 'warning',
 			title:
-				'Update cancelled — PM2 needs a resync that only a shell can do safely. The app is untouched.',
+				'Update cancelled: PM2 needs a resync that only a shell can do safely. The app is untouched.',
 			detail:
 				"This deployment's PM2 runs under systemd, where `pm2 update` restarts the " +
 				'unit and kills the update mid-run. Nothing was installed and the app is ' +
@@ -162,14 +162,20 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 	// name belongs to another install on the same machine.
 	if (exitCode === 11 || has(logs, 'PM2_NAME_TAKEN')) {
 		const owner = firstMatch(logs, /PM2_NAME_TAKEN: pm2's '[^']*' runs from (\S+),/);
+		// Absent from logs written before the runner named the daemon.
+		const daemon = firstMatch(logs, /pm2 daemon at PM2_HOME=(\S+?)\.?\s/);
 		return {
 			severity: 'warning',
-			title: `Update cancelled — another Selva install${owner ? ` (${owner})` : ''} uses this install's PM2 app name. The app is untouched.`,
+			title: `Update cancelled: another Selva install${owner ? ` (${owner})` : ''} uses this install's PM2 app name. The app is untouched.`,
 			detail:
 				'PM2 finds an app by name, so this update would have stopped the other install ' +
-				'and left this one running on replaced files. Nothing was installed. On the ' +
-				'server, give this install its own `name` in its ecosystem.config.cjs, run ' +
-				'`npx selva start` from its directory, then retry the update here.',
+				'and left this one running on replaced files. Nothing was installed. ' +
+				(daemon ? `The update asked the pm2 daemon at \`${daemon}\`. ` : '') +
+				'If this install runs under its own PM2_HOME, that is the wrong daemon: start ' +
+				'the app with PM2_HOME set, so the update inherits it, and do not rename it. ' +
+				'If both installs share one daemon, give this install its own `name` ' +
+				'in its ecosystem.config.cjs, run `npx selva start` from its directory, then ' +
+				'retry the update here.',
 			from,
 			to
 		};
@@ -178,7 +184,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 	if (exitCode === 13 || has(logs, 'NOT_DOWNLOADABLE')) {
 		return {
 			severity: 'warning',
-			title: `Update cancelled — npm does not serve ${to ?? 'the new version'} yet. The app is untouched.`,
+			title: `Update cancelled: npm does not serve ${to ?? 'the new version'} yet. The app is untouched.`,
 			detail:
 				'A release just published is listed on npm a few minutes before its files can be ' +
 				'downloaded. Nothing was stopped or installed. Retry the update in a few minutes.',
@@ -192,7 +198,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 		return {
 			severity: 'warning',
 			title:
-				'Update cancelled — the app kept answering after PM2 stopped it. Nothing was installed.',
+				'Update cancelled: the app kept answering after PM2 stopped it. Nothing was installed.',
 			detail:
 				"Either this install's PM2 does not run the process that is serving (another " +
 				'PM2 daemon, a systemd unit or a shell started it), or it did not exit. Updating ' +
@@ -209,7 +215,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 		const installed = firstMatch(logs, /this deployment is on format (\d+)\./);
 		return {
 			severity: 'warning',
-			title: `Update cancelled — ${to ?? 'the target version'} cannot read this deployment's data. The app is untouched.`,
+			title: `Update cancelled: ${to ?? 'the target version'} cannot read this deployment's data. The app is untouched.`,
 			detail:
 				(target && installed
 					? `It reads data format ${target}; this deployment is on format ${installed}. `
@@ -230,12 +236,12 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 			severity: 'warning',
 			title:
 				daemon && local
-					? `Update cancelled — a global PM2 (v${daemon}) owns the daemon, not this deployment's (v${local}). The app is untouched.`
-					: 'Update cancelled — a conflicting global PM2 owns the daemon. The app is untouched.',
+					? `Update cancelled: a global PM2 (v${daemon}) owns the daemon, not this deployment's (v${local}). The app is untouched.`
+					: 'Update cancelled: a conflicting global PM2 owns the daemon. The app is untouched.',
 			detail:
 				'Resyncing would have downgraded the daemon and dropped its process ' +
 				'table, so the update stopped before taking the app down. On the server: ' +
-				'`which -a pm2`, `pm2 -v`, `pm2 ping` — remove or align the global pm2, then retry.',
+				'`which -a pm2`, `pm2 -v`, `pm2 ping`, then remove or align the global pm2, then retry.',
 			from,
 			to
 		};
@@ -255,15 +261,15 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 			(has(logs, 'channel: beta') ? 'beta' : 'latest');
 		return {
 			severity: 'warning',
-			title: `Update rolled back — the database migrations for ${to ?? 'the new version'} have not been applied.${skew} The app is online${from ? ` on ${from}` : ''}.`,
+			title: `Update rolled back: the database migrations for ${to ?? 'the new version'} have not been applied.${skew} The app is online${from ? ` on ${from}` : ''}.`,
 			detail:
 				'Nothing is wrong with the new version. Selva does not apply migrations ' +
-				'during an update, because they cannot be rolled back — auto-migrating ' +
+				'during an update, because they cannot be rolled back: auto-migrating ' +
 				'and then rolling the code back would leave the app and database on ' +
 				'different heads. Apply them on the server, then re-run this update: ' +
 				`\`npm install --prefer-online @selvajs/supabase-provider@${providerTag}\`, then ` +
 				'`npx selva-supabase`, then `npx supabase db push`. The provider install ' +
-				'is not optional — the migration SQL ships inside that package, and the ' +
+				'is not optional: the migration SQL ships inside that package, and the ' +
 				'update only moves @selvajs/cli and @selvajs/selva, so a sync without it ' +
 				'copies nothing and the push reports "up to date" having done nothing. ' +
 				'Retrying without this will fail in exactly the same way.',
@@ -275,7 +281,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 	if (has(logs, 'AT_REST_SECRETS')) {
 		return {
 			severity: 'warning',
-			title: `Update rolled back — stored compute server keys do not decrypt under this host's SELVA_AT_REST_KEY. The app is online${from ? ` on ${from}` : ''}.`,
+			title: `Update rolled back: stored compute server keys do not decrypt under this host's SELVA_AT_REST_KEY. The app is online${from ? ` on ${from}` : ''}.`,
 			detail:
 				'This is a configuration problem on the server, not a fault in the new ' +
 				'version, so retrying alone will fail identically. Re-enter the affected ' +
@@ -288,7 +294,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 	if (exitCode === 5 || has(logs, 'Rolled back')) {
 		return {
 			severity: 'warning',
-			title: `Update failed — safely rolled back${from ? ` to ${from}` : ''}. The app is online.`,
+			title: `Update failed and safely rolled back${from ? ` to ${from}` : ''}. The app is online.`,
 			detail:
 				'The new version failed its health check, so the previous version ' +
 				'was restored and is serving normally. Review the log below for why ' +
@@ -307,11 +313,11 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 		return {
 			severity: 'warning',
 			title: running
-				? `Updated${to ? ` to ${to}` : ''}, but this release needs Node ${required ?? '(newer)'} — the host runs v${running}. Expect runtime failures.`
+				? `Updated${to ? ` to ${to}` : ''}, but this release needs Node ${required ?? '(newer)'} and the host runs v${running}. Expect runtime failures.`
 				: `Updated${to ? ` to ${to}` : ''}, but this release requires a newer Node than the host provides. Expect runtime failures.`,
 			detail:
 				'npm installed it anyway (engine-strict is off) and the health check ' +
-				'passed, but it does not exercise the newer APIs — routes that do will ' +
+				'passed, but it does not exercise the newer APIs, so routes that do will ' +
 				'throw at request time. Upgrade Node on the server, then re-run the update.',
 			from,
 			to
@@ -345,7 +351,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 	if (has(logs, 'npm cache may be stale') || has(logs, 'No version change')) {
 		return {
 			severity: 'warning',
-			title: 'No version change — npm installed the same version.',
+			title: 'No version change: npm installed the same version.',
 			detail:
 				'Your npm cache may be stale. On the server: `npm cache clean --force`, ' +
 				'remove node_modules + package-lock.json, then `npm install --prefer-online`.',
@@ -361,7 +367,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 		if (has(logs, 'Already on the') || has(logs, 'Nothing to do')) {
 			return {
 				severity: 'info',
-				title: `Already up to date${from ? ` (${from})` : ''} — nothing to install.`,
+				title: `Already up to date${from ? ` (${from})` : ''}. Nothing to install.`,
 				detail: 'No changes were made and the app was not restarted.',
 				from,
 				to
@@ -378,7 +384,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 		if (to) {
 			return {
 				severity: 'success',
-				title: `Update complete — now on ${to}. The app is back online.`,
+				title: `Update complete, now on ${to}. The app is back online.`,
 				from,
 				to
 			};

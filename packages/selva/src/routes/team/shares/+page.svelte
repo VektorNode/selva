@@ -66,11 +66,7 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<SectionHeader
-		eyebrow={areaLabel('team')}
-		title="Share links"
-		description="Every active share link across your organisation's definitions."
-	/>
+	<SectionHeader eyebrow={areaLabel('team')} title="Share links" />
 
 	<Card.Root>
 		<Card.Content class="space-y-4">
@@ -78,7 +74,7 @@
 				<EmptyState
 					icon={Link2}
 					title="No active share links"
-					description="Links minted from a definition's detail page appear here until they expire or are revoked."
+					description="Create one from a definition in Projects."
 				/>
 			{:else}
 				<div class="flex items-center justify-between gap-3">
@@ -177,7 +173,7 @@
 				{#if confirmingRevoke}
 					Anyone holding the URL for
 					<strong>{confirmingRevoke.name || confirmingRevoke.definitionName}</strong>
-					loses access immediately. The link cannot be restored — a new one would have to be minted.
+					loses access immediately. A revoked link can't be restored.
 				{/if}
 			</AlertDialog.Description>
 		</AlertDialog.Header>

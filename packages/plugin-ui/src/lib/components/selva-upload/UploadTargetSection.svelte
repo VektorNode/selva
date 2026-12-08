@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { SelvaTargets, SelvaVersionTarget } from '@selvajs/schemas';
-	import { MAX_CATEGORY_LENGTH, MAX_TAGS } from '@selvajs/schemas';
+	import { MAX_CATEGORY_LENGTH } from '@selvajs/schemas';
 	import { Badge, Callout, Input, Label, Select, Textarea } from '@selvajs/ui';
 	import TagEditor from '#lib/components/TagEditor.svelte';
 	import type { SelvaUpload } from '#lib/composables/useSelvaUpload.svelte.js';
@@ -208,8 +208,5 @@
 				<TagEditor id="selva-tags" tags={form.tags} onChange={(tags) => (form.tags = tags)} />
 			</div>
 		</div>
-		<p class="text-muted-foreground -mt-2 text-xs">
-			Up to {MAX_TAGS} tags.
-		</p>
 	</div>
 {/if}

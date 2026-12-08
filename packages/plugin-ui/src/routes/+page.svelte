@@ -64,8 +64,8 @@
 			<StateDisplay
 				type="error"
 				size="large"
-				title="No Session ID"
-				message="No session ID provided in URL. Please start from the Grasshopper component."
+				title="No session"
+				message="Open this page from Grasshopper: right-click the UI Bridge component and choose Open UI."
 			/>
 		{:else if error}
 			<StateDisplay type="error" size="large" message={error} />

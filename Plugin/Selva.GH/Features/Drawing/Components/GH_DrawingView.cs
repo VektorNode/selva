@@ -18,7 +18,7 @@ public class GH_DrawingView : GH_Component
 {
     public GH_DrawingView()
         : base("Drawing View", "DView",
-            "Group drawings into a scaled view. One view per input branch. Length sets the longest side in mm; leave at 0 to auto-fit the parent page.",
+            "Groups drawings into a scaled view, one per branch",
             "Selva", "Drawing")
     {
     }
@@ -29,11 +29,11 @@ public class GH_DrawingView : GH_Component
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddGenericParameter("Drawings", "Dwg", "Drawing elements to display. One branch = one view.", GH_ParamAccess.tree);
-        pManager.AddNumberParameter("Length", "L", "Longest side of the view in document units (see Units). 0 = fit to the parent page.", GH_ParamAccess.item, 0.0);
-        pManager.AddNumberParameter("Padding", "P", "Padding around the geometry in document units (see Units).", GH_ParamAccess.item, 5.0);
-        pManager.AddBooleanParameter("Scale Caption", "SC", "Auto-label each view with 'SCALE 1:N' from the scale it actually renders at.", GH_ParamAccess.item, false);
-        pManager.AddIntegerParameter("Units", "U", "Unit that Length and Padding are authored in. Auto = the active Rhino document's unit, so '20' means 20 of whatever you model in. Geometry coordinates always pass through raw.", GH_ParamAccess.item, DrawingUnits.Auto);
+        pManager.AddGenericParameter("Drawings", "Dwg", "Drawing elements, one view per branch", GH_ParamAccess.tree);
+        pManager.AddNumberParameter("Length", "L", "Longest side of the view, in Units. 0 fits the page.", GH_ParamAccess.item, 0.0);
+        pManager.AddNumberParameter("Padding", "P", "Padding around the geometry, in Units", GH_ParamAccess.item, 5.0);
+        pManager.AddBooleanParameter("Scale Caption", "SC", "Labels each view 'SCALE 1:N'", GH_ParamAccess.item, false);
+        pManager.AddIntegerParameter("Units", "U", "Unit for Length and Padding. Auto uses the Rhino document's unit.", GH_ParamAccess.item, DrawingUnits.Auto);
 
         pManager[1].Optional = true;
         pManager[2].Optional = true;
@@ -46,8 +46,8 @@ public class GH_DrawingView : GH_Component
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddGenericParameter("Drawings", "Dwg", "One drawing per input branch (each is a scaled view). Wire straight into Stack / Grid / Frame / Page or Render like any other drawing.", GH_ParamAccess.list);
-        pManager.AddTextParameter("Scale", "S", "Inferred scale ratio per view (e.g. \"1:5\") when Length is set. Auto-fit views resolve their scale only once placed on a page — empty here.", GH_ParamAccess.list);
+        pManager.AddGenericParameter("Drawings", "Dwg", "One scaled view per branch", GH_ParamAccess.list);
+        pManager.AddTextParameter("Scale", "S", "Scale per view, e.g. \"1:5\". Empty when Length is 0: the scale is set on the page.", GH_ParamAccess.list);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)
@@ -114,7 +114,7 @@ public class GH_DrawingView : GH_Component
         if (skipped > 0)
         {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                $"Skipped {skipped} input(s) that are not drawing elements — wire Rhino geometry through Draw Curve / Draw Surface first");
+                $"Skipped {skipped} input(s) that are not drawing elements. Convert Rhino geometry with Draw Curve or Draw Surface first.");
         }
 
         if (views.Count == 0)

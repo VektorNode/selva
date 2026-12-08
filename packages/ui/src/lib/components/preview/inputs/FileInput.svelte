@@ -174,10 +174,7 @@
 
 			const maxSize = APP_DEFAULTS.FILE_UPLOAD.MAX_SIZE_BYTES;
 			if (blob.size > maxSize) {
-				urlError = {
-					message: `${formatTooLarge(blob.size)} ${t.fileTooLargeUseUpload}`,
-					isCors: false
-				};
+				urlError = { message: formatTooLarge(blob.size), isCors: false };
 				return;
 			}
 

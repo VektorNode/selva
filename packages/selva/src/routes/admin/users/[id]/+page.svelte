@@ -265,11 +265,7 @@
 		{#if data.access.orgs.length === 0}
 			<Card.Root>
 				<Card.Content class="pt-6">
-					<EmptyState
-						icon={Building2}
-						title="Not in any organization"
-						description="They can sign in but reach no projects. Invite them from People."
-					/>
+					<EmptyState icon={Building2} title="Not in any organization" />
 				</Card.Content>
 			</Card.Root>
 		{:else}
@@ -311,11 +307,6 @@
 									org-visible ones.
 								{/if}
 							</p>
-							{#if data.editableOrg}
-								<p class="text-faint-foreground text-xs">
-									Switch to {o.org.name} to change their role here.
-								</p>
-							{/if}
 						{/if}
 
 						<UserProjects
@@ -409,7 +400,7 @@
 <ConfirmDialog
 	bind:open={showDisableConfirm}
 	title="Disable user?"
-	description={`Disable "${label}"? They keep their identity and history but cannot sign in. Enabling them later doesn't bring back their API keys.`}
+	description={`"${label}" can't sign in and their API keys are revoked. Enabling them later doesn't restore the keys.`}
 	confirmLabel="Disable"
 	pendingLabel="Disabling…"
 	variant="destructive"

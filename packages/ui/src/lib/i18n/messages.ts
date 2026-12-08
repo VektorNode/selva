@@ -262,6 +262,7 @@ export interface ViewerMessages {
 	fileFormatNotAccepted: string;
 	/** `{size}` is replaced with the file's size in MB, `{max}` with the limit in MB. */
 	fileTooLarge: string;
+	/** @deprecated Not rendered: uploading has the same size cap as fetching a URL. */
 	fileTooLargeUseUpload: string;
 	fileReadFailed: string;
 	/** `{host}` is replaced with the URL's host name. */
@@ -373,10 +374,10 @@ const en: ViewerMessages = {
 	noMetadata: 'No metadata',
 
 	loadingSchema: 'Loading…',
-	solveBlocked: 'The definition stopped this solve. No results were produced.',
+	solveBlocked: 'The definition stopped this solve.',
 	solveBlockedTitle: 'Solve stopped',
 	solveMessagesTitle: 'Solve messages',
-	solveMessagesDescription: 'This solve reported the following. Continue to see the result.',
+	solveMessagesDescription: 'Continue to see the result.',
 	solveMessagesConfirm: 'Continue',
 	solveMessagesDiscard: 'Discard',
 	solveMessagesAbort: 'Abort',
@@ -394,7 +395,7 @@ const en: ViewerMessages = {
 	expandSidePanel: 'Expand {side} panel',
 	panelSideLeft: 'left',
 	panelSideRight: 'right',
-	tabNoGroups: 'This tab has no groups configured.',
+	tabNoGroups: 'This tab is empty.',
 
 	solving: 'Solving',
 	solvingEllipsis: 'Solving...',
@@ -418,14 +419,14 @@ const en: ViewerMessages = {
 	close: 'Close',
 	toggleTheme: 'Toggle theme',
 	errorTitle: 'Error',
-	goHome: 'Go Home',
+	goHome: 'Go home',
 
 	selectOption: 'Select an option...',
 	noOptionsYet: 'No options available yet.',
 	minValue: 'Minimum value is {min}',
 	maxValue: 'Maximum value is {max}',
 	fineDragHint: 'Hold Shift to drag finely',
-	maxLength: 'Maximum {max} characters allowed',
+	maxLength: 'Maximum {max} characters',
 	invalidFormat: 'Invalid format',
 	colorPick: 'Choose color, currently {color}',
 	colorArea: 'Saturation and brightness',
@@ -512,41 +513,39 @@ const en: ViewerMessages = {
 	fileUrlLabel: 'File URL',
 	fetchFile: 'Fetch',
 	fetchingFile: 'Fetching...',
-	fileUrlPublic: 'URL must be publicly accessible (no login required).',
-	chooseFile: 'Choose File or Drag & Drop',
+	fileUrlPublic: 'The file must be public, with no login.',
+	chooseFile: 'Choose or drop a file',
 	acceptedFormats: 'Accepted formats: {formats}',
 	uploadedFile: 'Uploaded file ({ext})',
 	uploadedFileSize: 'Uploaded file ({ext}, {size}MB)',
 	fileLoaded: 'Loaded {ext} ({size} KB)',
-	urlInvalid: 'Invalid URL — make sure it starts with https://',
+	urlInvalid: 'Enter a full URL, starting with https://',
 	urlProtocolUnsupported: 'Only http:// and https:// URLs are supported.',
-	urlServerError: 'Server returned {status}. Check the URL is correct and publicly accessible.',
+	urlServerError: 'Server returned {status}. Check the URL and that the file is public.',
 	fileFormatNotAccepted: 'File format "{ext}" is not accepted. Allowed: {formats}',
 	fileTooLarge: 'File too large: {size}MB (max {max}MB).',
-	fileTooLargeUseUpload: 'Download it and use Upload instead.',
-	fileReadFailed: 'Failed to read the downloaded file.',
-	urlUnreachable:
-		'Could not reach "{host}" — the file may not exist, or the server does not allow browser access.',
+	fileTooLargeUseUpload: '',
+	fileReadFailed: 'Could not read the file.',
+	urlUnreachable: 'Could not fetch the file from "{host}".',
 	urlUnreachableHint:
-		'Check that the URL is correct and the file is publicly accessible. If the server requires login, download the file and use the Upload option instead.',
+		'Check the URL. If the server needs a login or blocks browser access, download the file and upload it.',
 	urlHintSharePoint:
-		'SharePoint/OneDrive blocks browser access. Open the file in SharePoint, use "Download" to save it locally, then upload it here.',
-	urlHintGoogleDrive:
-		'Google Drive blocks browser access. Use "Download" in Google Drive to save the file locally, then upload it here.',
+		'SharePoint and OneDrive block browser access. Download the file and upload it.',
+	urlHintGoogleDrive: 'Google Drive blocks browser access. Download the file and upload it.',
 	urlHintDropbox:
-		'Dropbox links may block browser access. Try changing "?dl=0" to "?dl=1" in the URL, or download and upload instead.',
+		'Dropbox may block browser access. Change "?dl=0" to "?dl=1" in the URL, or download the file and upload it.',
 	unknownError: 'Unknown error',
 
 	waitingForData: 'Waiting for data...',
 	waitingForFiles: 'Waiting for file data...',
 	fileCount: '{count} files',
-	duplicateFilesTitle: 'Duplicate file names detected',
+	duplicateFilesTitle: 'Duplicate file names',
 	duplicatePathsOne: 'The following path appears more than once:',
 	duplicatePathsOther: 'The following paths appear more than once:',
 	duplicateFilesHint:
 		'Rename outputs in your Grasshopper definition so each file has a unique name.',
-	downloadFile: 'Download File',
-	downloadFiles: 'Download {count} Files',
+	downloadFile: 'Download file',
+	downloadFiles: 'Download {count} files',
 	downloading: 'Downloading...',
 	downloadFailed: 'Download failed',
 	filesMadeOnDownload: 'Made when you download',
@@ -629,11 +628,10 @@ const de: ViewerMessages = {
 	noMetadata: 'Keine Metadaten',
 
 	loadingSchema: 'Wird geladen…',
-	solveBlocked: 'Die Definition hat diese Berechnung gestoppt. Es wurden keine Ergebnisse erzeugt.',
+	solveBlocked: 'Die Definition hat diese Berechnung gestoppt.',
 	solveBlockedTitle: 'Berechnung gestoppt',
 	solveMessagesTitle: 'Meldungen zur Berechnung',
-	solveMessagesDescription:
-		'Diese Berechnung hat Folgendes gemeldet. Weiter, um das Ergebnis zu sehen.',
+	solveMessagesDescription: 'Weiter, um das Ergebnis zu sehen.',
 	solveMessagesConfirm: 'Weiter',
 	solveMessagesDiscard: 'Verwerfen',
 	solveMessagesAbort: 'Abbrechen',
@@ -651,7 +649,7 @@ const de: ViewerMessages = {
 	expandSidePanel: '{side} Bereich aufklappen',
 	panelSideLeft: 'Linken',
 	panelSideRight: 'Rechten',
-	tabNoGroups: 'Für diesen Tab sind keine Gruppen konfiguriert.',
+	tabNoGroups: 'Dieser Tab ist leer.',
 
 	solving: 'Berechnung läuft',
 	solvingEllipsis: 'Berechnung läuft...',
@@ -682,7 +680,7 @@ const de: ViewerMessages = {
 	minValue: 'Der kleinste erlaubte Wert ist {min}',
 	maxValue: 'Der grösste erlaubte Wert ist {max}',
 	fineDragHint: 'Umschalttaste halten für feine Schritte',
-	maxLength: 'Höchstens {max} Zeichen erlaubt',
+	maxLength: 'Höchstens {max} Zeichen',
 	invalidFormat: 'Ungültiges Format',
 	colorPick: 'Farbe wählen, aktuell {color}',
 	colorArea: 'Sättigung und Helligkeit',
@@ -772,30 +770,28 @@ const de: ViewerMessages = {
 	fileUrlLabel: 'Datei-URL',
 	fetchFile: 'Abrufen',
 	fetchingFile: 'Wird abgerufen…',
-	fileUrlPublic: 'Die URL muss öffentlich erreichbar sein (ohne Anmeldung).',
+	fileUrlPublic: 'Die Datei muss öffentlich sein, ohne Anmeldung.',
 	chooseFile: 'Datei wählen oder hierher ziehen',
 	acceptedFormats: 'Erlaubte Formate: {formats}',
 	uploadedFile: 'Hochgeladene Datei ({ext})',
 	uploadedFileSize: 'Hochgeladene Datei ({ext}, {size} MB)',
 	fileLoaded: '{ext} geladen ({size} KB)',
-	urlInvalid: 'Ungültige URL – sie muss mit https:// beginnen',
+	urlInvalid: 'Vollständige URL eingeben, beginnend mit https://',
 	urlProtocolUnsupported: 'Nur http://- und https://-URLs werden unterstützt.',
-	urlServerError:
-		'Der Server antwortete mit {status}. Ist die URL korrekt und öffentlich erreichbar?',
+	urlServerError: 'Der Server antwortete mit {status}. URL prüfen; die Datei muss öffentlich sein.',
 	fileFormatNotAccepted: 'Dateiformat „{ext}“ ist nicht erlaubt. Erlaubt: {formats}',
 	fileTooLarge: 'Datei zu gross: {size} MB (höchstens {max} MB).',
-	fileTooLargeUseUpload: 'Datei herunterladen und stattdessen über „Hochladen“ einfügen.',
-	fileReadFailed: 'Die heruntergeladene Datei konnte nicht gelesen werden.',
-	urlUnreachable:
-		'„{host}“ ist nicht erreichbar – die Datei existiert vielleicht nicht, oder der Server erlaubt keinen Zugriff aus dem Browser.',
+	fileTooLargeUseUpload: '',
+	fileReadFailed: 'Die Datei konnte nicht gelesen werden.',
+	urlUnreachable: 'Die Datei konnte nicht von „{host}“ geladen werden.',
 	urlUnreachableHint:
-		'Prüfen, ob die URL stimmt und die Datei öffentlich erreichbar ist. Verlangt der Server eine Anmeldung: Datei herunterladen und über „Hochladen“ einfügen.',
+		'URL prüfen. Verlangt der Server eine Anmeldung oder sperrt er den Browser: Datei herunterladen und hochladen.',
 	urlHintSharePoint:
-		'SharePoint/OneDrive sperrt den Zugriff aus dem Browser. Datei in SharePoint öffnen, mit „Herunterladen“ lokal speichern und hier hochladen.',
+		'SharePoint und OneDrive sperren den Zugriff aus dem Browser. Datei herunterladen und hochladen.',
 	urlHintGoogleDrive:
-		'Google Drive sperrt den Zugriff aus dem Browser. Datei in Google Drive mit „Herunterladen“ lokal speichern und hier hochladen.',
+		'Google Drive sperrt den Zugriff aus dem Browser. Datei herunterladen und hochladen.',
 	urlHintDropbox:
-		'Dropbox-Links sperren den Zugriff aus dem Browser oft. In der URL „?dl=0“ durch „?dl=1“ ersetzen oder die Datei herunterladen und hochladen.',
+		'Dropbox sperrt den Zugriff aus dem Browser oft. In der URL „?dl=0“ durch „?dl=1“ ersetzen oder die Datei herunterladen und hochladen.',
 	unknownError: 'Unbekannter Fehler',
 
 	waitingForData: 'Noch keine Daten',

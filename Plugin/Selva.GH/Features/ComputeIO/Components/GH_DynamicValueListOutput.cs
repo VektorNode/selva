@@ -86,7 +86,7 @@ public class GH_DynamicValueListOutput : GH_Component
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
         pManager.AddTextParameter("Options", "O",
-            "Value list options as a list of \"key\" = value pair strings (e.g. \"x\" = 0)",
+            "One \"name\" = value per item, e.g. \"x\" = 0. Items without = are skipped",
             GH_ParamAccess.list);
         pManager[0].Optional = true;
     }

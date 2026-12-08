@@ -28,7 +28,7 @@
 			label="Local render"
 			for="enable-local-rendering"
 			layout="inline"
-			hint="Stream Grasshopper meshes to this preview."
+			hint="Show Grasshopper meshes in a 3D viewer. The Rhino panel has none."
 		>
 			<Switch
 				id="enable-local-rendering"

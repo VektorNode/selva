@@ -13,8 +13,7 @@ public class GH_MaterialPreset : GH_Component
 {
     public GH_MaterialPreset()
         : base("Material Preset", "MPre",
-            "A ready material for a real finish: measured base colour, roughness, grain and mapping. "
-            + "Wire it into Display, or into Three Material's Base to override parts of it.",
+            "A ready material for a real finish. Wire it into Three Material's Base to adjust it.",
             "Selva", "Display")
     {
     }
@@ -25,7 +24,7 @@ public class GH_MaterialPreset : GH_Component
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddIntegerParameter("Preset", "P", "The finish (right-click for the list).",
+        pManager.AddIntegerParameter("Preset", "P", "Right-click for the list.",
             GH_ParamAccess.item, 1);
 
         var preset = (Param_Integer)pManager[0];
@@ -38,7 +37,7 @@ public class GH_MaterialPreset : GH_Component
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
         pManager.AddParameter(new Param_ThreeMaterial("Material", "M",
-            "The material, for a Display's Material input or Three Material's Base", "Selva", "Display",
+            "For Display's Material input or Three Material's Base", "Selva", "Display",
             GH_ParamAccess.item));
     }
 

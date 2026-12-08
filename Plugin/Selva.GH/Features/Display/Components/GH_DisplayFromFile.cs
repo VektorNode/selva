@@ -20,7 +20,7 @@ public class GH_DisplayFromFile : GH_Component
 {
     public GH_DisplayFromFile()
         : base("Display From File", "DFF",
-            "Reloads a Web Display payload from a Selva mesh file (.slvm, no re-meshing).",
+            "Reloads a Web Display payload from a .slvm file.",
             "Selva", "Display")
     {
     }
@@ -31,7 +31,7 @@ public class GH_DisplayFromFile : GH_Component
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddTextParameter("Path", "P", "Absolute path to the mesh file (.slvm)",
+        pManager.AddTextParameter("Path", "P", "Absolute path to the .slvm file",
             GH_ParamAccess.item);
     }
 

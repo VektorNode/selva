@@ -52,22 +52,7 @@
 		{ name: 'Night', image: 'look-night' }
 	];
 
-	const audiences = [
-		{
-			title: 'Parametric designers',
-			body: 'Hand a tool to people who need the result, not the definition. The method stays on your server.'
-		},
-		{
-			title: 'Teams',
-			body: 'Organizations, projects and roles decide who can run a definition and who can change it.'
-		},
-		{
-			title: 'Developers',
-			body: 'Take the compute client, 3D viewer and controls as npm packages, and build your own product.'
-		}
-	];
-
-	const trust = ['MIT licensed', 'Self-hosted', 'Pluggable auth, data and storage', 'No lock-in'];
+	const trust = ['MIT licensed', 'Self-hosted', 'Pluggable auth, data and storage'];
 </script>
 
 <svelte:head>
@@ -119,7 +104,7 @@
 						label="Recording of Selva's web app: a kitchen changes layout, colour and worktop, each cabinet gets its own front and handle, and the order shows a price."
 					/>
 					<p class="text-muted-foreground mt-3 text-sm">
-						Kitchen run, one Grasshopper definition. Recorded in the real app, solved live in Rhino.
+						Kitchen run: one Grasshopper definition, recorded in the app.
 					</p>
 				</div>
 			</div>
@@ -280,7 +265,7 @@
 						{@render step(
 							4,
 							'Publish and share a link',
-							'Upload the .gh to Selva. Colleagues and clients open the tool in a browser, at a desk or on a phone. No Rhino, no file, no canvas. They pick how the model is drawn.'
+							'Upload the .gh to Selva. Colleagues and clients open the tool in a browser, at a desk or on a phone. They pick how the model is drawn.'
 						)}
 						<div class="mt-5 grid items-center gap-5 sm:grid-cols-5">
 							<img
@@ -363,23 +348,6 @@
 							find definitions and run solves.
 						</figcaption>
 					</figure>
-				</div>
-			</div>
-		</section>
-
-		<!-- ═══ Who it's for ═══ -->
-		<section class="py-8">
-			<div class="{glass} p-8 sm:p-10">
-				<h2 class="font-display text-3xl tracking-tight text-balance sm:text-4xl">
-					Made for people who share parametric tools.
-				</h2>
-				<div class="mt-8 grid gap-8 sm:grid-cols-3">
-					{#each audiences as who (who.title)}
-						<div>
-							<h3 class="text-foreground font-semibold">{who.title}</h3>
-							<p class="text-muted-foreground mt-2 text-sm leading-relaxed">{who.body}</p>
-						</div>
-					{/each}
 				</div>
 			</div>
 		</section>

@@ -167,7 +167,7 @@
 				type="empty"
 				size="large"
 				title="No tabs yet"
-				message="Tabs split the app into pages. Add one to start placing groups."
+				message="Add one to start placing groups."
 			/>
 			<Button onclick={onAddTab}>
 				<Plus />

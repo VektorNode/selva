@@ -151,9 +151,6 @@
 				</span>
 			{/if}
 		</div>
-		<Card.Description>
-			Update @selvajs/* to the latest <span class="font-medium">{channelLabel}</span> release and restart
-		</Card.Description>
 	</Card.Header>
 	<Card.Content class="space-y-4">
 		{#if updateAvailable && latestVersion}
@@ -163,7 +160,7 @@
 			>
 				<ArrowUpCircle class="h-4 w-4 shrink-0" />
 				<span>
-					{channelLabel} release available — <span class="font-mono">v{currentVersion}</span> →
+					{channelLabel} release available: <span class="font-mono">v{currentVersion}</span> →
 					<span class="font-mono">v{latestVersion}</span>
 				</span>
 			</div>
@@ -182,7 +179,7 @@
 				<TriangleAlert class="mt-0.5 h-4 w-4 shrink-0" />
 				<div class="space-y-1">
 					<p class="font-medium">
-						Update blocked — <span class="font-mono">v{latestVersion}</span> cannot read this deployment's
+						Update blocked: <span class="font-mono">v{latestVersion}</span> cannot read this deployment's
 						data
 					</p>
 					<p class="text-muted-foreground text-xs">
@@ -202,14 +199,13 @@
 				<div class="text-destructive flex items-start gap-2">
 					<TriangleAlert class="mt-0.5 h-4 w-4 shrink-0" />
 					<div class="space-y-1">
-						<p class="font-medium">Update blocked — this release needs a newer Node</p>
+						<p class="font-medium">Update blocked: this release needs a newer Node</p>
 						<p class="text-muted-foreground text-xs">
 							<span class="font-mono">v{latestVersion}</span> requires Node
 							<span class="font-mono">{nodeCompatibility.required}</span>, but this host runs
-							<span class="font-mono">v{nodeCompatibility.running}</span>. npm installs it anyway
-							and the health check still passes, so a failed update would
-							<span class="font-medium">not</span> roll back automatically. Upgrade Node on the server
-							first.
+							<span class="font-mono">v{nodeCompatibility.running}</span>. The health check would
+							still pass, so a failed update would <span class="font-medium">not</span> roll back. Upgrade
+							Node on the server first.
 						</p>
 					</div>
 				</div>
@@ -248,7 +244,7 @@
 				class="border-border bg-muted text-muted-foreground flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
 			>
 				<RefreshCw class="h-4 w-4 animate-spin" />
-				<span>PM2 is restarting the app — waiting for the new process to come online…</span>
+				<span>PM2 is restarting the app…</span>
 			</div>
 		{/if}
 		{#if outcome}
@@ -299,8 +295,8 @@
 				</AlertDialog.Description>
 			{/if}
 			<AlertDialog.Description>
-				This will update @selvajs/* to the latest {channelLabel} release and restart the application.
-				The service will be temporarily unavailable.
+				Updates @selvajs/* to the latest {channelLabel} release and restarts. The app is unavailable until
+				the restart completes.
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>

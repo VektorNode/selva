@@ -106,13 +106,10 @@
 <div class="flex flex-col gap-6">
 	{#if syncNeeded}
 		<Callout tone="warning" title="Definition changed">
-			<div class="flex flex-col items-start gap-2">
-				<p>Grasshopper parameters changed since the last sync.</p>
-				<Button size="sm" variant="outline" onclick={onSync}>
-					<RefreshCw />
-					Sync now
-				</Button>
-			</div>
+			<Button size="sm" variant="outline" onclick={onSync}>
+				<RefreshCw />
+				Sync now
+			</Button>
 		</Callout>
 	{/if}
 

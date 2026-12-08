@@ -20,7 +20,7 @@ public class GH_CreateSymbol : GH_Component
 
     public GH_CreateSymbol()
         : base("Draw Symbol", "DSym",
-            "Places a reusable symbol at one or more points. The geometry is emitted once and referenced per instance",
+            "Places a symbol at each point",
             "Selva", "Drawing")
     {
     }
@@ -47,8 +47,8 @@ public class GH_CreateSymbol : GH_Component
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
         pManager.AddGenericParameter("Definition", "D", "Drawing elements forming the symbol, drawn around its own origin", GH_ParamAccess.list);
-        pManager.AddTextParameter("Name", "N", "Identity used to share one definition across instances. Instances with the same Name emit the geometry once; leave empty to expand each instance inline", GH_ParamAccess.item, "");
-        pManager.AddPointParameter("Points", "P", "Insertion points in world XY space — one instance per point", GH_ParamAccess.list);
+        pManager.AddTextParameter("Name", "N", "Set to write the geometry once and reference it per instance. Must be unique per definition. Empty draws every instance in full.", GH_ParamAccess.item, "");
+        pManager.AddPointParameter("Points", "P", "Insertion points in world XY, one instance each", GH_ParamAccess.list);
         pManager.AddNumberParameter("Scale", "S", "Uniform scale applied to each instance", GH_ParamAccess.item, 1.0);
         pManager.AddNumberParameter("Rotation", "R", "Rotation in degrees (counter-clockwise) applied to each instance", GH_ParamAccess.item, 0.0);
 
@@ -59,7 +59,7 @@ public class GH_CreateSymbol : GH_Component
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddGenericParameter("Drawing", "Dwg", "Drawing elements — one per insertion point", GH_ParamAccess.list);
+        pManager.AddGenericParameter("Drawing", "Dwg", "One drawing element per insertion point", GH_ParamAccess.list);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)

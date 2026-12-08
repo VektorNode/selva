@@ -138,7 +138,7 @@ public class WebDisplay : GH_TaskCapableComponent<SolveResult>
     private List<(Point3d point, Color color)> _previewPoints;
 
     public WebDisplay()
-        : base("Display", "D", "Converts geometry to display file", "Selva", "Display")
+        : base("Display", "D", "Converts geometry for the Selva web viewer", "Selva", "Display")
     {
     }
 
@@ -164,15 +164,15 @@ public class WebDisplay : GH_TaskCapableComponent<SolveResult>
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddGeometryParameter("Geo", "G", "Geometry to display", GH_ParamAccess.tree);
-        pManager.AddTextParameter("Name", "N", "Name of the mesh", GH_ParamAccess.tree, "");
-        pManager.AddTextParameter("Layer", "L", "Layer for grouping in scene manager (e.g. 'Structure/Walls')",
+        pManager.AddGeometryParameter("Geo", "G", "Meshes, breps, surfaces, curves or points", GH_ParamAccess.tree);
+        pManager.AddTextParameter("Name", "N", "Name per item", GH_ParamAccess.tree, "");
+        pManager.AddTextParameter("Layer", "L", "Scene manager group, e.g. 'Structure/Walls'",
             GH_ParamAccess.tree, "");
-        pManager.AddTextParameter("Metadata", "D", "Metadata for the mesh (Format: 'Key=Value')", GH_ParamAccess.tree);
-        pManager.AddParameter(new Param_ThreeMaterial("Material", "M", "Material for web display", "Selva",
+        pManager.AddTextParameter("Metadata", "D", "'Key=Value' pairs separated by ';'", GH_ParamAccess.tree);
+        pManager.AddParameter(new Param_ThreeMaterial("Material", "M", "Material per item", "Selva",
             "Display", GH_ParamAccess.tree));
         pManager.AddParameter(new Param_MeshParameters(), "Meshing Settings", "MS",
-            "Meshing settings to use. Default is Rhino's Default meshing.", GH_ParamAccess.item);
+            "Defaults to Rhino's Default meshing", GH_ParamAccess.item);
 
         pManager[2].Optional = true;
         pManager[3].Optional = true;
@@ -188,8 +188,7 @@ public class WebDisplay : GH_TaskCapableComponent<SolveResult>
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
         pManager.AddParameter(new Param_WebDisplay("Web Display", "WD",
-            "Geometry data for web display, one per input branch (output tree mirrors the input tree, "
-            + "including empty branches)",
+            "One payload per input branch; the tree mirrors the input",
             "Selva", "Display", GH_ParamAccess.tree));
     }
 

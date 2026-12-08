@@ -16,17 +16,12 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<SectionHeader
-		eyebrow={areaLabel('team')}
-		title="Settings"
-		description="Organization name, slug, ownership, and the danger zone."
-	/>
+	<SectionHeader eyebrow={areaLabel('team')} title="Settings" />
 
 	{#if data.org}
 		<Card.Root>
 			<Card.Header>
 				<Card.Title class="text-sm font-medium">Identity</Card.Title>
-				<Card.Description>The org's display name and URL slug.</Card.Description>
 			</Card.Header>
 			<Card.Content class="@container">
 				<dl class="grid gap-x-4 gap-y-2 text-sm @lg:grid-cols-[140px_1fr_120px]">
@@ -62,9 +57,7 @@
 					</dd>
 					<dd></dd>
 				</dl>
-				<p class="text-muted-foreground mt-3 text-xs">
-					Editing identity ships when the corresponding API endpoint lands.
-				</p>
+				<p class="text-muted-foreground mt-3 text-xs">Not editable yet.</p>
 			</Card.Content>
 		</Card.Root>
 
@@ -86,9 +79,7 @@
 					<ArrowRightLeft class="h-3.5 w-3.5" />
 					Transfer ownership
 				</button>
-				<p class="text-muted-foreground mt-3 text-xs">
-					Transfer flow ships with the matching API endpoint.
-				</p>
+				<p class="text-muted-foreground mt-3 text-xs">Not available yet.</p>
 			</Card.Content>
 		</Card.Root>
 
@@ -110,16 +101,14 @@
 						<Trash2 class="h-3.5 w-3.5" />
 						Delete organization
 					</button>
-					<p class="text-muted-foreground mt-3 text-xs">
-						Org deletion ships with the matching API endpoint.
-					</p>
+					<p class="text-muted-foreground mt-3 text-xs">Not available yet.</p>
 				</Card.Content>
 			</Card.Root>
 		{/if}
 	{:else}
 		<Card.Root>
 			<Card.Content class="text-muted-foreground pt-6 text-sm">
-				No active organization. Switch orgs from the user menu.
+				You aren't in an organization.
 			</Card.Content>
 		</Card.Root>
 	{/if}

@@ -652,7 +652,7 @@ export function useBuilderActions(
 		if (totalAdded > 0) {
 			toast.success(`Imported ${totalAdded} item(s) from ${groupNames.length} GH group(s)`);
 		} else {
-			toast.info('No new items to import — all already placed.');
+			toast.info('No new items to import: all already placed.');
 		}
 	}
 

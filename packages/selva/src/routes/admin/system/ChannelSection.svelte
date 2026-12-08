@@ -37,10 +37,6 @@
 				{channel === 'beta' ? 'Beta' : 'Stable'}
 			</span>
 		</div>
-		<Card.Description>
-			Which published line of @selvajs/* this instance updates to. Switching here only changes the
-			channel — run an update afterwards to install from it.
-		</Card.Description>
 	</Card.Header>
 	<Card.Content class="space-y-4">
 		<form
@@ -105,8 +101,8 @@
 
 			{#if selected === 'beta'}
 				<Callout tone="warning" class="mt-3">
-					Beta builds may be unstable. You can revert to Stable here at any time and run an update
-					to roll back to the latest stable release.
+					Beta builds may be unstable. Going back to Stable is an update, and it is refused if the
+					stable release can't read data a beta has written.
 				</Callout>
 			{/if}
 
@@ -116,8 +112,8 @@
 				</Button>
 				{#if dirty}
 					<span class="text-muted-foreground text-xs">
-						Switches to <span class="font-medium">{selected === 'beta' ? 'Beta' : 'Stable'}</span> — run
-						an update to apply.
+						Save, then run an update to install from
+						<span class="font-medium">{selected === 'beta' ? 'Beta' : 'Stable'}</span>.
 					</span>
 				{/if}
 			</div>

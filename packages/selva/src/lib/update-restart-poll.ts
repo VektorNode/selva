@@ -178,6 +178,6 @@ export async function pollForRestart(
 	// managed to write before the deadline.
 	const finalLog = await probes.log();
 	if (finalLog && finalLog.trim().length > 0) onLog(finalLog);
-	appendLog('\n⚠ App did not come back within 5 minutes — check PM2 logs.\n');
+	appendLog('\n⚠ App did not come back within 5 minutes. Check PM2 logs.\n');
 	return { exitCode: NEVER_CAME_BACK };
 }

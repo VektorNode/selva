@@ -43,10 +43,10 @@
 	const RISK: Partial<Record<AccessPreset, string>> = {
 		upload:
 			'Anyone holding this token can upload definitions and make a version live where you can, until it expires or you revoke it. Uploading a definition runs its scripts on the org’s Compute server.',
-		solve: 'Solves use compute and count against your solve limit.',
+		solve: 'Anyone holding this token can run solves as you on the org’s Compute server.',
 		write:
 			'Anyone holding this token can change or delete what you can, until it expires or you revoke it.',
-		full: 'Anyone holding this token can change or delete what you can, until it expires or you revoke it.'
+		full: 'Anyone holding this token can change or delete what you can and run solves, until it expires or you revoke it.'
 	};
 	const risk = $derived(RISK[access]);
 
@@ -262,11 +262,7 @@
 			</Card.Header>
 			<Card.Content>
 				{#if data.mine.length === 0}
-					<EmptyState
-						icon={KeyRound}
-						title="No tokens"
-						description="Tokens you create appear here, including revoked and expired ones."
-					/>
+					<EmptyState icon={KeyRound} title="No tokens" />
 				{:else}
 					<DataTable
 						rows={data.mine}

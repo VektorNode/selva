@@ -71,7 +71,7 @@ describe('handleInitialData', () => {
 	it('errors when no schema is configured', () => {
 		const { state, deps } = setup();
 		handleInitialData(state, deps, { sessionId: SESSION, type: 'initialData' });
-		expect(state.error).toMatch(/No schema configured/);
+		expect(state.error).toMatch(/No UI yet/);
 		expect(state.loading).toBe(false);
 	});
 

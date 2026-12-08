@@ -72,7 +72,7 @@ export function handleInitialData(
 	if (message.sessionId !== deps.sessionId) return;
 
 	if (!message.schema) {
-		state.error = 'No schema configured. Please use the Schema Builder to create a UI.';
+		state.error = 'No UI yet. Build one in the Schema Builder.';
 		state.loading = false;
 		return;
 	}
@@ -153,7 +153,7 @@ export function handleParametersAdded(
 ): void {
 	if (message.sessionId !== deps.sessionId) return;
 	state.syncNeeded = true;
-	deps.notify.show('New parameters detected - click Sync to add them to your UI');
+	deps.notify.show('New parameters on the canvas. Click Sync Parameters to add them.');
 }
 
 export function clearSyncNeeded(state: PreviewState): void {

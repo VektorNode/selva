@@ -56,7 +56,7 @@ test.describe('/preview', () => {
 		await expect(page.getByText('Loading preview...')).toBeHidden({ timeout: 15_000 });
 
 		// No error state — the initial solve seeding must not surface an error.
-		await expect(page.getByText(/No schema configured|Failed to process schema/)).toHaveCount(0);
+		await expect(page.getByText(/No UI yet|Failed to process schema/)).toHaveCount(0);
 
 		// The schema's input renders.
 		await expect(page.getByText('Count').first()).toBeVisible();

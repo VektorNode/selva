@@ -172,8 +172,8 @@
 						Selva emails the invite link to this address.
 						{inviteeSetup}
 					{:else}
-						You'll get a link to send yourself — set <span class="font-mono">SMTP_HOST</span> to
-						have Selva email invites directly. {inviteeSetup}
+						You'll get a link to send yourself. Set <span class="font-mono">SMTP_HOST</span> to have
+						Selva email it. {inviteeSetup}
 					{/if}
 				</p>
 			</div>
@@ -189,8 +189,8 @@
 				<p class="mb-2 text-xs font-medium">Permissions</p>
 				{#if inviteRole !== 'member'}
 					<p class="text-muted-foreground mb-2 text-xs">
-						{inviteRole === 'owner' ? 'Owners' : 'Admins'} automatically receive all organization permissions.
-						Pick <span class="font-mono">member</span> to grant a custom subset.
+						{inviteRole === 'owner' ? 'Owners' : 'Admins'} hold every organization permission. Pick
+						<span class="font-mono">member</span> to choose.
 					</p>
 				{/if}
 				<div class="flex flex-wrap gap-3">
@@ -236,7 +236,7 @@
 				{:else if lastDelivery === 'failed'}
 					Invite created, but the email could not be sent
 				{:else}
-					Invite ready — copy the link and share it
+					Invite ready. Copy the link and share it.
 				{/if}
 			</p>
 			{#if lastDelivery === 'failed'}
@@ -245,7 +245,7 @@
 				</p>
 			{:else if sent}
 				<p class="text-muted-foreground mt-1 text-xs">
-					Keep this link as a backup in case the mail does not arrive — it is shown only once.
+					Keep this link in case the email doesn't arrive. It's shown only once.
 				</p>
 			{/if}
 			<p class="text-muted-foreground mt-1 truncate font-mono text-xs">{lastInviteLink}</p>

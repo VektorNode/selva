@@ -72,10 +72,6 @@
 		<div class="px-6 pt-6 pb-4">
 			<Dialog.Header>
 				<Dialog.Title>Upload to Selva</Dialog.Title>
-				<Dialog.Description>
-					Send this definition to Selva, as a new definition or as a new version of one that's
-					already there.
-				</Dialog.Description>
 			</Dialog.Header>
 		</div>
 

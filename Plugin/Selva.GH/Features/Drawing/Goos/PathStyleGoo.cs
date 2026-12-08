@@ -15,7 +15,7 @@ public class PathStyleGoo : IGH_Goo
     public bool IsValid => Value != null;
     public string IsValidWhyNot => Value == null ? "PathStyle is null" : string.Empty;
     public string TypeName => "PathStyle";
-    public string TypeDescription => "Path style bundle (stroke + fill)";
+    public string TypeDescription => "Stroke and fill style";
 
     // PathStyle is immutable, so Duplicate can share the instance instead of copying.
     public IGH_Goo Duplicate() => new PathStyleGoo(Value);

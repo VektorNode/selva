@@ -14,7 +14,7 @@
 	</h1>
 	<p class="text-muted-foreground mt-4 max-w-xl text-lg text-pretty">
 		{#if page.status === 404}
-			That page doesn't exist — it may have moved or been renamed.
+			That page doesn't exist. It may have moved.
 		{:else}
 			{page.error?.message ?? 'Try again in a moment.'}
 		{/if}

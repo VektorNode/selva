@@ -32,7 +32,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const ctx = locals.ctx;
 	if (!ctx) redirect(303, '/login');
 	if (!flag('ENABLE_SHARING')) {
-		error(404, 'Share links are disabled on this instance (ENABLE_SHARING).');
+		error(404, 'Share links are turned off on this instance.');
 	}
 	if (!hasPermission(ctx, 'manage_org_members')) redirect(303, '/team');
 

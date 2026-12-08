@@ -54,10 +54,6 @@
 	<Dialog.Content class="max-h-[80vh] max-w-2xl overflow-y-auto">
 		<Dialog.Header>
 			<Dialog.Title>Import Schema</Dialog.Title>
-			<Dialog.Description>
-				Review the schema before importing. The schema will replace your current layout
-				configuration.
-			</Dialog.Description>
 		</Dialog.Header>
 
 		<div class="space-y-4">

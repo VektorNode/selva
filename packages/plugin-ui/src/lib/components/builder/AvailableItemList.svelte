@@ -166,7 +166,7 @@
 			<div class="pt-1">
 				{#if unplaced.length === 0}
 					<p class="text-muted-foreground py-2 text-xs">
-						{items.length === 0 ? 'None found in the definition.' : 'All placed on the canvas.'}
+						{items.length === 0 ? 'None found in the definition.' : 'All placed.'}
 					</p>
 				{:else if filtered.length === 0}
 					<p class="text-muted-foreground py-2 text-xs">No matches.</p>

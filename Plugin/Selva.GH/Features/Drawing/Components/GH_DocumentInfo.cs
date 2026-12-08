@@ -13,7 +13,7 @@ public class GH_DocumentInfo : GH_Component
 {
     public GH_DocumentInfo()
         : base("Document Info", "DocInfo",
-            "Shared {token} values resolved across a document's chrome and text. Wire into a Document's Info input.",
+            "Your own {key} tokens for a Document's text. Wire into a Document's Info input.",
             "Selva", "Drawing")
     {
     }
@@ -24,7 +24,7 @@ public class GH_DocumentInfo : GH_Component
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddTextParameter("Keys", "K", "Token names (without braces), e.g. \"project\", \"client\", \"rev\". Referenced as {project} in any field.", GH_ParamAccess.list);
+        pManager.AddTextParameter("Keys", "K", "Token names without braces, e.g. \"project\" for {project}. Case-insensitive.", GH_ParamAccess.list);
         pManager.AddTextParameter("Values", "V", "Token values, paired with Keys by index.", GH_ParamAccess.list);
 
         pManager[0].Optional = true;
@@ -33,7 +33,7 @@ public class GH_DocumentInfo : GH_Component
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddGenericParameter("Info", "I", "Document Info — wire into a Document's Info input", GH_ParamAccess.item);
+        pManager.AddGenericParameter("Info", "I", "Wire into a Document's Info input.", GH_ParamAccess.item);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)
@@ -46,7 +46,7 @@ public class GH_DocumentInfo : GH_Component
         if (keys.Count != values.Count && keys.Count > 0 && values.Count > 0)
         {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Remark,
-                $"Keys ({keys.Count}) and Values ({values.Count}) differ in length — unmatched keys resolve to empty.");
+                $"Keys ({keys.Count}) and Values ({values.Count}) differ in length. Unmatched keys resolve to empty.");
         }
 
         DA.SetData(0, DocumentInfo.FromPairs(keys, values));

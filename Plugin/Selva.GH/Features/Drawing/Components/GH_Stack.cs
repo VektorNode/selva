@@ -18,7 +18,7 @@ public class GH_Stack : GH_Component
 {
     public GH_Stack()
         : base("Stack", "Stack",
-            "Arranges drawing elements in a vertical or horizontal stack with spacing and alignment",
+            "Stacks drawing elements vertically or horizontally",
             "Selva", "Drawing")
     {
     }
@@ -29,10 +29,10 @@ public class GH_Stack : GH_Component
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddGenericParameter("Drawings", "Dwg", "Drawing elements to arrange. All branches of the input tree are flattened into a single stack.", GH_ParamAccess.tree);
+        pManager.AddGenericParameter("Drawings", "Dwg", "Drawing elements. All branches are flattened into one stack.", GH_ParamAccess.tree);
         pManager.AddIntegerParameter("Orientation", "O", "0 = vertical, 1 = horizontal", GH_ParamAccess.item, 0);
-        pManager.AddNumberParameter("Spacing", "S", "Gap between children in millimetres", GH_ParamAccess.item, 0.0);
-        pManager.AddIntegerParameter("Cross Align", "A", "Cross-axis alignment", GH_ParamAccess.item, 0);
+        pManager.AddNumberParameter("Spacing", "S", "Gap between elements in mm", GH_ParamAccess.item, 0.0);
+        pManager.AddIntegerParameter("Cross Align", "A", "Alignment across the stack direction", GH_ParamAccess.item, 0);
 
         pManager[1].Optional = true;
         pManager[2].Optional = true;

@@ -25,7 +25,7 @@ public class GH_Grid : GH_Component
 
     public GH_Grid()
         : base("Grid", "Grid",
-            "Flex grid with fixed / auto / star tracks. Size columns and rows with a number list: >0 = fixed (drawing units), 0 = auto, <0 = star weight.",
+            "Places drawing elements in rows and columns",
             "Selva", "Drawing")
     {
     }
@@ -51,14 +51,14 @@ public class GH_Grid : GH_Component
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddNumberParameter("Column Widths", "CW", "Column widths, one number per column: >0 = fixed (drawing units), 0 = auto (fit content), <0 = star track (shares leftover space, weight = abs). Leave empty to auto-derive from the cell positions.", GH_ParamAccess.list);
-        pManager.AddNumberParameter("Row Heights", "RH", "Row heights — same convention as Column Widths: >0 = fixed (drawing units), 0 = auto, <0 = star. Leave empty to auto-derive from the cell positions.", GH_ParamAccess.list);
-        pManager.AddGenericParameter("Drawings", "Dwg", "Cell content (one drawing per cell). All branches are flattened into a single grid.", GH_ParamAccess.tree);
-        pManager.AddIntegerParameter("At Row", "AtR", "Row index for each drawing, 0-based (parallel to Drawings). Leave empty to auto-flow drawings across the columns (left-to-right, top-to-bottom). If set, 'At Column' must match.", GH_ParamAccess.tree);
-        pManager.AddIntegerParameter("At Column", "AtC", "Column index for each drawing, 0-based (parallel to Drawings). Leave empty to auto-flow drawings across the columns (left-to-right, top-to-bottom). If set, 'At Row' must match.", GH_ParamAccess.tree);
-        pManager.AddNumberParameter("Column Spacing", "CS", "Spacing between columns, in drawing units", GH_ParamAccess.item, 0.0);
-        pManager.AddNumberParameter("Row Spacing", "RS", "Spacing between rows, in drawing units", GH_ParamAccess.item, 0.0);
-        pManager.AddIntegerParameter("Columns", "N", "How many columns to wrap the drawings into when auto-flowing (At Row / At Column left empty). E.g. 1 = one drawing per row (stacked), 2 = two per row. Ignored when explicit positions are given.", GH_ParamAccess.item, 0);
+        pManager.AddNumberParameter("Column Widths", "CW", "One per column: >0 fixed mm, 0 fits content, <0 shares leftover space by weight. Empty fits content.", GH_ParamAccess.list);
+        pManager.AddNumberParameter("Row Heights", "RH", "One per row, same rules as Column Widths", GH_ParamAccess.list);
+        pManager.AddGenericParameter("Drawings", "Dwg", "One drawing element per cell. All branches are flattened.", GH_ParamAccess.tree);
+        pManager.AddIntegerParameter("At Row", "AtR", "0-based row per drawing. Set both At Row and At Column, or neither to fill row by row.", GH_ParamAccess.tree);
+        pManager.AddIntegerParameter("At Column", "AtC", "0-based column per drawing. Set both At Row and At Column, or neither to fill row by row.", GH_ParamAccess.tree);
+        pManager.AddNumberParameter("Column Spacing", "CS", "Gap between columns in mm", GH_ParamAccess.item, 0.0);
+        pManager.AddNumberParameter("Row Spacing", "RS", "Gap between rows in mm", GH_ParamAccess.item, 0.0);
+        pManager.AddIntegerParameter("Columns", "N", "Columns when filling row by row. 0 uses the Column Widths count, or a near-square grid.", GH_ParamAccess.item, 0);
 
         pManager[0].Optional = true;
         pManager[1].Optional = true;

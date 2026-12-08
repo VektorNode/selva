@@ -27,7 +27,7 @@ public class UISchemaGoo : IGH_Goo, ISelvaSerializableGoo
 
     public string TypeName => "UISchema";
 
-    public string TypeDescription => "UI schema definition for Selva builder";
+    public string TypeDescription => "Selva UI schema";
 
     public IGH_Goo Duplicate()
     {

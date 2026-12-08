@@ -30,7 +30,7 @@ public class GH_ValueListDataGoo : GH_Goo<string>
 
     public override string TypeName => "ValueList";
 
-    public override string TypeDescription => "A value from a ValueList with metadata";
+    public override string TypeDescription => "A value picked from a Value List";
 
     public List<(string Name, string Expression)> Items { get; private set; } =
         new List<(string Name, string Expression)>();

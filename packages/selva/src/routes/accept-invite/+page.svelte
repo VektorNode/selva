@@ -35,12 +35,8 @@
 				<p class="text-muted-foreground text-sm">
 					You were invited as <span class="font-medium">{data.email}</span>.
 					{#if data.mode === 'join'}
-						This email already has an account, so there is nothing to create — accepting adds it to
-						{data.orgName}.
-					{:else if data.mode === 'proxy'}
-						Click below to finish creating your account — your identity is verified by your company
-						sign-in.
-					{:else}
+						Accepting adds your existing account.
+					{:else if data.mode === 'password'}
 						Set a password to finish creating your account.
 					{/if}
 				</p>

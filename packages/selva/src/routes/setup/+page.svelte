@@ -66,7 +66,7 @@
 		<div class="space-y-1 text-center">
 			<h2 class="text-foreground text-2xl font-bold tracking-tight">Create Admin Account</h2>
 			<p class="text-muted-foreground text-sm">
-				No users found. Set up your platform admin account to get started.
+				No admin exists yet. Create the platform admin account.
 			</p>
 		</div>
 
@@ -204,9 +204,9 @@
 			{#if idpCanClaim}
 				<div class="space-y-3">
 					<p class="text-muted-foreground text-sm">
-						This deployment authenticates via your upstream proxy (forward-auth). Continue through
-						the proxy {data.pinned ? 'with the email below' : 'from this browser'}: that visit is
-						granted instance admin.
+						Sign-in happens at your upstream proxy. Continue through it
+						{data.pinned ? 'with the email below' : 'from this browser'}: that visit is granted
+						instance admin.
 					</p>
 					{#if data.bootstrapEmail}
 						<p class="text-sm">
@@ -222,8 +222,7 @@
 			{/if}
 		{:else if !data.hasPasswordAuth && !data.hasEmailLink && data.oauthProviders.length === 0}
 			<Callout tone="danger">
-				No setup methods are configured. Configure password auth, email-link sign-in, or OAuth
-				providers before bootstrapping the first admin.
+				No sign-in method is configured. Configure password, email-link or OAuth sign-in first.
 			</Callout>
 		{/if}
 	</div>

@@ -10,7 +10,7 @@ public class GH_Environment : GH_Component
 {
     public GH_Environment()
         : base("Environment", "Env",
-            "Get information about the current running environment (Compute or Desktop)",
+            "Reports whether the definition runs on Rhino.Compute or in desktop Rhino.",
             "Selva", "Utilities")
     {
     }
@@ -27,7 +27,7 @@ public class GH_Environment : GH_Component
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddBooleanParameter("Is Compute", "IC", "Is running in a compute environment", GH_ParamAccess.item);
+        pManager.AddBooleanParameter("Is Compute", "IC", "True when Rhino runs headless, as on Rhino.Compute.", GH_ParamAccess.item);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)

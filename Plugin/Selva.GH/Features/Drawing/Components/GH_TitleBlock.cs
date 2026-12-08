@@ -18,7 +18,7 @@ public class GH_TitleBlock : SelvaZuiComponent
 {
     public GH_TitleBlock()
         : base("Title Block", "Title",
-            "ISO 7200 title block with token-resolved fields and an optional logo. Wire into a Layout Override Footer.",
+            "ISO 7200 title block. Fields accept {tokens}. Wire into a Layout Override Footer.",
             "Selva", "Drawing")
     {
     }
@@ -32,23 +32,23 @@ public class GH_TitleBlock : SelvaZuiComponent
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddIntegerParameter("Variant", "V", "Full = first sheet (all fields + logo). Continuation = slim strip (drawing no. / title / rev / sheet) for later sheets.", GH_ParamAccess.item, 0);
-        pManager.AddTextParameter("Project", "Pr", "Project name (or {token})", GH_ParamAccess.item, "");
-        pManager.AddTextParameter("Owner", "Ow", "Legal owner / client (or {token})", GH_ParamAccess.item, "");
-        pManager.AddTextParameter("Title", "T", "Drawing title (or {token})", GH_ParamAccess.item, "");
-        pManager.AddTextParameter("Drawing No", "D", "Drawing number (or {token})", GH_ParamAccess.item, "");
-        pManager.AddTextParameter("Revision", "R", "Revision tag (or {token})", GH_ParamAccess.item, "");
-        pManager.AddTextParameter("Scale", "S", "Drawing scale (or {token})", GH_ParamAccess.item, "");
+        pManager.AddIntegerParameter("Variant", "V", "Full: all fields and the logo. Continuation: a slim strip with drawing no., title, revision and sheet.", GH_ParamAccess.item, 0);
+        pManager.AddTextParameter("Project", "Pr", "Project name", GH_ParamAccess.item, "");
+        pManager.AddTextParameter("Owner", "Ow", "Legal owner or client", GH_ParamAccess.item, "");
+        pManager.AddTextParameter("Title", "T", "Drawing title", GH_ParamAccess.item, "");
+        pManager.AddTextParameter("Drawing No", "D", "Drawing number", GH_ParamAccess.item, "");
+        pManager.AddTextParameter("Revision", "R", "Revision", GH_ParamAccess.item, "");
+        pManager.AddTextParameter("Scale", "S", "Drawing scale, e.g. \"{scale}\"", GH_ParamAccess.item, "");
         pManager.AddTextParameter("Sheet", "Sh", "Sheet number, e.g. \"{page}/{pages}\"", GH_ParamAccess.item, "");
-        pManager.AddTextParameter("Created By", "A", "Drafter name/initials (or {token})", GH_ParamAccess.item, "");
-        pManager.AddTextParameter("Approved By", "Ap", "Approver name/initials (or {token})", GH_ParamAccess.item, "");
+        pManager.AddTextParameter("Created By", "A", "Drafter name or initials", GH_ParamAccess.item, "");
+        pManager.AddTextParameter("Approved By", "Ap", "Approver name or initials", GH_ParamAccess.item, "");
         pManager.AddTextParameter("Date", "Dt", "Date of issue, e.g. \"{date}\"", GH_ParamAccess.item, "");
-        pManager.AddGenericParameter("Logo", "L", "Optional logo from a Draw Image component — placed top-left, aspect preserved, clipped to its cell so it never overlaps the owner/project text. Ignored on the Continuation variant.", GH_ParamAccess.item);
-        pManager.AddNumberParameter("Logo Max W", "LW", "Max logo width in mm. 0 = bounded only by the logo cell. Aspect is always preserved.", GH_ParamAccess.item, 0.0);
-        pManager.AddNumberParameter("Logo Max H", "LH", "Max logo height in mm. 0 = the logo-row height. Aspect is always preserved.", GH_ParamAccess.item, 0.0);
-        pManager.AddNumberParameter("Width", "W", "Block width in mm. 0 = Auto (stretches to the page's content width, capped at 420mm). Positive = fixed width.", GH_ParamAccess.item, 0.0);
-        pManager.AddNumberParameter("Height", "H", "Block height in mm. 0 = the variant's default (Full 50mm, Continuation 12mm).", GH_ParamAccess.item, 0.0);
-        pManager.AddIntegerParameter("Labels", "Lb", "Language of the printed field captions (PROJECT / DRAWING NO. … vs PROJEKT / ZEICHNUNGS-NR. …). Independent of the Document's date Culture.", GH_ParamAccess.item, 0);
+        pManager.AddGenericParameter("Logo", "L", "Raster image from Draw Image, placed top-left. Ignored on Continuation.", GH_ParamAccess.item);
+        pManager.AddNumberParameter("Logo Max W", "LW", "Max logo width in mm. 0 fits the logo cell.", GH_ParamAccess.item, 0.0);
+        pManager.AddNumberParameter("Logo Max H", "LH", "Max logo height in mm. 0 fits the logo row.", GH_ParamAccess.item, 0.0);
+        pManager.AddNumberParameter("Width", "W", "Width in mm. 0 stretches to the page content width, up to 420 mm.", GH_ParamAccess.item, 0.0);
+        pManager.AddNumberParameter("Height", "H", "Height in mm. 0 uses 50 mm for Full, 12 mm for Continuation.", GH_ParamAccess.item, 0.0);
+        pManager.AddIntegerParameter("Labels", "Lb", "Language of the field captions", GH_ParamAccess.item, 0);
 
         for (var i = 0; i < 17; i++) pManager[i].Optional = true;
 
@@ -168,7 +168,7 @@ public class GH_TitleBlock : SelvaZuiComponent
                 return img;
             default:
                 AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                    "Logo must be a raster image (PNG/JPEG/WEBP) from a Draw Image component — vector SVG logos aren't supported in the title block. Ignoring.");
+                    "Logo must be a raster image from Draw Image. SVG logos are not supported and are ignored.");
                 return null;
         }
     }

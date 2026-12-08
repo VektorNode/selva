@@ -44,7 +44,7 @@ public class GH_ThreeMaterial : SelvaZuiComponent
 
     public GH_ThreeMaterial()
         : base("Three Material", "TM",
-            "Creates a ThreeMaterial object for web display",
+            "Creates a material for the web viewer",
             "Selva", "Display")
     {
     }
@@ -59,63 +59,55 @@ public class GH_ThreeMaterial : SelvaZuiComponent
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
         // No persistent defaults on 0-4: a default would count as wired and beat the base.
-        pManager.AddColourParameter("Color", "C", "Material color. Leave empty for the base's, or white.",
+        pManager.AddColourParameter("Color", "C", "Leave empty for the base's, or white.",
             GH_ParamAccess.item);
         pManager.AddNumberParameter("Metalness", "M",
-            "Metalness (0.0 - 1.0). Leave empty for the base's, or 0.", GH_ParamAccess.item);
+            "0.0 - 1.0. Leave empty for the base's, or 0.", GH_ParamAccess.item);
         pManager.AddNumberParameter("Roughness", "R",
-            "Roughness (0.0 - 1.0). Leave empty for the base's, or 0.5.", GH_ParamAccess.item);
-        pManager.AddNumberParameter("Opacity", "O", "Opacity (0.0 - 1.0). Leave empty for the base's, or 1.",
+            "0.0 - 1.0. Leave empty for the base's, or 0.5.", GH_ParamAccess.item);
+        pManager.AddNumberParameter("Opacity", "O", "0.0 - 1.0. Leave empty for the base's, or 1.",
             GH_ParamAccess.item);
         pManager.AddBooleanParameter("Transparent", "T",
-            "Is material transparent? Leave empty for the base's, or false.", GH_ParamAccess.item);
+            "Leave empty for the base's, or false.", GH_ParamAccess.item);
         pManager.AddGenericParameter("Texture", "TX",
-            "Optional texture for the material's color map: a bitmap, an image URL, or an image file path. "
-            + "Meshes displayed with a textured material carry their texture coordinates to the web viewer.",
+            "Color map: a bitmap, image URL or image file path.",
             GH_ParamAccess.item);
         pManager.AddNumberParameter("Reflection", "RF",
-            "Environment reflection strength (1.0 = full). Overrides the viewer look's value for this "
-            + "material. Leave empty to follow the look; metals then keep their reflection in every look.",
+            "Environment reflection strength (1.0 = full); overrides the viewer look. "
+            + "Leave empty to follow the look; metals then keep their reflection in every look.",
             GH_ParamAccess.item);
         pManager.AddNumberParameter("Clearcoat", "CC",
-            "Clear lacquer layer on top of the material (0.0 - 1.0), for lacquered finishes. "
-            + "Leave empty for the base's, or none.",
+            "Lacquer layer on top (0.0 - 1.0). Leave empty for the base's, or none.",
             GH_ParamAccess.item);
         pManager.AddNumberParameter("Clearcoat Roughness", "CR",
-            "Roughness of the clearcoat layer (0.0 - 1.0).", GH_ParamAccess.item);
+            "0.0 - 1.0", GH_ParamAccess.item);
         pManager.AddNumberParameter("Anisotropy", "A",
-            "Stretches highlights across the grain (0.0 - 1.0), as on brushed or rolled sheet. The grain "
-            + "runs along the mesh's texture U direction; meshes without texture coordinates ignore it.",
+            "Stretches highlights across the grain (0.0 - 1.0), as on brushed sheet. The grain runs along "
+            + "texture U; meshes without texture coordinates ignore it.",
             GH_ParamAccess.item);
         pManager.AddNumberParameter("Anisotropy Rotation", "AR",
             "Grain direction in radians, counter-clockwise from the texture U direction.",
             GH_ParamAccess.item);
         pManager.AddGenericParameter("Roughness Map", "RM",
-            "Optional roughness texture (green channel scales Roughness): a bitmap, an image URL, or an "
-            + "image file path.",
+            "Green channel scales Roughness: a bitmap, image URL or image file path.",
             GH_ParamAccess.item);
         pManager.AddGenericParameter("Normal Map", "NM",
-            "Optional tangent-space normal texture: a bitmap, an image URL, or an image file path.",
+            "Tangent-space normal map: a bitmap, image URL or image file path.",
             GH_ParamAccess.item);
         pManager.AddParameter(new Param_ThreeMaterial("Base", "B",
-            "A material to start from, such as a Material Preset. Every wired input overrides its value.",
+            "Material to start from, such as a Material Preset. Wired inputs override it.",
             "Selva", "Display", GH_ParamAccess.item));
         pManager.AddIntegerParameter("Mapping", "MP",
-            "Where texture coordinates come from (right-click for the list). Surface: Rhino's, as authored. "
-            + "Part: along each part's grain, in mm. World: box projection in mm. "
-            + "Authored: the input mesh's own, in model units (e.g. flat-pattern positions); Part when it has none. "
-            + "Leave empty for the base's, else Part unless a texture has no Texture Size.",
+            "Texture coordinate source (right-click for the list). Surface: Rhino's. Part: along each part's "
+            + "grain, in mm. World: box projection, in mm. Authored: the input mesh's own, in model units; Part if it has none. "
+            + "Leave empty for the base's, else Part, or Surface for a texture without Texture Size.",
             GH_ParamAccess.item);
         pManager.AddNumberParameter("Texture Size", "TS",
-            "Millimetres of the real part one repeat of the textures covers, across the texture's width; "
-            + "its height follows the image's aspect. Needs Part, World or Authored mapping. "
-            + "Leave empty to stretch textures once over the texture coordinates.",
+            "Millimetres one texture repeat covers across its width; height follows the image aspect. "
+            + "Needs Part, World or Authored mapping. Leave empty to stretch textures once.",
             GH_ParamAccess.item);
         pManager.AddIntegerParameter("Finish", "F",
-            "A built-in surface, no texture needed (right-click for the list): Brushed, Rolled, Wood, "
-            + "Concrete, Plaster, Brick, Corten, Molded (injection-moulded plastic grain), Oak, Maple, Wenge, Walnut, "
-            + "Limestone, Travertine, Granite, Marble, Slate, Terrazzo, Paving (concrete slabs), Setts or Gravel. "
-            + "Drawn at real size.",
+            "Built-in surface at real size, no texture needed (right-click for the list).",
             GH_ParamAccess.item);
         pManager.AddNumberParameter("Transmission", "TR",
             "Light passing through (0.0 - 1.0), for glass. Unlike Opacity it keeps the reflections.",
@@ -123,12 +115,11 @@ public class GH_ThreeMaterial : SelvaZuiComponent
         pManager.AddNumberParameter("IOR", "IOR", "Index of refraction (1.0 - 2.333); glass is about 1.52.",
             GH_ParamAccess.item);
         pManager.AddNumberParameter("Thickness", "TH",
-            "Glass body depth in model units, for glass with Transmission. Set it and the glass refracts "
-            + "and takes on Tint, at the cost of a slower viewer, and other glass no longer shows through it. "
-            + "Leave empty for a thin pane: fast, and panes behind panes stay visible.",
+            "Glass depth in model units, with Transmission. Refracts and takes on Tint, but slows the viewer "
+            + "and hides other glass behind it. Leave empty for a thin pane.",
             GH_ParamAccess.item);
         pManager.AddColourParameter("Tint", "TN",
-            "Colour light takes on after crossing the whole Thickness of glass. Needs Thickness.",
+            "Colour light takes on after crossing Thickness. Needs Thickness.",
             GH_ParamAccess.item);
 
         for (var i = 0; i < pManager.ParamCount; i++)
@@ -152,7 +143,7 @@ public class GH_ThreeMaterial : SelvaZuiComponent
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
         pManager.AddParameter(new Param_ThreeMaterial("Material", "M",
-            "The material, for a Display component's Material input", "Selva", "Display",
+            "For Display's Material input", "Selva", "Display",
             GH_ParamAccess.item));
     }
 

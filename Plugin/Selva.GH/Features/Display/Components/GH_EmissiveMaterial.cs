@@ -17,8 +17,8 @@ public class GH_EmissiveMaterial : GH_Component
 
     public GH_EmissiveMaterial()
         : base("Emissive Material", "Emit",
-            "A material that glows: lamps, screens, lit windows. In the viewer's Night look it also "
-            + "lights the scene. Wire it into Display, or give it a Base to make any material glow.",
+            "A glowing material for lamps, screens or lit windows. In the viewer's Night look it also "
+            + "lights the scene.",
             "Selva", "Display")
     {
     }
@@ -41,8 +41,7 @@ public class GH_EmissiveMaterial : GH_Component
             + "daylight. Replaces Color.",
             GH_ParamAccess.item);
         pManager.AddNumberParameter("Lumens", "lm",
-            "Luminous flux of a real source: an 800 lm desk lamp lights a desk as it would in the room. "
-            + "Replaces Strength.",
+            "Luminous flux of a real source, as on its datasheet. Replaces Strength.",
             GH_ParamAccess.item);
         pManager[2].Optional = true;
         pManager[3].Optional = true;
@@ -52,7 +51,7 @@ public class GH_EmissiveMaterial : GH_Component
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
         pManager.AddParameter(new Param_ThreeMaterial("Material", "M",
-            "The material, for a Display component's Material input", "Selva", "Display",
+            "For Display's Material input", "Selva", "Display",
             GH_ParamAccess.item));
     }
 

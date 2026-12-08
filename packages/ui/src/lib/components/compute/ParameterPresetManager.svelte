@@ -144,7 +144,9 @@
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>{t.saveDialogTitle}</Dialog.Title>
-			<Dialog.Description>{t.saveDialogDescription}</Dialog.Description>
+			{#if t.saveDialogDescription}
+				<Dialog.Description>{t.saveDialogDescription}</Dialog.Description>
+			{/if}
 		</Dialog.Header>
 
 		<div class="gap-4 py-4 grid">
@@ -186,7 +188,9 @@
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>{t.loadDialogTitle}</Dialog.Title>
-			<Dialog.Description>{t.loadDialogDescription}</Dialog.Description>
+			{#if t.loadDialogDescription}
+				<Dialog.Description>{t.loadDialogDescription}</Dialog.Description>
+			{/if}
 		</Dialog.Header>
 
 		{#if onListStates}

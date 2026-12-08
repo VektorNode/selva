@@ -29,8 +29,7 @@
 		<Dialog.Header>
 			<Dialog.Title>Export as app</Dialog.Title>
 			<Dialog.Description>
-				Saves this definition as one file that opens in the Selva app, with this UI and without
-				Grasshopper on screen.
+				Saves a file that opens in the Selva app with this UI, Grasshopper hidden.
 			</Dialog.Description>
 		</Dialog.Header>
 
@@ -85,9 +84,7 @@
 						</Button>
 					{/if}
 				</div>
-				<p class="text-muted-foreground text-xs">
-					Shown on the app's window and in the taskbar. Without one the app uses Selva's.
-				</p>
+				<p class="text-muted-foreground text-xs">Shown on the app's window and taskbar.</p>
 			</div>
 
 			<div class="flex flex-col gap-1.5">

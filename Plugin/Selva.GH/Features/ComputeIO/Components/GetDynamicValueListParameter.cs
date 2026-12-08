@@ -40,7 +40,7 @@ public class GetDynamicValueListParameter : SelvaContextualParameter<GH_ValueLis
     internal PickTableStep TableStep { get; private set; }
 
     public GetDynamicValueListParameter()
-        : base("Get Dynamic Value List", "Get DynVL", "Get a value from a runtime-computed value list",
+        : base("Get Dynamic Value List", "Get DynVL", "A picker whose options come from Set Dynamic Value List, Options Table or Repeat",
             GH_ParamAccess.item)
     {
     }

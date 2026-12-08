@@ -38,7 +38,7 @@
 	<SectionHeader
 		eyebrow={areaLabel('team')}
 		title="Groups"
-		description="A group gives its members an org role and project roles. Selva writes them as ordinary memberships and keeps them in step with the group."
+		description="A group gives its members an org role and project roles."
 	>
 		{#snippet actions()}
 			{#if data.orgId}
@@ -54,11 +54,7 @@
 	</SectionHeader>
 
 	{#if !data.orgId}
-		<EmptyState
-			icon={UsersRound}
-			title="No active organization"
-			description="Switch orgs from the user menu."
-		/>
+		<EmptyState icon={UsersRound} title="You aren't in an organization" />
 	{:else}
 		{#if showCreate}
 			<Card.Root>
@@ -81,11 +77,7 @@
 		{/if}
 
 		{#if data.groups.length === 0}
-			<EmptyState
-				icon={UsersRound}
-				title="No groups yet"
-				description="Create a group to hand the same roles to several people at once."
-			/>
+			<EmptyState icon={UsersRound} title="No groups yet" />
 		{:else}
 			<Card.Root variant="flush">
 				<ul class="divide-border divide-y">

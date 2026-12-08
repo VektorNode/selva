@@ -691,7 +691,7 @@ export class WebSocketState {
 					}))
 				);
 				if (import.meta.env.DEV) {
-					toast.error(`Malformed '${validation.type}' message — see console`);
+					toast.error(`Malformed '${validation.type}' message. See the console.`);
 				}
 				return;
 			}

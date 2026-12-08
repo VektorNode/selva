@@ -21,9 +21,10 @@
 
 	const visibilityHint = $derived(
 		{
-			public: 'Any authenticated user can solve this project.',
-			org: 'Any member of the organization can solve this project.',
-			private: 'Only project members can solve this project.',
+			public:
+				'Every org member can solve this project, and every signed-in user if the instance allows cross-org public projects.',
+			org: 'Every org member can solve this project.',
+			private: "Only this project's members can solve it.",
 			platform: ''
 		}[visibility]
 	);

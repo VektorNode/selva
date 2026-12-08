@@ -17,7 +17,7 @@ public class GH_PathStyle : SelvaZuiComponent
 {
     public GH_PathStyle()
         : base("Path Style", "Style",
-            "Creates a stroke/fill style for curves and surfaces",
+            "Stroke and fill style for curves and surfaces",
             "Selva", "Drawing")
     {
     }
@@ -32,20 +32,20 @@ public class GH_PathStyle : SelvaZuiComponent
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
         pManager.AddColourParameter("Stroke Color", "SC", "Stroke color", GH_ParamAccess.item, Color.Black);
-        pManager.AddNumberParameter("Stroke Width", "SW", "Stroke width in mm (paper space). 0 = no outline. ISO weights: 0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1.0", GH_ParamAccess.item, 1.0);
-        pManager.AddNumberParameter("Stroke Opacity", "SO", "Stroke opacity (0-1)", GH_ParamAccess.item, 1.0);
-        pManager.AddColourParameter("Fill Color", "FC", "Fill color (closed paths)", GH_ParamAccess.item, Color.Transparent);
+        pManager.AddNumberParameter("Stroke Width", "SW", "Stroke width in mm on the sheet. 0 draws no outline.", GH_ParamAccess.item, 1.0);
+        pManager.AddNumberParameter("Stroke Opacity", "SO", "0 to 1", GH_ParamAccess.item, 1.0);
+        pManager.AddColourParameter("Fill Color", "FC", "Fill color for closed paths. Defaults to transparent.", GH_ParamAccess.item, Color.Transparent);
         pManager.AddBooleanParameter("Fill", "F", "Enable fill", GH_ParamAccess.item, false);
-        pManager.AddNumberParameter("Fill Opacity", "FO", "Fill opacity (0-1)", GH_ParamAccess.item, 1.0);
+        pManager.AddNumberParameter("Fill Opacity", "FO", "0 to 1", GH_ParamAccess.item, 1.0);
         pManager.AddIntegerParameter("Line Cap", "LC", "Stroke line cap shape", GH_ParamAccess.item, 0);
         pManager.AddIntegerParameter("Line Join", "LJ", "Stroke line join shape", GH_ParamAccess.item, 0);
-        pManager.AddNumberParameter("Dash Pattern", "DP", "Stroke dash/gap lengths in mm (paper space), e.g. 5 2 1 2", GH_ParamAccess.list);
+        pManager.AddNumberParameter("Dash Pattern", "DP", "Alternating dash and gap lengths in mm on the sheet, e.g. 5 2 1 2", GH_ParamAccess.list);
         pManager.AddIntegerParameter("Fill Rule", "FR", "Fill rule for self-intersecting paths", GH_ParamAccess.item, 0);
-        pManager.AddIntegerParameter("Hatch Pattern", "HP", "Fill hatch pattern (overrides solid fill)", GH_ParamAccess.item, 0);
-        pManager.AddNumberParameter("Pattern Scale", "PS", "Hatch pattern scale multiplier (1 = default 4 mm tile). Ignored when Pattern Spacing is set", GH_ParamAccess.item, 1.0);
+        pManager.AddIntegerParameter("Hatch Pattern", "HP", "Hatch pattern, drawn in Fill Color. Draws even when Fill is off.", GH_ParamAccess.item, 0);
+        pManager.AddNumberParameter("Pattern Scale", "PS", "Hatch scale. 1 is a 4 mm tile. Ignored when Pattern Spacing is set.", GH_ParamAccess.item, 1.0);
         pManager.AddNumberParameter("Pattern Angle", "PA", "Hatch pattern rotation in degrees", GH_ParamAccess.item, 0.0);
-        pManager.AddNumberParameter("Pattern Spacing", "PSp", "Hatch spacing in mm on the printed sheet (0 = derive from Pattern Scale). Overrides Pattern Scale", GH_ParamAccess.item, 0.0);
-        pManager.AddNumberParameter("Pattern Line Width", "PLW", "Hatch line weight in mm on the printed sheet (0 = default). Poché normally reads lighter than the object line", GH_ParamAccess.item, 0.0);
+        pManager.AddNumberParameter("Pattern Spacing", "PSp", "Hatch spacing in mm on the sheet. 0 uses Pattern Scale.", GH_ParamAccess.item, 0.0);
+        pManager.AddNumberParameter("Pattern Line Width", "PLW", "Hatch line width in mm on the sheet. 0 uses the default.", GH_ParamAccess.item, 0.0);
 
         pManager[8].Optional = true;
         pManager[9].Optional = true;

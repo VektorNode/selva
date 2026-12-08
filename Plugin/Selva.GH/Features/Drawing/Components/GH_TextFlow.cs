@@ -12,7 +12,7 @@ public class GH_TextFlow : GH_Component
 {
     public GH_TextFlow()
         : base("Text Flow", "TFlow",
-            "Wraps a paragraph of text to fit a fixed width with real font measurement",
+            "Wraps text to a width",
             "Selva", "Drawing")
     {
     }
@@ -23,9 +23,9 @@ public class GH_TextFlow : GH_Component
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddTextParameter("Text", "T", "Text to wrap (use \\n for paragraph breaks)", GH_ParamAccess.item, "");
-        pManager.AddNumberParameter("Width", "W", "Maximum line width in millimetres (0 or unset = fill available width from the parent layout)", GH_ParamAccess.item, 0.0);
-        pManager.AddParameter(new Param_TextStyle("Style", "S", "Text style (use Text Style component; leave empty for default)", "Selva", "Layout", GH_ParamAccess.item));
+        pManager.AddTextParameter("Text", "T", "Text to wrap. Line breaks start a new paragraph.", GH_ParamAccess.item, "");
+        pManager.AddNumberParameter("Width", "W", "Line width in mm. 0 wraps to the parent layout's width.", GH_ParamAccess.item, 0.0);
+        pManager.AddParameter(new Param_TextStyle("Style", "S", "From Text Style. Empty uses the default.", "Selva", "Layout", GH_ParamAccess.item));
 
         pManager[0].Optional = true;
         pManager[1].Optional = true;

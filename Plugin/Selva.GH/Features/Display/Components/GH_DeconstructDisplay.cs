@@ -23,7 +23,7 @@ public class GH_DeconstructDisplay : GH_Component
 {
     public GH_DeconstructDisplay()
         : base("Deconstruct Display", "DeDisplay",
-            "Extracts the individual meshes from a Web Display payload, with their names and layers.",
+            "Extracts the meshes from a Web Display payload, with their names, layers and colours.",
             "Selva", "Display")
     {
     }

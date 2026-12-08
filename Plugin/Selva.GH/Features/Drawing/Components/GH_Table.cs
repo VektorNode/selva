@@ -19,7 +19,7 @@ public class GH_Table : SelvaZuiComponent
 {
     public GH_Table()
         : base("Table", "Table",
-            "Tabular layout with header, borders, and cell padding. Rows are a data tree (one branch per row).",
+            "Table with an optional header row. One branch per row.",
             "Selva", "Drawing")
     {
     }
@@ -34,16 +34,16 @@ public class GH_Table : SelvaZuiComponent
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
         pManager.AddTextParameter("Headers", "H", "Optional header row", GH_ParamAccess.list);
-        pManager.AddTextParameter("Rows", "R", "Body rows — supply as a data tree, one branch per row", GH_ParamAccess.tree);
-        pManager.AddNumberParameter("Column Widths", "CW", "Column widths, one number per column: >0 = fixed mm, 0 = auto (fit content), <0 = star track (weight = abs). Empty → all columns are equal star tracks.", GH_ParamAccess.list);
-        pManager.AddNumberParameter("Row Height", "RH", "Fixed row height in mm (0 = auto-size)", GH_ParamAccess.item, 0.0);
-        pManager.AddParameter(new Param_Stroke("Border", "B", "Border stroke (use Path Style component; leave empty for none)", "Selva", "Layout", GH_ParamAccess.item));
-        pManager.AddParameter(new Param_TextStyle("Default Style", "S", "Default cell text style (use Text Style component; leave empty for default)", "Selva", "Layout", GH_ParamAccess.item));
-        pManager.AddParameter(new Param_TextStyle("Header Style", "HS", "Header cell text style (leave empty to inherit default style with bold weight)", "Selva", "Layout", GH_ParamAccess.item));
-        pManager.AddColourParameter("Header Color", "HC", "Header row background color (RGBA supported; leave empty for none)", GH_ParamAccess.item);
-        pManager.AddTextParameter("Column Align", "CA", "Per-column text alignment, one item per column. Accepts \"left\"/\"l\", \"center\"/\"c\", \"right\"/\"r\". Empty = left for all.", GH_ParamAccess.list);
+        pManager.AddTextParameter("Rows", "R", "Cell text, one branch per row", GH_ParamAccess.tree);
+        pManager.AddNumberParameter("Column Widths", "CW", "One per column: >0 fixed mm, 0 fits content, <0 shares leftover width by weight. Empty gives equal widths.", GH_ParamAccess.list);
+        pManager.AddNumberParameter("Row Height", "RH", "Row height in mm. 0 fits content.", GH_ParamAccess.item, 0.0);
+        pManager.AddParameter(new Param_Stroke("Border", "B", "From Path Style. Empty draws 0.25 mm lines; set Border Style to None for no borders.", "Selva", "Layout", GH_ParamAccess.item));
+        pManager.AddParameter(new Param_TextStyle("Default Style", "S", "Cell text style. Empty uses the default.", "Selva", "Layout", GH_ParamAccess.item));
+        pManager.AddParameter(new Param_TextStyle("Header Style", "HS", "Header text style. Empty uses Default Style in bold.", "Selva", "Layout", GH_ParamAccess.item));
+        pManager.AddColourParameter("Header Color", "HC", "Header row background. Empty draws none.", GH_ParamAccess.item);
+        pManager.AddTextParameter("Column Align", "CA", "One per column: left, center or right (or l, c, r). Empty aligns left.", GH_ParamAccess.list);
         pManager.AddIntegerParameter("Border Style", "BS", "Which borders to draw", GH_ParamAccess.item, 0);
-        pManager.AddColourParameter("Row Colors", "RC", "Body row background colors (RGBA supported). Cycles per row: 1 color = solid, 2 = alternating, N = N-row cycle. Empty = no row fills.", GH_ParamAccess.list);
+        pManager.AddColourParameter("Row Colors", "RC", "Row backgrounds, cycled: one color fills all rows, two alternate. Empty draws none.", GH_ParamAccess.list);
 
         pManager[0].Optional = true;
         pManager[2].Optional = true;
@@ -180,13 +180,13 @@ public class GH_Table : SelvaZuiComponent
 
         if (headers.Count > 0 && headers.Count != bodyColumns)
             AddRuntimeMessage(GH_RuntimeMessageLevel.Remark,
-                $"Headers has {headers.Count} item(s) but the widest body row has {bodyColumns} — extra columns render blank");
+                $"Headers has {headers.Count} item(s) but the widest body row has {bodyColumns}. Missing cells render blank.");
         if (columnWidths != null && columnWidths.Count != bodyColumns)
             AddRuntimeMessage(GH_RuntimeMessageLevel.Remark,
                 $"Column Widths declares {columnWidths.Count} track(s) but the widest body row has {bodyColumns} column(s)");
         if (alignTokens.Count > 0 && alignTokens.Count < bodyColumns)
             AddRuntimeMessage(GH_RuntimeMessageLevel.Remark,
-                $"Column Align has {alignTokens.Count} item(s) for {bodyColumns} column(s) — remaining columns fall back to left");
+                $"Column Align has {alignTokens.Count} item(s) for {bodyColumns} column(s). Remaining columns align left.");
     }
 
     private static Fill ToFill(System.Drawing.Color c) => new Fill

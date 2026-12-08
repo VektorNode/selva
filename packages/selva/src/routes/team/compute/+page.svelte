@@ -64,7 +64,7 @@
 	);
 
 	const orgDefaultItems = $derived<FilterableDropdownItem[]>([
-		{ id: '', label: `Use global default — ${globalDefaultLabel}` },
+		{ id: '', label: `Use global default: ${globalDefaultLabel}` },
 		...data.catalog.map((entry) => ({
 			id: entry.id,
 			label: `${entry.label} ${
@@ -243,11 +243,7 @@
 {/snippet}
 
 <div class="space-y-6">
-	<SectionHeader
-		eyebrow={areaLabel('team')}
-		title="Compute"
-		description="Compute servers available to this organization. Platform servers are managed by {brandName} staff and shown read-only; you can add your own org-private servers and pick which server is your org's default."
-	>
+	<SectionHeader eyebrow={areaLabel('team')} title="Compute">
 		{#snippet actions()}
 			{#if data.overrideEnabled}
 				<Button variant="outline" size="sm" onclick={addServer}>
@@ -266,9 +262,7 @@
 		<Card.Header>
 			<Card.Title class="text-sm font-medium">Org default</Card.Title>
 			<Card.Description>
-				The server new definitions in this org use unless they're pinned to a specific one. Picks
-				from any server visible to your org. Leave on "Use global default" to inherit the
-				platform-wide pick.
+				Used by every definition in this org that isn't pinned to a server.
 			</Card.Description>
 		</Card.Header>
 		<Card.Content class="space-y-2">
@@ -295,7 +289,7 @@
 		<Card.Header>
 			<Card.Title class="text-sm font-medium">Available servers</Card.Title>
 			<Card.Description>
-				Every server visible to this organization. Platform rows are managed by {brandName} staff.
+				Platform servers are managed by {brandName} staff.
 			</Card.Description>
 		</Card.Header>
 		<Card.Content>
@@ -304,7 +298,7 @@
 					size="sm"
 					icon={Server}
 					title="No servers visible"
-					description="No platform server is shared with this org and no global default is configured. Ask a {brandName} admin to share a server or set a global default."
+					description="Ask a {brandName} admin to share a server or set a global default."
 				/>
 			{:else}
 				<ul class="divide-border divide-y rounded-md border">
@@ -341,21 +335,16 @@
 			<Card.Title class="text-sm font-medium">Your org's servers</Card.Title>
 			<Card.Description>
 				{#if data.overrideEnabled}
-					Compute servers managed by your org. Visible only to members of this organization.
+					Visible only to this organization.
 				{:else}
-					Org-private servers are disabled on this {brandName} instance. Ask the platform admin to flip
-					<code class="text-xs">ALLOW_ORG_COMPUTE_OVERRIDE</code> if you need to bring your own compute.
+					Turned off on this instance. An operator can turn them on with
+					<code class="text-xs">SELVA_FLAG_ALLOW_ORG_COMPUTE_OVERRIDE</code>.
 				{/if}
 			</Card.Description>
 		</Card.Header>
 		<Card.Content class="space-y-3">
 			{#if !data.overrideEnabled && servers.length === 0}
-				<EmptyState
-					size="sm"
-					icon={Server}
-					title="Org-private servers disabled"
-					description="This {brandName} instance does not allow per-org compute servers."
-				/>
+				<EmptyState size="sm" icon={Server} title="Org-private servers are off" />
 			{:else if servers.length === 0}
 				<EmptyState size="sm" icon={Server} title="No org-private servers yet">
 					{#snippet actions()}

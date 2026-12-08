@@ -33,7 +33,7 @@ public class GH_BlockToFile : GH_Component, ISelvaFileOutput
         : base(
             "Block to File",
             "Block2File",
-            "Export Rhino block instances to base64-encoded 3dm files",
+            "Exports a block instance to a .3dm or .stp file",
             "Selva",
             "IO")
     {
@@ -55,12 +55,12 @@ public class GH_BlockToFile : GH_Component, ISelvaFileOutput
             "B",
             "Block instance to export",
             GH_ParamAccess.item);
-        pManager.AddTextParameter("File Name", "FN", "Optional name for the exported file", GH_ParamAccess.item);
-        pManager.AddTextParameter("Format", "F", "File format extension: .3dm (default) or .stp", GH_ParamAccess.item);
-        pManager.AddTextParameter("Sub Folder", "Folder", "Optional subfolder for this file. Use :: to nest, like Rhino layers (ROOT::Panels). Files sharing a root land in the same folder; different roots produce separate top-level folders in the download.", GH_ParamAccess.item,
+        pManager.AddTextParameter("File Name", "FN", "Exported file name", GH_ParamAccess.item);
+        pManager.AddTextParameter("Format", "F", ".3dm (default) or .stp", GH_ParamAccess.item);
+        pManager.AddTextParameter("Sub Folder", "Folder", "Optional subfolder. Nest with ::, like Rhino layers (ROOT::Panels).", GH_ParamAccess.item,
             "");
         pManager.AddTextParameter("Metadata", "M",
-            "Optional metadata as \"key=value\" lines (e.g. author=felix). Rides along with the file for downstream tagging/indexing.",
+            "Optional \"key=value\" lines, e.g. material=steel, sent with the file.",
             GH_ParamAccess.list);
         pManager[2].Optional = true;
         pManager[3].Optional = true;
@@ -72,7 +72,7 @@ public class GH_BlockToFile : GH_Component, ISelvaFileOutput
         pManager.AddGenericParameter(
             "File",
             "F",
-            "Exported block as base64-encoded file data",
+            "Exported block as file data",
             GH_ParamAccess.item);
     }
 
@@ -107,7 +107,7 @@ public class GH_BlockToFile : GH_Component, ISelvaFileOutput
             {
                 AddRuntimeMessage(
                     GH_RuntimeMessageLevel.Error,
-                    $"Unsupported format '{format}'. Use .3dm or .stp");
+                    $"Unsupported format '{format}'. Use .3dm or .stp.");
                 return;
             }
 
@@ -182,7 +182,7 @@ public class GH_BlockToFile : GH_Component, ISelvaFileOutput
         {
             AddRuntimeMessage(
                 GH_RuntimeMessageLevel.Warning,
-                "Input is not a block instance. Connect a block instance from the model.");
+                "Input is not a block instance.");
             return false;
         }
 
@@ -191,7 +191,7 @@ public class GH_BlockToFile : GH_Component, ISelvaFileOutput
         {
             AddRuntimeMessage(
                 GH_RuntimeMessageLevel.Warning,
-                "Block instance has no definition — nothing to export.");
+                "Block instance has no definition.");
             return false;
         }
 
@@ -204,9 +204,8 @@ public class GH_BlockToFile : GH_Component, ISelvaFileOutput
         {
             AddRuntimeMessage(
                 GH_RuntimeMessageLevel.Warning,
-                $"Block '{blockName}' has no exportable geometry. Linked or embedded blocks whose " +
-                "geometry lives in an external file cannot be exported directly — bind/explode the " +
-                "block, or export the source geometry instead.");
+                $"Block '{blockName}' has no exportable geometry. A linked block's geometry lives in its " +
+                "external file: bind or explode the block first.");
             return false;
         }
 
@@ -214,7 +213,7 @@ public class GH_BlockToFile : GH_Component, ISelvaFileOutput
         {
             AddRuntimeMessage(
                 GH_RuntimeMessageLevel.Warning,
-                $"Block '{blockName}' has no placement transform — nothing to export.");
+                $"Block '{blockName}' has no placement transform.");
             return false;
         }
 

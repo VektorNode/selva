@@ -274,7 +274,7 @@
 			if (res.ok) {
 				toast.success(
 					removedIds.size > 0
-						? `Saved — ${removedIds.size} server${removedIds.size === 1 ? '' : 's'} removed`
+						? `Saved, ${removedIds.size} server${removedIds.size === 1 ? '' : 's'} removed`
 						: 'Compute config saved'
 				);
 				for (const id of removedIds) forgetHealth(id);
@@ -367,7 +367,7 @@
 			}
 			const { entries = 0, bytes = 0 } = data;
 			toast.success(
-				`Cleared ${label} — ${entries.toLocaleString()} ${entries === 1 ? 'entry' : 'entries'}, ${formatCacheBytes(bytes)}`
+				`Cleared ${label}: ${entries.toLocaleString()} ${entries === 1 ? 'entry' : 'entries'}, ${formatCacheBytes(bytes)}`
 			);
 			showLocalCacheConfirm = false;
 			// Counters just changed — reload so the panel doesn't show stale entries.
@@ -545,13 +545,10 @@
 		{/if}
 		{#if !isAll && isDefault}
 			<p class="text-muted-foreground text-xs">
-				This server is the global default — it stays visible to every org regardless of the
-				allowlist.
+				The default server is available to every org regardless of this list.
 			</p>
 		{:else if !isAll && orgIds.size === 0}
-			<p class="text-muted-foreground text-xs">
-				No orgs selected — this server is dormant (admin-only).
-			</p>
+			<p class="text-muted-foreground text-xs">No orgs selected: no org can use this server.</p>
 		{/if}
 	</div>
 {/snippet}
@@ -648,7 +645,7 @@
 						}}
 						disabled={busy !== null && busy !== undefined}
 						class="h-7"
-						title="Clear cached solve results across this server's children (best-effort fleet-wide)"
+						title="Clear cached solve results on this server's children (best-effort)"
 					>
 						<Eraser class="mr-1.5 h-3.5 w-3.5" />
 						{busy === 'purge' ? 'Purging…' : 'Purge cache'}
@@ -662,7 +659,7 @@
 						}}
 						disabled={busy !== null && busy !== undefined}
 						class="text-destructive hover:text-destructive h-7"
-						title="Gracefully shut down all child processes (they auto-respawn on the next request)"
+						title="Shut down all child processes (they respawn on the next request)"
 					>
 						<Power class="mr-1.5 h-3.5 w-3.5" />
 						{busy === 'shutdown' ? 'Shutting down…' : 'Shutdown children'}
@@ -844,7 +841,9 @@
 	<SectionHeader
 		eyebrow={areaLabel('admin')}
 		title="Compute"
-		description="Manage compute servers. Share servers with specific orgs to expose them in pickers. When ALLOW_ORG_COMPUTE_OVERRIDE is on, org owners can configure their own servers."
+		description={data.tenancy === 'single'
+			? undefined
+			: 'Share a server with specific orgs to offer it to them. With SELVA_FLAG_ALLOW_ORG_COMPUTE_OVERRIDE on, orgs can also add their own servers.'}
 	/>
 
 	<Card.Root>
@@ -901,7 +900,7 @@
 
 	<SectionHeader
 		title="Caching"
-		description="Whether solves are actually being served from memory. Counters are for this Selva instance and reset when it restarts; behind a load balancer each instance keeps its own, so Clear empties only this one."
+		description="Counters are for this Selva instance and reset when it restarts. Behind a load balancer each instance keeps its own, so Clear empties only this one."
 	/>
 
 	<Card.Root>
@@ -912,7 +911,7 @@
 					'Results, so identical inputs skip Rhino entirely',
 					'COMPUTE_SOLVE_CACHE_MB',
 					data.caches.solve,
-					`Budget is per compute server — ${data.caches.solve.warmClients} warm, so up to ${formatCacheBytes(data.caches.solve.budgetTotalBytes)} total right now.`,
+					`Budget is per compute server: ${data.caches.solve.warmClients} warm, so up to ${formatCacheBytes(data.caches.solve.budgetTotalBytes)} total right now.`,
 					'clear-solve-cache'
 				)}
 				{@render cachePanel(
@@ -932,7 +931,7 @@
 	bind:open={showShutdownConfirm}
 	title="Shutdown children?"
 	description={confirmingShutdown
-		? `Shut down ALL child processes on "${confirmingShutdown.label}"? In-flight solves on those children will be interrupted. The pool auto-respawns on the next request.`
+		? `Shut down all child processes on "${confirmingShutdown.label}"? Running solves are interrupted. Children respawn on the next request.`
 		: undefined}
 	confirmLabel="Shutdown"
 	pendingLabel="Shutting down…"
@@ -946,7 +945,7 @@
 	bind:open={showPurgeConfirm}
 	title="Purge cache?"
 	description={confirmingPurge
-		? `Clear cached solve results across "${confirmingPurge.label}"'s children? This is best-effort across the pool.`
+		? `Clear cached solve results on "${confirmingPurge.label}"? Best-effort across its children.`
 		: undefined}
 	confirmLabel="Purge"
 	pendingLabel="Purging…"
@@ -959,8 +958,8 @@
 	bind:open={showLocalCacheConfirm}
 	title="Clear this cache?"
 	description={confirmingLocalCache?.action === 'clear-solve-cache'
-		? 'Drop every cached solve result held by this Selva instance. The next solve of each definition runs on Rhino.Compute again. Other instances behind a load balancer keep theirs.'
-		: 'Drop the .gh bytes this Selva instance is holding. Costs a storage re-read on the next solve, nothing more.'}
+		? 'The next solve of each definition runs on Rhino.Compute again.'
+		: 'The next solve of each definition re-reads it from storage.'}
 	confirmLabel="Clear"
 	pendingLabel="Clearing…"
 	onConfirm={async () => {
@@ -973,7 +972,7 @@
 	bind:open={showRemoveConfirm}
 	title="Remove this server?"
 	description={confirmingRemove
-		? `Remove "${confirmingRemove.label}" from the compute config? It stays listed, struck through, until you save.`
+		? `Remove "${confirmingRemove.label}"? Nothing changes until you save.`
 		: undefined}
 	confirmLabel="Remove"
 	variant="destructive"

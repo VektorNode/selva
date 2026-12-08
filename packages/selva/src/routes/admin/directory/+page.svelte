@@ -121,7 +121,6 @@
 		return { failed, done };
 	}
 
-	const orgName = (id: string) => data.orgs.find((org) => org.id === id)?.name ?? 'Unknown org';
 	const groupName = (externalId: string) =>
 		o.linkedGroups.find((g) => g.externalId === externalId)?.displayName ?? externalId;
 
@@ -438,9 +437,6 @@
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>Add a person</Card.Title>
-			<Card.Description>
-				Creates their Selva account now, so you can give them access before their first sign-in.
-			</Card.Description>
 		</Card.Header>
 		<Card.Content>
 			<div class="flex flex-col gap-4">
@@ -609,11 +605,6 @@
 					<Button onclick={saveDefaults} disabled={busy !== null}>Save</Button>
 				{/if}
 			</div>
-			{#if defaults}
-				<p class="text-muted-foreground mt-3 text-xs">
-					Member of {orgName(defaults.orgId)}, {defaults.projectRole} in the project.
-				</p>
-			{/if}
 		</Card.Content>
 	</Card.Root>
 
@@ -621,8 +612,8 @@
 		<Card.Header>
 			<Card.Title>Last import</Card.Title>
 			<Card.Description>
-				From `selva entra import-header-auth`. Fix a conflict in the allowlist or by deleting the
-				stale account, then run the command again.
+				From <code class="text-xs">selva entra import-header-auth</code>. Fix a conflict in the
+				allowlist or by deleting the stale account, then run the command again.
 			</Card.Description>
 		</Card.Header>
 		<Card.Content>
@@ -685,7 +676,7 @@
 <DirectoryPicker
 	bind:open={personPickerOpen}
 	title="Add people"
-	description="Creates their Selva accounts now, before their first sign-in."
+	description="Creates their Selva accounts now, so you can give them access before their first sign-in."
 	placeholder="Filter by name, sign-in name or mail"
 	load={(q, cursor) => loadPage<DirectoryUser>('/users', q, cursor)}
 	label={personName}

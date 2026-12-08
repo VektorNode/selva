@@ -431,11 +431,11 @@
 						<div class="flex flex-wrap items-start justify-between gap-4 p-4">
 							<div class="min-w-0 flex-1 space-y-1">
 								<p class="text-sm font-medium">Org role</p>
-								<p class="text-muted-foreground text-xs">
-									{isOwner
-										? 'The role every member holds in the org.'
-										: 'The role every member holds in the org. Only an org owner can grant or take away admin.'}
-								</p>
+								{#if !isOwner}
+									<p class="text-muted-foreground text-xs">
+										Only an org owner can grant or take away admin.
+									</p>
+								{/if}
 							</div>
 							<FilterableDropdown
 								aria-label="Org role"
@@ -510,9 +510,6 @@
 							<div class="flex flex-wrap items-start justify-between gap-4 p-4">
 								<div class="min-w-0 flex-1 space-y-1">
 									<p class="text-sm font-medium">Members come from</p>
-									<p class="text-muted-foreground text-xs">
-										Pick by hand, or follow a group in your sign-in directory.
-									</p>
 								</div>
 								<FilterableDropdown
 									aria-label="Member source"
@@ -533,22 +530,6 @@
 						{/if}
 					</div>
 				</Card.Root>
-
-				<Callout tone="tip" title="What members get">
-					<ul class="mt-1 list-disc space-y-0.5 pl-4">
-						<li>
-							{group.grants.orgRole
-								? `Org ${group.grants.orgRole}.`
-								: 'No org role from this group.'}
-						</li>
-						{#each group.grants.projects as grant (grant.projectId)}
-							<li>
-								{grant.role === 'editor' ? 'Edit' : 'View'}
-								{projectName(grant.projectId)}.
-							</li>
-						{/each}
-					</ul>
-				</Callout>
 			</div>
 		</Tabs.Content>
 	</Tabs.Root>
@@ -558,9 +539,6 @@
 			<div class="flex flex-wrap items-center justify-between gap-4">
 				<div class="min-w-0 space-y-1">
 					<p class="text-sm font-medium">Delete group</p>
-					<p class="text-muted-foreground text-xs">
-						Members keep only what they hold by hand or through other groups.
-					</p>
 				</div>
 				<Button variant="destructive" size="sm" onclick={() => (showDelete = true)}>
 					<Trash2 class="mr-1.5 h-3.5 w-3.5" />

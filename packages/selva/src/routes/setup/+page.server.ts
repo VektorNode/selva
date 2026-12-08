@@ -88,7 +88,7 @@ export const actions = {
 		const hmacKey = env.SELVA_HMAC_KEY;
 		if (!hmacKey || !isSetupToken(data.get('token') as string | null, hmacKey)) {
 			return fail(403, {
-				error: 'Open the setup link that `npx selva setup-url` prints on the server.'
+				error: 'Open the setup link that npx selva setup-url prints on the server.'
 			});
 		}
 
