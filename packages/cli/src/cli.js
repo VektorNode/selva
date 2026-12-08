@@ -47,9 +47,10 @@ const USAGE = {
 	},
 	logs: { usage: 'selva logs', blurb: "pm2 logs for this install's app" },
 	update: {
-		usage: 'selva update',
+		usage: 'selva update [--channel beta|stable]',
 		blurb:
-			"npm install @selvajs/cli + @selvajs/selva at the release channel's tag (the\nchannel the admin UI sets), then restart. Rolls the dependency tree back if\nthe install fails."
+			"npm install @selvajs/cli + @selvajs/selva at the release channel's tag (the\nchannel the admin UI sets), then restart. Rolls the dependency tree back if\nthe install fails.",
+		flags: [['--channel', 'Switch to beta or stable first, as the admin page does.']]
 	},
 	migrate: {
 		usage: 'selva migrate [--dry-run | --undo]',
@@ -63,7 +64,7 @@ const USAGE = {
 	'setup-proxy': {
 		usage: 'selva setup-proxy [--domain <fqdn>] [--acme-email <addr>]',
 		blurb:
-			"Put Caddy in front of the app with a Let's Encrypt certificate. Installs\nCaddy if missing, writes /etc/caddy/Caddyfile, validates, and reloads.\nNeeds sudo; prints the config to apply by hand when it can't escalate.",
+			"Put Caddy in front of the app with a Let's Encrypt certificate. Installs\nCaddy if missing, writes /etc/caddy/Caddyfile, validates, and restarts Caddy.\nNeeds sudo; prints the config to apply by hand when it can't escalate.",
 		flags: [
 			['--domain', 'Domain to serve. Prompts (defaulting to ORIGIN) when omitted.'],
 			['--acme-email', "Address Let's Encrypt sends expiry notices to."]
@@ -121,6 +122,10 @@ function keysDispatch(m) {
 
 export async function runSelva(argv) {
 	const [command, ...rest] = argv;
+	if (command === 'help' && Object.hasOwn(USAGE, rest[0] ?? '')) {
+		printCommandHelp(rest[0]);
+		return;
+	}
 	if (!command || command === 'help' || command === '--help' || command === '-h') {
 		printHelp();
 		return;
@@ -136,7 +141,7 @@ export async function runSelva(argv) {
 		return;
 	}
 
-	const loader = COMMANDS[command];
+	const loader = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
 	if (!loader) {
 		console.error(`${pc.red('✗')} Unknown command: ${command}\n`);
 		printHelp();
@@ -148,8 +153,27 @@ export async function runSelva(argv) {
 		return;
 	}
 
+	// A misspelt flag must not run the command without it: `migrate --dry` would
+	// migrate for real, `keys rotate --leak` would keep a leaked key valid.
+	const unknown = unknownFlag(command, rest);
+	if (unknown) {
+		console.error(`${pc.red('✗')} Unknown flag for ${command}: ${unknown}
+`);
+		printCommandHelp(command);
+		process.exit(1);
+	}
+
 	const run = await loader();
 	await run(rest);
+}
+
+// `logs` hands its arguments to pm2, which owns their meaning.
+const PASSTHROUGH = new Set(['logs']);
+
+function unknownFlag(command, args) {
+	if (PASSTHROUGH.has(command)) return null;
+	const known = new Set((USAGE[command].flags ?? []).map(([flag]) => flag));
+	return args.find((a) => a.startsWith('-') && !known.has(a.split('=')[0])) ?? null;
 }
 
 function printHelp() {

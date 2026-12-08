@@ -12,6 +12,7 @@ import {
 	accessSync,
 	constants,
 	statSync,
+	renameSync,
 	rmSync
 } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
@@ -46,7 +47,14 @@ import {
 	checkTenancy,
 	resolveProviders
 } from '../checks/config.js';
-import { BACKUP_AGE_DAYS, classifyBackups, detectDrift, NODE_MODULES_STASH } from './migrate.js';
+import {
+	BACKUP_AGE_DAYS,
+	backupPathFor,
+	classifyBackups,
+	detectDrift,
+	freeBackupStamp,
+	NODE_MODULES_STASH
+} from './migrate.js';
 
 export async function runDoctor(argv = []) {
 	const fix = argv.includes('--fix');
@@ -56,7 +64,12 @@ export async function runDoctor(argv = []) {
 	p.intro(pc.bgCyan(pc.black(fix ? ' selva doctor --fix ' : ' selva doctor ')));
 
 	const checks = [];
-	const env = readEnvFile(join(dir, '.env'));
+	let env = {};
+	try {
+		env = readEnvFile(join(dir, '.env'));
+	} catch (err) {
+		checks.push(red(`.env unreadable: ${err instanceof Error ? err.message : err}`));
+	}
 
 	checks.push(checkFile(join(dir, '.env'), '.env present'));
 	checks.push(checkFile(join(dir, 'ecosystem.config.cjs'), 'ecosystem.config.cjs present'));
@@ -73,7 +86,8 @@ export async function runDoctor(argv = []) {
 	const used = new Set(Object.values(providers));
 
 	if (used.has('local')) {
-		checks.push(checkDataPath(dir, env.DATA_PATH ?? './.selva-data'));
+		// The local provider refuses to start without it; there is no default.
+		checks.push(env.DATA_PATH ? checkDataPath(dir, env.DATA_PATH) : red('DATA_PATH unset'));
 	}
 
 	if (used.has('supabase')) {
@@ -207,19 +221,19 @@ export async function checkSupabase(env) {
 	} catch {
 		return red(`SUPABASE_URL="${env.SUPABASE_URL}" is not a valid URL`);
 	}
+	const base = env.SUPABASE_URL.replace(/\/+$/, '');
 
 	// Network errors go yellow, not red — operators may be offline at install time.
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), 4000);
 	try {
-		const controller = new AbortController();
-		const timer = setTimeout(() => controller.abort(), 4000);
 		// GoTrue rejects an unauthenticated request to its own health endpoint, so
 		// without the key a perfectly healthy project answers 401 and this reads as
 		// a broken deployment. Sending the anon key makes 200 mean what it says.
-		const res = await fetch(env.SUPABASE_URL + '/auth/v1/health', {
+		const res = await fetch(base + '/auth/v1/health', {
 			headers: { apikey: env.SUPABASE_ANON_KEY },
 			signal: controller.signal
 		});
-		clearTimeout(timer);
 		if (res.ok) return green(`SUPABASE_URL reachable (${res.status})`);
 		if (res.status === 401) {
 			return red(
@@ -230,6 +244,8 @@ export async function checkSupabase(env) {
 		return yellow(`SUPABASE_URL responded ${res.status} — check project status`);
 	} catch (err) {
 		return yellow(`SUPABASE_URL unreachable (${err.message ?? err}) — skipping`);
+	} finally {
+		clearTimeout(timer);
 	}
 }
 
@@ -321,6 +337,22 @@ function checkNodeEngine(dir) {
 function checkMigrationLeftovers(dir) {
 	const stash = join(dir, NODE_MODULES_STASH);
 	if (!existsSync(stash)) return green('no interrupted migration left behind');
+	// Killed between the stash and the install: the stash is the only tree there is.
+	if (!existsSync(join(dir, 'node_modules', '@selvajs', 'selva'))) {
+		return red(
+			`${NODE_MODULES_STASH} exists and node_modules has no @selvajs/selva — a \`selva migrate\` ` +
+				'was interrupted mid-install.',
+			fixable(`restore ${NODE_MODULES_STASH} as node_modules`, () => {
+				try {
+					rmSync(join(dir, 'node_modules'), { recursive: true, force: true });
+					renameSync(stash, join(dir, 'node_modules'));
+					return green('restored node_modules from the migration stash');
+				} catch (err) {
+					return red(`could not restore ${stash}: ${err instanceof Error ? err.message : err}`);
+				}
+			})
+		);
+	}
 	return yellow(
 		`${NODE_MODULES_STASH} exists — a \`selva migrate\` was interrupted. If the app ` +
 			`is healthy, delete it: rm -rf ${stash}`,
@@ -387,7 +419,7 @@ function checkEnvDocs(dir) {
 
 	return checkEnvDocumentation(
 		countEnvCommentLines(text),
-		fixable('strip the shipped documentation from .env (backup: .env.bak)', () => {
+		fixable('strip the shipped documentation from .env (a backup is kept)', () => {
 			try {
 				// Re-read at repair time: doctor may have run minutes ago in --fix's
 				// confirmation loop, and rewriting from a stale snapshot would silently
@@ -401,9 +433,10 @@ function checkEnvDocs(dir) {
 				const drift = diffEnvKeys(before, after);
 				if (drift) return red(`refused to strip .env — ${drift}`);
 
-				writeEnvText(envPath + '.bak', current);
+				const bak = backupPathFor(envPath, freeBackupStamp([envPath]));
+				writeEnvText(bak, current);
 				writeEnvText(envPath, strippedText);
-				return green(`stripped ${removed} comment lines from .env (backup: .env.bak)`);
+				return green(`stripped ${removed} comment lines from .env (backup: ${bak})`);
 			} catch (err) {
 				return red(`could not rewrite .env: ${err instanceof Error ? err.message : err}`);
 			}

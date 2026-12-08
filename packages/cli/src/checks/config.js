@@ -128,10 +128,15 @@ export function checkTenancy(env) {
 
 export function checkOrigin(env) {
 	if (!env.ORIGIN) return yellow('ORIGIN unset — required behind a reverse proxy');
+	let url;
 	try {
-		new URL(env.ORIGIN);
+		url = new URL(env.ORIGIN);
 	} catch {
 		return red(`ORIGIN="${env.ORIGIN}" is not a valid URL`);
+	}
+	// `host:3000` parses, with `host:` as the scheme; adapter-node refuses anything but http(s) at boot.
+	if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+		return red(`ORIGIN="${env.ORIGIN}" must start with http:// or https://`);
 	}
 	return green(`ORIGIN=${env.ORIGIN}`);
 }
@@ -230,7 +235,7 @@ export function checkEnvDocumentation(commentLines, fix) {
 		`.env carries ~${commentLines} lines of shipped documentation. Comments are ` +
 			`never updated by \`selva migrate\`, so they still describe the release this ` +
 			`deployment was installed at — including variables the code no longer reads. ` +
-			`Strip them (values and your own inline notes are kept, .env.bak written):\n     ` +
+			`Strip them (values and your own inline notes are kept, a backup is written):\n     ` +
 			`npx selva doctor --fix`,
 		fix
 	);
@@ -249,6 +254,8 @@ export function parseBodySizeLimit(raw) {
 	if (raw == null || raw === '') return null;
 	const value = String(raw).trim();
 	if (value === '') return null;
+	// Exact spelling: adapter-node's `Number('Infinity')`, and the suffix check sees a `y`.
+	if (value === 'Infinity') return Infinity;
 
 	// Mirrors adapter-node's parse_as_bytes (files/utils.js): only K/M/G count as
 	// units, and the rest goes through `Number`, which is strict — "256mb" leaves

@@ -84,7 +84,10 @@ function checkSavedProcessList(dir, env) {
  */
 export function bootUnit(user, env) {
 	const vars = env.env();
-	const pm2Home = pm2HomeOf(vars, env.homedir(), path.join);
+	// Normalized: `PM2_HOME=/home/selva/.pm2/` is still the default daemon.
+	const pm2Home = path
+		.normalize(pm2HomeOf(vars, env.homedir(), path.join))
+		.replace(/(.)\/+$/, '$1');
 	const home = vars.HOME ?? env.homedir();
 	if (pm2Home === path.join(home, '.pm2')) {
 		return {
@@ -239,7 +242,7 @@ function checkStrayGlobalPm2(dir, env) {
 				(writable ? '' : `\n     (${path.dirname(globalPm2)} is not writable — needs sudo)`),
 			writable
 				? fixable(`uninstall the global pm2 at ${globalPm2}`, () => {
-						const r = env.run('npm', ['uninstall', '-g', 'pm2'], {});
+						const r = env.run('npm', ['uninstall', '-g', 'pm2'], { timeout: 300_000 });
 						return (r.status ?? 1) === 0
 							? green('global pm2 uninstalled')
 							: red(`npm uninstall -g pm2 failed: ${(r.stderr || r.stdout || '').trim()}`);

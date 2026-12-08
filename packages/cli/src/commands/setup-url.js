@@ -3,6 +3,7 @@
 import { join } from 'node:path';
 import pc from 'picocolors';
 import { readEnvFile } from '../env.js';
+import { KEY_PLACEHOLDER } from '../secrets.js';
 import { requireDeploymentDir, resolveDeploymentDir } from '../paths.js';
 import { setupUrl } from '../generated/config.js';
 
@@ -10,7 +11,16 @@ import { setupUrl } from '../generated/config.js';
 export function setupUrlFor(env) {
 	const key = env.SELVA_HMAC_KEY?.trim();
 	if (!key) return { error: 'SELVA_HMAC_KEY is not set in .env. Run `selva doctor`.' };
+	// The token is an HMAC of this key: with the public placeholder anyone can compute it.
+	if (key === KEY_PLACEHOLDER) {
+		return {
+			error: 'SELVA_HMAC_KEY is still the template placeholder. Run `selva init` to generate one.'
+		};
+	}
 	const origin = env.ORIGIN?.trim() || `http://localhost:${env.PORT?.trim() || '3000'}`;
+	if (!/^https?:\/\/[^/]/i.test(origin)) {
+		return { error: `ORIGIN must start with http:// or https:// (got "${origin}").` };
+	}
 	return { url: setupUrl(origin, key) };
 }
 

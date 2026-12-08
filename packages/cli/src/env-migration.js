@@ -90,7 +90,8 @@ export function planEnvMigration(input) {
 
 	for (const [key, raw] of Object.entries(env)) {
 		const spec = SPECS.get(key);
-		if (!spec?.legacy) continue;
+		// Blank is unset to both readers; rewriting it would invent a value.
+		if (!spec?.legacy || raw.trim() === '') continue;
 		const old = legacyValue(spec, raw);
 		const now = resolveConfig([spec], { [key]: raw }).keys[key];
 		if (now.status !== 'ok' || now.value !== old) {

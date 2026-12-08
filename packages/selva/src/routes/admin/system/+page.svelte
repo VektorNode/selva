@@ -21,6 +21,7 @@
 		update: {
 			latest: string | null;
 			updateAvailable: boolean;
+			downgrade: boolean;
 			nodeCompatibility: { compatible: boolean | null; required: string | null; running: string };
 			dataCompatibility: { compatible: boolean | null; installed: number; target: number | null };
 		};
@@ -387,6 +388,7 @@
 					currentVersion={data.version}
 					latestVersion={data.update.latest}
 					updateAvailable={data.update.updateAvailable}
+					downgrade={data.update.downgrade}
 					channel={data.channel}
 					isRunning={updateRunning}
 					isRestarting={updateRestarting}

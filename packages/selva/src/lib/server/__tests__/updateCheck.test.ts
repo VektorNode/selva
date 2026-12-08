@@ -163,3 +163,39 @@ describe('checkForUpdate nodeCompatibility', () => {
 		expect(r.nodeCompatibility.compatible).toBeNull();
 	});
 });
+
+// Switching channel can target an older release: Stable from a beta, or a beta tag
+// that still names the prerelease a stable was cut from.
+describe('checkForUpdate downgrade', () => {
+	async function installed(version: string) {
+		const { mkdtempSync, mkdirSync, writeFileSync } = await import('fs');
+		const { tmpdir } = await import('os');
+		const { join } = await import('path');
+		const { env } = await import('#lib/server/env.js');
+		const dir = mkdtempSync(join(tmpdir(), 'selva-update-check-'));
+		mkdirSync(join(dir, 'node_modules', '@selvajs', 'selva'), { recursive: true });
+		writeFileSync(
+			join(dir, 'node_modules', '@selvajs', 'selva', 'package.json'),
+			JSON.stringify({ name: '@selvajs/selva', version })
+		);
+		env.INSTALL_DIR = dir;
+		return () => delete env.INSTALL_DIR;
+	}
+
+	it.each([
+		['4.22.0-beta.2', '4.21.3', 'stable', true],
+		['4.22.0', '4.22.0-beta.5', 'beta', true],
+		['4.21.3', '4.22.0-beta.2', 'beta', false],
+		['4.22.0-beta.5', '4.22.0', 'stable', false]
+	] as const)('%s → %s on %s: downgrade %s', async (current, latest, channel, downgrade) => {
+		const { checkForUpdate } = await import('../updateCheck.server');
+		const restore = await installed(current);
+		try {
+			const r = await checkForUpdate(registry({ version: latest }), channel);
+			expect(r.updateAvailable).toBe(true);
+			expect(r.downgrade).toBe(downgrade);
+		} finally {
+			restore();
+		}
+	});
+});

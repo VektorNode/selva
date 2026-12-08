@@ -56,6 +56,8 @@ export interface UpdateAvailability {
 	latest: string | null;
 	/** True when both versions are known and differ — a forward update OR a stable revert target. */
 	updateAvailable: boolean;
+	/** The channel's version is older than the installed one: updating moves back. */
+	downgrade: boolean;
 	nodeCompatibility: NodeCompatibility;
 	dataCompatibility: DataCompatibility;
 }
@@ -153,6 +155,8 @@ export async function checkForUpdate(
 		current,
 		latest,
 		updateAvailable,
+		// 'beta' ranks prereleases, so 4.22.0 → 4.22.0-beta.5 counts as moving back.
+		downgrade: updateAvailable && isNewer(current!, latest!, 'beta'),
 		nodeCompatibility: {
 			compatible: enginesNode ? satisfiesRange(runningNode, enginesNode) : null,
 			required: enginesNode,

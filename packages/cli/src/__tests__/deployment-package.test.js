@@ -305,18 +305,20 @@ test('superseded sets past the age cutoff are offered for deletion', () => {
 	const { keep, aged, newest } = classifyBackups(
 		[
 			'package.json.2026-01-05T10-00-00.bak', // old, superseded → aged
-			'.env.2026-01-05T10-00-00.bak', // old, superseded → aged
+			'.env.2026-01-05T10-00-00.bak', // old, but the newest .env backup → keep
+			'.env.2025-12-01T10-00-00.bak', // old, superseded → aged
 			'package.json.2026-08-01T10-00-00.bak', // recent → keep
-			'package.json.2026-08-09T10-00-00.bak' // newest → keep
+			'package.json.2026-08-09T10-00-00.bak', // newest → keep
+			'customer-data.2025-01-01T10-00-00.bak' // not ours → ignored
 		],
 		now
 	);
 	assert.equal(newest, '2026-08-09T10-00-00');
 	assert.deepEqual(aged.sort(), [
-		'.env.2026-01-05T10-00-00.bak',
+		'.env.2025-12-01T10-00-00.bak',
 		'package.json.2026-01-05T10-00-00.bak'
 	]);
-	assert.equal(keep.length, 2);
+	assert.equal(keep.length, 3);
 });
 
 test('a whole migration set shares one stamp, so generations stay grouped', () => {

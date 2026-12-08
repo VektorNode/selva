@@ -30,7 +30,7 @@ import {
 	resolveSelvaPins,
 	SELVA_PACKAGES
 } from '../deployment-package.js';
-import { appName, requireOwnApp, runPm2 } from './pm2.js';
+import { appName, pinMovesBack, requireOwnApp, runPm2 } from './pm2.js';
 
 // Where migrate parks the old node_modules while npm installs the new one.
 // Left behind only if the process is killed mid-migration; `selva doctor`
@@ -67,6 +67,17 @@ export function backupPathFor(filePath, stamp) {
 	return `${filePath}.${stamp}.bak`;
 }
 
+/** A stamp none of `filePaths` has a backup under yet: two runs within a second would share one. */
+export function freeBackupStamp(filePaths, now = new Date()) {
+	let t = now.getTime();
+	const taken = (stamp) => filePaths.some((f) => existsSync(backupPathFor(f, stamp)));
+	while (taken(backupStamp(new Date(t)))) t += 1000;
+	return backupStamp(new Date(t));
+}
+
+// The files migrate and `config set` back up. Anything else is the operator's.
+const BACKED_UP_FILES = ['package.json', '.env', 'ecosystem.config.cjs'];
+
 // Old enough that the migration which wrote it is long settled.
 export const BACKUP_AGE_DAYS = 30;
 
@@ -86,11 +97,18 @@ export function classifyBackups(names, now = new Date(), maxAgeDays = BACKUP_AGE
 	const found = [];
 	for (const name of names) {
 		const m = BACKUP_PATTERN.exec(name);
-		if (m) found.push({ name, stamp: m[1] });
+		const file = m && BACKED_UP_FILES.find((f) => name === `${f}.${m[1]}.bak`);
+		if (file) found.push({ name, file, stamp: m[1] });
 	}
 	if (found.length === 0) return { keep: [], aged: [], newest: null };
 
 	// Stamps are fixed-width and zero-padded, so lexical order is chronological.
+	// Newest per file: `config set` backs up .env alone, which must not age out
+	// the only package.json backup.
+	const newestOf = {};
+	for (const { file, stamp } of found) {
+		if (!newestOf[file] || stamp > newestOf[file]) newestOf[file] = stamp;
+	}
 	const newest = found.reduce((a, b) => (b.stamp > a.stamp ? b : a)).stamp;
 	const cutoff = now.getTime() - maxAgeDays * 24 * 60 * 60 * 1000;
 
@@ -99,7 +117,8 @@ export function classifyBackups(names, now = new Date(), maxAgeDays = BACKUP_AGE
 	for (const entry of found) {
 		// `2026-08-10T05-43-12` → parseable by restoring the colons.
 		const at = Date.parse(entry.stamp.replace(/T(\d{2})-(\d{2})-(\d{2})$/, 'T$1:$2:$3') + 'Z');
-		if (entry.stamp === newest || !Number.isFinite(at) || at >= cutoff) keep.push(entry.name);
+		if (entry.stamp === newestOf[entry.file] || !Number.isFinite(at) || at >= cutoff)
+			keep.push(entry.name);
 		else aged.push(entry.name);
 	}
 	return { keep, aged, newest };
@@ -127,7 +146,7 @@ export async function runMigrate(
 	p.intro(pc.bgCyan(pc.black(dryRun ? ' selva migrate --dry-run ' : ' selva migrate ')));
 
 	if (argv.includes('--undo')) {
-		undoEnvMigration(dir);
+		undoEnvMigration(dir, { dryRun });
 		return;
 	}
 
@@ -205,7 +224,7 @@ export async function runMigrate(
 			p.cancel('Cancelled.');
 			return;
 		}
-		const bak = backupPathFor(envPath, backupStamp());
+		const bak = backupPathFor(envPath, freeBackupStamp([envPath]));
 		writeEnvText(bak, readFileSync(envPath, 'utf8'));
 		writeEnvText(envPath, envPlan.text);
 		p.outro(
@@ -255,7 +274,7 @@ export async function runMigrate(
 
 	// One stamp for the whole run, so a migration's backups sort together and a
 	// later migration cannot overwrite this one's (#184).
-	const stamp = backupStamp();
+	const stamp = freeBackupStamp([pkgPath, envPath]);
 	const bakPath = backupPathFor(pkgPath, stamp);
 	const envBak = backupPathFor(envPath, stamp);
 
@@ -286,7 +305,6 @@ export async function runMigrate(
 	try {
 		install(dir);
 		s.stop('Dependencies installed');
-		rmSync(nodeModulesBak, { recursive: true, force: true });
 	} catch (err) {
 		s.stop(pc.red('npm install failed — rolling back'));
 		copyFileSync(bakPath, pkgPath);
@@ -303,6 +321,12 @@ export async function runMigrate(
 		restartAfterRollback(dir, pm2);
 		p.outro(pc.red(`Migration aborted: ${err.message ?? err}`));
 		process.exit(1);
+	}
+	// Outside the try: the install succeeded, so a stash that won't delete is no reason to roll back.
+	try {
+		rmSync(nodeModulesBak, { recursive: true, force: true });
+	} catch (err) {
+		p.log.warn(`Could not remove ${NODE_MODULES_STASH}: ${err.message ?? err}. Delete it by hand.`);
 	}
 
 	// Migration itself already succeeded at this point, so a failed pm2 start is reported
@@ -371,6 +395,9 @@ function buildTargetPackageJson(current, resolveVersion = npmDistTagVersion, env
 		resolveVersion,
 		supabase ? ['@selvajs/supabase-provider'] : []
 	);
+	// A newer pm2 than the scaffold's is kept: the daemon cannot go back a version (see `update`).
+	const pm2Pin = current.dependencies?.pm2;
+	if (pinMovesBack(pm2Pin, DEPENDENCIES.pm2)) pins.pm2 = pm2Pin;
 	const pkg = buildDeploymentPackageJson({
 		name: current.name ?? 'selva-deployment',
 		version: current.version ?? '0.1.0',
@@ -458,7 +485,7 @@ export function detectDrift(pkgJson, dir) {
 	// rather than an operator preference. Presence alone was checked above and
 	// isn't enough: a deployment scaffolded against an older CLI keeps its old
 	// pm2 forever, which is how the pin reached a two-major gap unnoticed.
-	if (deps.pm2 && deps.pm2 !== DEPENDENCIES.pm2) {
+	if (deps.pm2 && deps.pm2 !== DEPENDENCIES.pm2 && !pinMovesBack(deps.pm2, DEPENDENCIES.pm2)) {
 		reasons.push(`pm2 is pinned to ${deps.pm2} (current scaffold pins ${DEPENDENCIES.pm2})`);
 	}
 
@@ -551,7 +578,7 @@ function reportUnknown(unknown) {
 }
 
 /** Restore the newest .env backup migrate (or config set) wrote. */
-function undoEnvMigration(dir) {
+function undoEnvMigration(dir, { dryRun = false } = {}) {
 	const backups = readdirSync(dir)
 		.filter((f) => f.startsWith('.env.') && BACKUP_PATTERN.test(f))
 		.sort()
@@ -560,11 +587,16 @@ function undoEnvMigration(dir) {
 		p.outro(pc.yellow('No .env backup to restore.'));
 		return;
 	}
+	if (dryRun) {
+		p.outro(pc.dim(`Would restore .env from ${backups[0]}. Nothing written.`));
+		return;
+	}
 	const envPath = join(dir, '.env');
+	const restore = readFileSync(join(dir, backups[0]), 'utf8');
 	const current = existsSync(envPath) ? readFileSync(envPath, 'utf8') : '';
 	// Keep what is being replaced, so an undo can itself be undone.
-	if (current) writeEnvText(backupPathFor(envPath, backupStamp()), current);
-	writeEnvText(envPath, readFileSync(join(dir, backups[0]), 'utf8'));
+	if (current) writeEnvText(backupPathFor(envPath, freeBackupStamp([envPath])), current);
+	writeEnvText(envPath, restore);
 	p.outro(
 		pc.green(`Restored .env from ${backups[0]}. `) + pc.dim('Apply: ') + pc.cyan('selva restart')
 	);

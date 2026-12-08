@@ -28,7 +28,7 @@ Two gates run before anything reaches npm. `prepack` runs `publint --strict` (ex
 - **main**: pending changesets → opens the "chore: version packages" PR. Merging it triggers publish.
 - **beta**: versions as `x.y.z-beta.N` and publishes under the `beta` dist-tag. Runs only in pre mode, which `sync-beta` re-enters after each stable release.
 
-Auth is GitHub→npm **OIDC** (`id-token: write`). There is **no `NPM_TOKEN`**: setting one would break publishing. Every package in `--list` needs its own Trusted Publisher entry at npmjs.com → Settings → Trusted Publisher (repo: `VektorNode/selva`, workflow: `release.yml`). A missing entry fails with a misleading 404.
+Auth is GitHub→npm **OIDC** (`id-token: write`). There is **no `NPM_TOKEN`**: setting one would break publishing. Every package in `--list` needs its own Trusted Publisher entry at npmjs.com → Settings → Trusted Publisher (repo: `VektorNode/selva`, workflow: `release.yml`). A missing entry fails with a misleading 404. Enable **Allow npm dist-tag** on each entry too: after a stable publish the workflow moves `beta` up to the new stable version, so the Beta channel never trails Stable. Without it the run warns and `beta` stays behind until the next beta.
 
 ## Promoting beta to stable
 

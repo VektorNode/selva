@@ -13,7 +13,7 @@ import {
 	diffSnapshots,
 	resolveConfig
 } from '../generated/config.js';
-import { backupPathFor, backupStamp } from './migrate.js';
+import { backupPathFor, freeBackupStamp } from './migrate.js';
 
 export const SNAPSHOT_FILE = '.selva-config-snapshot.json';
 
@@ -144,7 +144,7 @@ function runShow(argv) {
 
 function backUp(envPath) {
 	if (!existsSync(envPath)) return null;
-	const bak = backupPathFor(envPath, backupStamp());
+	const bak = backupPathFor(envPath, freeBackupStamp([envPath]));
 	writeEnvText(bak, readFileSync(envPath, 'utf8'));
 	return bak;
 }
@@ -152,8 +152,9 @@ function backUp(envPath) {
 function runSet(argv) {
 	const arg = argv[0] ?? '';
 	const eq = arg.indexOf('=');
-	if (eq <= 0) {
-		console.error('Usage: selva config set KEY=VALUE');
+	// An unquoted value with spaces arrives as several args; taking the first would store a fragment.
+	if (eq <= 0 || argv.length > 1) {
+		console.error('Usage: selva config set "KEY=VALUE" (quote a value with spaces)');
 		process.exit(1);
 	}
 	const key = arg.slice(0, eq);
@@ -165,8 +166,9 @@ function runSet(argv) {
 	}
 	const { envPath, text } = readDeploymentEnv();
 	if (spec.impact) console.log(pc.yellow(`! ${spec.impact}`));
+	const next = setEnvValues(text, { [key]: value });
 	const bak = backUp(envPath);
-	writeEnvText(envPath, setEnvValues(text, { [key]: value }));
+	writeEnvText(envPath, next);
 	console.log(pc.green(`✓ ${key} set.`) + (bak ? pc.dim(` Backup: ${bak}`) : ''));
 	console.log(pc.dim('Restart to apply: ') + pc.cyan('selva restart'));
 }
@@ -178,7 +180,7 @@ function runUnset(argv) {
 		process.exit(1);
 	}
 	const { envPath, text, env } = readDeploymentEnv();
-	if (!(key in env)) {
+	if (!Object.hasOwn(env, key)) {
 		console.log(pc.dim(`${key} is not set in .env.`));
 		return;
 	}
@@ -188,8 +190,9 @@ function runUnset(argv) {
 		process.exit(1);
 	}
 	if (spec?.impact) console.log(pc.yellow(`! ${spec.impact}`));
+	const next = setEnvValues(text, { [key]: undefined });
 	const bak = backUp(envPath);
-	writeEnvText(envPath, setEnvValues(text, { [key]: undefined }));
+	writeEnvText(envPath, next);
 	console.log(pc.green(`✓ ${key} removed.`) + (bak ? pc.dim(` Backup: ${bak}`) : ''));
 	console.log(pc.dim('Restart to apply: ') + pc.cyan('selva restart'));
 }

@@ -88,6 +88,7 @@ export const load: PageServerLoad = async ({ locals, fetch, request, url, parent
 				current: null,
 				latest: null,
 				updateAvailable: false,
+				downgrade: false,
 				nodeCompatibility: {
 					compatible: null,
 					required: null,

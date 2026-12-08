@@ -13,6 +13,12 @@
 // subsequent request is anonymous.
 
 /**
+ * Present in every Caddyfile this module renders. `setup-proxy` overwrites a file that has
+ * it without asking, and asks first when the file lacks it.
+ */
+export const CADDYFILE_MARKER = '# Written by selva setup-proxy';
+
+/**
  * Render a Caddyfile for `domain`, reverse-proxying to the local app port.
  *
  * `www.<domain>` gets a permanent redirect to the apex. Skipped when the domain
@@ -21,6 +27,10 @@
  * failure every retry.
  */
 export function renderCaddyfile({ domain, acmeEmail, port = 3000 }) {
+	// The email lands in the global options block: whitespace or a brace would add directives.
+	if (!isValidAcmeEmail(acmeEmail)) {
+		throw new Error(`Invalid ACME email: ${JSON.stringify(acmeEmail)}`);
+	}
 	const labels = domain.split('.').length;
 	const wantsWww = labels === 2;
 
@@ -70,6 +80,7 @@ www.${domain} {
 	email ${acmeEmail}
 }
 
+${CADDYFILE_MARKER}
 ${site}${www}
 `;
 }
@@ -80,10 +91,17 @@ export function isServableDomain(value) {
 	const domain = value.trim();
 	if (domain === '' || domain.length > 253) return false;
 	// Rejects bare hostnames, IPs, and anything with a scheme, port, or path —
-	// ACME issues against a resolvable FQDN and nothing else.
+	// ACME issues against a resolvable FQDN and nothing else. No TLD is all digits,
+	// which is what tells `1.2.3.4` from a name.
+	if (/^\d+$/.test(domain.split('.').at(-1))) return false;
 	return /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(
 		domain
 	);
+}
+
+/** An address safe in the Caddyfile's global block. Does not trim. */
+export function isValidAcmeEmail(value) {
+	return typeof value === 'string' && /^[^\s@{}"]+@[^\s@{}"]+\.[^\s@{}"]+$/.test(value);
 }
 
 /** The origin a given domain implies, for cross-checking `.env`. */

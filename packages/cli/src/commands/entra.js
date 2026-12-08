@@ -128,8 +128,12 @@ export async function addPasswordAdminCommand(env, input, askPassword, cores) {
 export function parseAddPasswordAdminArgs(argv) {
 	const input = { email: undefined, orgId: undefined };
 	for (let i = 0; i < argv.length; i++) {
-		if (argv[i] === '--org') input.orgId = argv[++i];
-		else if (!input.email) input.email = argv[i];
+		const arg = argv[i];
+		if (arg === '--org') {
+			const next = argv[i + 1];
+			if (next !== undefined && !next.startsWith('-')) input.orgId = argv[++i];
+		} else if (arg.startsWith('--org=')) input.orgId = arg.slice('--org='.length) || undefined;
+		else if (!arg.startsWith('-') && !input.email) input.email = arg;
 	}
 	return input;
 }

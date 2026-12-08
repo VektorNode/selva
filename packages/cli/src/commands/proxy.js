@@ -16,9 +16,16 @@ import { spawnSync } from 'node:child_process';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
 
-import { renderCaddyfile, isServableDomain, originFor } from '../caddyfile.js';
+import {
+	CADDYFILE_MARKER,
+	renderCaddyfile,
+	isServableDomain,
+	isValidAcmeEmail,
+	originFor
+} from '../caddyfile.js';
 import { escalationHint, escalationMode, runPrivileged } from '../checks/privileged.js';
 import { readEnvFile } from '../env.js';
+import { backupPathFor, freeBackupStamp } from './migrate.js';
 
 const CADDYFILE_PATH = '/etc/caddy/Caddyfile';
 
@@ -55,7 +62,7 @@ export async function runSetupProxy(argv = []) {
 		);
 	}
 
-	const caddyfile = renderCaddyfile({ domain, acmeEmail });
+	const caddyfile = renderCaddyfile({ domain, acmeEmail, port: Number(env.PORT) || 3000 });
 	const { mode, reason } = escalationMode();
 	if (mode === 'blocked') {
 		printManualPath(caddyfile, reason);
@@ -64,10 +71,14 @@ export async function runSetupProxy(argv = []) {
 	}
 
 	const existing = readExistingCaddyfile();
-	if (existing && existing.trim() !== '' && !existing.includes('reverse_proxy 127.0.0.1')) {
-		// Someone else's config. Overwriting it could take an unrelated site
-		// offline, and this command has no way to merge two Caddyfiles.
-		p.log.warn(`${CADDYFILE_PATH} already exists and doesn't look like a Selva config.`);
+	if (existing && !isSafeToReplace(existing.text)) {
+		// Someone else's config, or one this user can't read to tell. Overwriting it
+		// could take an unrelated site offline, and this command can't merge two Caddyfiles.
+		p.log.warn(
+			existing.text === null
+				? `${CADDYFILE_PATH} already exists and can't be read without sudo, so it can't be told from someone else's.`
+				: `${CADDYFILE_PATH} already exists and doesn't look like a Selva config.`
+		);
 		const overwrite = await p.confirm({
 			message: `Overwrite ${CADDYFILE_PATH}? The current file is backed up first.`,
 			initialValue: false
@@ -80,7 +91,7 @@ export async function runSetupProxy(argv = []) {
 	}
 
 	const proceed = await p.confirm({
-		message: `Write ${CADDYFILE_PATH} for ${domain} and reload Caddy? (needs sudo)`,
+		message: `Write ${CADDYFILE_PATH} for ${domain} and restart Caddy? (needs sudo)`,
 		initialValue: true
 	});
 	if (p.isCancel(proceed) || !proceed) {
@@ -89,29 +100,52 @@ export async function runSetupProxy(argv = []) {
 	}
 
 	if (!ensureCaddyInstalled()) {
-		p.outro(pc.red('Caddy is not installed and could not be installed automatically.'));
+		fail('Caddy is not installed and could not be installed automatically.');
 		return;
 	}
 
 	const s = p.spinner();
 	s.start('Writing Caddyfile');
 	const staged = stageCaddyfile(caddyfile);
-	if (existing) runPrivileged('cp', [CADDYFILE_PATH, `${CADDYFILE_PATH}.bak`]);
+	// A stamp per run: a second run must not overwrite the first one's backup.
+	const backup = existing ? backupPathFor(CADDYFILE_PATH, freeBackupStamp([CADDYFILE_PATH])) : null;
+	if (backup) {
+		const saved = runPrivileged('cp', [CADDYFILE_PATH, backup]);
+		if (!saved.ok) {
+			s.stop('Could not back up the Caddyfile');
+			p.log.error(failureText(saved));
+			fail(`${CADDYFILE_PATH} was left as it was.`);
+			return;
+		}
+	}
 	const installed = runPrivileged('cp', [staged, CADDYFILE_PATH]);
 	if (!installed.ok) {
 		s.stop('Could not write the Caddyfile');
-		p.log.error(installed.blocked ? escalationHint(installed.reason) : installed.stderr);
+		p.log.error(failureText(installed));
+		fail('Proxy not configured.');
 		return;
 	}
-	s.stop('Caddyfile written');
+	s.stop(backup ? `Caddyfile written (previous one saved as ${backup})` : 'Caddyfile written');
 
-	// Validate before reload: a bad config leaves the running Caddy untouched,
+	// Validate before restart: a bad config leaves the running Caddy untouched,
 	// so catching it here means the site never goes down.
 	const valid = runPrivileged('caddy', ['validate', '--config', CADDYFILE_PATH]);
 	if (!valid.ok) {
-		p.log.error('caddy validate rejected the generated config — reverting.');
-		if (existing) runPrivileged('cp', [`${CADDYFILE_PATH}.bak`, CADDYFILE_PATH]);
-		p.outro(pc.red('Proxy not configured.'));
+		p.log.error('caddy validate rejected the generated config.');
+		const reverted = backup
+			? runPrivileged('cp', [backup, CADDYFILE_PATH])
+			: runPrivileged('rm', ['-f', CADDYFILE_PATH]);
+		if (reverted.ok) {
+			p.log.info(
+				backup ? `Restored the previous Caddyfile from ${backup}.` : 'Removed the rejected config.'
+			);
+		} else {
+			p.log.error(
+				`Could not undo it: the rejected config is still at ${CADDYFILE_PATH}` +
+					(backup ? `; the previous file is ${backup}.` : '.')
+			);
+		}
+		fail('Proxy not configured.');
 		return;
 	}
 
@@ -124,7 +158,7 @@ export async function runSetupProxy(argv = []) {
 	const restarted = runPrivileged('systemctl', ['restart', 'caddy']);
 	if (!restarted.ok) {
 		p.log.error('caddy failed to restart — check `sudo journalctl -u caddy -n 50`.');
-		p.outro(pc.red('Proxy configured but not running.'));
+		fail('Proxy configured but not running.');
 		return;
 	}
 
@@ -167,11 +201,12 @@ export async function runSetupProxy(argv = []) {
 	);
 }
 
-async function resolveDomain(argv, env) {
+export async function resolveDomain(argv, env) {
 	const flag = readFlag(argv, '--domain');
 	if (flag) {
-		if (isServableDomain(flag)) return flag;
+		if (isServableDomain(flag)) return flag.toLowerCase();
 		p.log.error(`--domain ${flag} is not a valid domain name.`);
+		fail('Nothing was changed.');
 		return null;
 	}
 
@@ -188,24 +223,29 @@ async function resolveDomain(argv, env) {
 		p.outro(pc.yellow('Cancelled.'));
 		return null;
 	}
-	return answer.trim();
+	return answer.trim().toLowerCase();
 }
 
-async function resolveAcmeEmail(argv, env, domain) {
+export async function resolveAcmeEmail(argv, env, domain) {
 	const flag = readFlag(argv, '--acme-email');
-	if (flag) return flag;
+	if (flag) {
+		if (isValidAcmeEmail(flag)) return flag;
+		p.log.error(`--acme-email ${flag} is not a valid email address.`);
+		fail('Nothing was changed.');
+		return null;
+	}
 
 	const answer = await p.text({
 		message: "Email for Let's Encrypt (expiry notices)",
 		placeholder: `admin@${domain}`,
 		initialValue: env.BOOTSTRAP_INSTANCE_ADMIN_EMAIL ?? '',
-		validate: (v) => (v.includes('@') ? undefined : 'Enter an email address.')
+		validate: (v) => (isValidAcmeEmail(v?.trim()) ? undefined : 'Enter an email address.')
 	});
 	if (p.isCancel(answer)) {
 		p.outro(pc.yellow('Cancelled.'));
 		return null;
 	}
-	return answer.trim() || `admin@${domain}`;
+	return answer.trim();
 }
 
 function readFlag(argv, name) {
@@ -215,14 +255,28 @@ function readFlag(argv, name) {
 	return inline ? inline.slice(name.length + 1).trim() : null;
 }
 
+// Null when there is no file. `text` is null when there is one this user can't read.
 function readExistingCaddyfile() {
 	try {
-		return readFileSync(CADDYFILE_PATH, 'utf8');
-	} catch {
-		// Unreadable is the same as absent here: either way there's nothing to
-		// preserve, and the write is privileged regardless.
-		return null;
+		return { text: readFileSync(CADDYFILE_PATH, 'utf8') };
+	} catch (err) {
+		return err.code === 'ENOENT' ? null : { text: null };
 	}
+}
+
+// Empty or ours: nothing of anyone else's to lose.
+export function isSafeToReplace(text) {
+	return text !== null && (text.trim() === '' || text.includes(CADDYFILE_MARKER));
+}
+
+function fail(message) {
+	p.outro(pc.red(message));
+	process.exitCode = 1;
+}
+
+function failureText(result) {
+	if (result.blocked) return escalationHint(result.reason);
+	return result.stderr || `\`${result.command}\` exited ${result.status}.`;
 }
 
 // Written to a temp file first because the shell redirect that would otherwise

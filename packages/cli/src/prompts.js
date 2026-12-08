@@ -63,10 +63,23 @@ function envBool(v) {
 	return TRUTHY.has(String(v).toLowerCase());
 }
 
-export function collectConfigFromEnv(env = process.env) {
-	const tenancy = pick(env.SELVA_TENANCY, ['single', 'multi'], 'single', 'SELVA_TENANCY');
+export function collectConfigFromEnv(rawEnv = process.env) {
+	const get = (name) => {
+		const value = String(rawEnv[name] ?? '').trim();
+		if (hasControlChars(value)) {
+			throw new Error(`${name} must not contain control characters or newlines.`);
+		}
+		return value;
+	};
+	const need = (name) => {
+		const value = get(name);
+		if (!value) throw new Error(`${name} is required.`);
+		return value;
+	};
+
+	const tenancy = pick(get('SELVA_TENANCY'), ['single', 'multi'], 'single', 'SELVA_TENANCY');
 	const auth = pick(
-		env.SELVA_AUTH_PROVIDER,
+		get('SELVA_AUTH_PROVIDER'),
 		['local', 'supabase', 'header', 'entra'],
 		'local',
 		'SELVA_AUTH_PROVIDER'
@@ -74,13 +87,13 @@ export function collectConfigFromEnv(env = process.env) {
 	// Header-auth and Entra have no data layer, so they fall through to local unless overridden.
 	const dataDefault = auth === 'header' || auth === 'entra' ? 'local' : auth;
 	const data = pick(
-		env.SELVA_DATA_PROVIDER,
+		get('SELVA_DATA_PROVIDER'),
 		['local', 'supabase'],
 		dataDefault,
 		'SELVA_DATA_PROVIDER'
 	);
 	const storage = pick(
-		env.SELVA_STORAGE_PROVIDER,
+		get('SELVA_STORAGE_PROVIDER'),
 		['local', 'supabase'],
 		dataDefault,
 		'SELVA_STORAGE_PROVIDER'
@@ -94,87 +107,145 @@ export function collectConfigFromEnv(env = process.env) {
 	};
 
 	if (auth === 'local' || data === 'local' || storage === 'local') {
-		values.DATA_PATH = env.DATA_PATH || './.selva-data';
+		values.DATA_PATH = get('DATA_PATH') || './.selva-data';
 	}
 
 	if (auth === 'supabase' || data === 'supabase' || storage === 'supabase') {
-		const url = requireEnv(env, 'SUPABASE_URL');
-		try {
-			new URL(url);
-		} catch {
-			throw new Error('SUPABASE_URL must be a valid URL.');
-		}
+		const url = need('SUPABASE_URL');
+		const problem = urlProblem(url);
+		if (problem) throw new Error(`SUPABASE_URL ${problem}`);
 		values.SUPABASE_URL = url;
-		values.SUPABASE_ANON_KEY = requireEnv(env, 'SUPABASE_ANON_KEY');
-		values.SUPABASE_SERVICE_ROLE_KEY = requireEnv(env, 'SUPABASE_SERVICE_ROLE_KEY');
+		values.SUPABASE_ANON_KEY = need('SUPABASE_ANON_KEY');
+		values.SUPABASE_SERVICE_ROLE_KEY = need('SUPABASE_SERVICE_ROLE_KEY');
 	}
 
 	if (auth === 'header') {
-		values.HOST = env.HOST || '127.0.0.1';
+		values.HOST = get('HOST') || '127.0.0.1';
 		if (data !== 'local') {
-			values.HEADER_AUTH_DATA_DIR = requireEnv(env, 'HEADER_AUTH_DATA_DIR');
-		} else if (env.HEADER_AUTH_DATA_DIR) {
-			values.HEADER_AUTH_DATA_DIR = env.HEADER_AUTH_DATA_DIR;
+			values.HEADER_AUTH_DATA_DIR = need('HEADER_AUTH_DATA_DIR');
+		} else if (get('HEADER_AUTH_DATA_DIR')) {
+			values.HEADER_AUTH_DATA_DIR = get('HEADER_AUTH_DATA_DIR');
 		}
-		if (env.HEADER_AUTH_UPN_HEADER) values.HEADER_AUTH_UPN_HEADER = env.HEADER_AUTH_UPN_HEADER;
-		if (env.HEADER_AUTH_EMAIL_HEADER)
-			values.HEADER_AUTH_EMAIL_HEADER = env.HEADER_AUTH_EMAIL_HEADER;
-		if (env.HEADER_AUTH_DISPLAY_NAME_HEADER)
-			values.HEADER_AUTH_DISPLAY_NAME_HEADER = env.HEADER_AUTH_DISPLAY_NAME_HEADER;
+		for (const name of [
+			'HEADER_AUTH_UPN_HEADER',
+			'HEADER_AUTH_EMAIL_HEADER',
+			'HEADER_AUTH_DISPLAY_NAME_HEADER'
+		]) {
+			if (get(name)) values[name] = get(name);
+		}
 	}
 
 	if (auth === 'entra') {
-		if (data !== 'local') {
-			throw new Error('SELVA_AUTH_PROVIDER=entra needs SELVA_DATA_PROVIDER=local.');
+		// Entra keeps its state next to the local files, as the prompts assume.
+		for (const [name, provider] of [
+			['SELVA_DATA_PROVIDER', data],
+			['SELVA_STORAGE_PROVIDER', storage]
+		]) {
+			if (provider !== 'local') throw new Error(`SELVA_AUTH_PROVIDER=entra needs ${name}=local.`);
 		}
-		values.ENTRA_TENANT_ID = requireEnv(env, 'ENTRA_TENANT_ID');
-		values.ENTRA_CLIENT_ID = requireEnv(env, 'ENTRA_CLIENT_ID');
-		values.ENTRA_CLIENT_SECRET = requireEnv(env, 'ENTRA_CLIENT_SECRET');
-		if (env.ENTRA_ORIGINS) values.ENTRA_ORIGINS = env.ENTRA_ORIGINS;
-		if (!env.ENTRA_ORIGINS && !env.ORIGIN) {
+		values.ENTRA_TENANT_ID = need('ENTRA_TENANT_ID');
+		values.ENTRA_CLIENT_ID = need('ENTRA_CLIENT_ID');
+		values.ENTRA_CLIENT_SECRET = need('ENTRA_CLIENT_SECRET');
+		if (get('ENTRA_ORIGINS')) values.ENTRA_ORIGINS = get('ENTRA_ORIGINS');
+		if (!get('ENTRA_ORIGINS') && !get('ORIGIN')) {
 			throw new Error('SELVA_AUTH_PROVIDER=entra needs ENTRA_ORIGINS or ORIGIN.');
 		}
 	}
 
 	const adminRequired = auth === 'header' || tenancy === 'multi';
-	const adminEmail = env.BOOTSTRAP_INSTANCE_ADMIN_EMAIL || '';
+	const adminEmail = get('BOOTSTRAP_INSTANCE_ADMIN_EMAIL');
 	if (adminRequired && !adminEmail) {
 		throw new Error(
 			`BOOTSTRAP_INSTANCE_ADMIN_EMAIL is required for ${auth === 'header' ? 'header-auth' : 'multi-tenant'} deployments.`
 		);
 	}
-	if (adminEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
+	if (adminEmail && emailProblem(adminEmail)) {
 		throw new Error('BOOTSTRAP_INSTANCE_ADMIN_EMAIL is not a valid email.');
 	}
 	values.BOOTSTRAP_INSTANCE_ADMIN_EMAIL = adminEmail;
 
-	const origin = env.ORIGIN || '';
-	if (origin) {
-		try {
-			new URL(origin);
-		} catch {
-			throw new Error('ORIGIN must be a valid URL.');
-		}
-		if (origin.endsWith('/')) {
-			throw new Error('ORIGIN must not have a trailing slash.');
-		}
+	let origin = '';
+	if (get('ORIGIN')) {
+		const problem = originProblem(get('ORIGIN'));
+		if (problem) throw new Error(`ORIGIN ${problem}`);
+		origin = normalizeOrigin(get('ORIGIN'));
 	}
 	values.ORIGIN = origin;
 
 	// Behind a proxy the app must only be reachable through it: ADDRESS_HEADER
 	// trusts client-supplied X-Forwarded-For, so a direct caller on a public
 	// bind picks its own rate-limit bucket.
-	if (origin && !values.HOST) values.HOST = env.HOST || '127.0.0.1';
+	if (origin && !values.HOST) values.HOST = get('HOST') || '127.0.0.1';
 
 	// An explicitly-set flag is preserved verbatim even when tenancy makes it
 	// inert: rewriting it to '' would hide the operator's misconfiguration
 	// rather than fix it, and the server already reads every key as opt-in.
 	for (const f of FLAG_NAMES) {
 		const key = `SELVA_FLAG_${f}`;
-		values[key] = envBool(env[key]) ? 'true' : '';
+		values[key] = envBool(get(key)) ? 'true' : '';
 	}
 
 	return values;
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function hasControlChars(value) {
+	return [...value].some((c) => c < ' ' || c === '\x7f');
+}
+
+// The problem functions take a trimmed value and return the end of a sentence
+// that starts with the key name, or undefined. A control character has to be
+// caught first: `new URL` silently drops tabs and newlines, and a newline
+// reaching .env starts a new line there.
+function textProblem(value) {
+	return hasControlChars(value) ? 'must not contain control characters or newlines.' : undefined;
+}
+
+function urlProblem(value) {
+	const bad = textProblem(value);
+	if (bad) return bad;
+	let url;
+	try {
+		url = new URL(value);
+	} catch {
+		return 'must be a valid URL.';
+	}
+	if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+		return 'must start with http:// or https://.';
+	}
+	return undefined;
+}
+
+function originProblem(value) {
+	const bad = urlProblem(value);
+	if (bad) return bad;
+	const url = new URL(value);
+	if (url.username || url.password) return 'must not contain credentials.';
+	if (url.pathname !== '/' || url.search || url.hash)
+		return 'must have no path, query or fragment.';
+	if (value.endsWith('/')) return 'must not have a trailing slash.';
+	return undefined;
+}
+
+// The URL parser lowercases the scheme and host, so `HTTPS://A.COM` is stored
+// the way the checks that compare against `https://` expect.
+function normalizeOrigin(value) {
+	return new URL(value).origin;
+}
+
+function emailProblem(value) {
+	return textProblem(value) ?? (EMAIL.test(value) ? undefined : 'must be a valid email.');
+}
+
+/** A clack `validate` over a trimmed value; `required` is the message for a blank one, or false. */
+function validator(check = textProblem, { required = 'Required.' } = {}) {
+	return (v) => {
+		const value = (v ?? '').trim();
+		if (!value) return required || undefined;
+		const problem = check(value);
+		return problem && problem[0].toUpperCase() + problem.slice(1);
+	};
 }
 
 function pick(value, allowed, fallback, name) {
@@ -185,14 +256,17 @@ function pick(value, allowed, fallback, name) {
 	return value;
 }
 
-function requireEnv(env, name) {
-	const v = env[name];
-	if (!v) throw new Error(`${name} is required.`);
-	return v;
-}
-
 export async function collectConfig({ defaults = {}, mode = 'create' } = {}) {
 	const isInit = mode === 'init';
+
+	// Without a TTY the first prompt never settles and node exits 13 with no message.
+	if (!process.stdin.isTTY) {
+		throw new Error(
+			isInit
+				? '`selva init` needs a terminal to prompt on.'
+				: 'No terminal to prompt on. Pass --yes to read the configuration from environment variables.'
+		);
+	}
 
 	p.intro(pc.bgCyan(pc.black(isInit ? ' selva init ' : ' Selva — new deployment ')));
 
@@ -306,10 +380,11 @@ export async function collectConfig({ defaults = {}, mode = 'create' } = {}) {
 		const dataPath = await p.text({
 			message: 'DATA_PATH — directory for users/orgs JSON + uploaded .gh files',
 			placeholder: './.selva-data',
-			initialValue: defaults.DATA_PATH ?? './.selva-data'
+			initialValue: defaults.DATA_PATH ?? './.selva-data',
+			validate: validator(textProblem, { required: false })
 		});
 		cancelOn(dataPath);
-		providerValues.DATA_PATH = String(dataPath);
+		providerValues.DATA_PATH = String(dataPath).trim() || './.selva-data';
 	}
 
 	if (auth === 'supabase' || data === 'supabase' || storage === 'supabase') {
@@ -317,15 +392,7 @@ export async function collectConfig({ defaults = {}, mode = 'create' } = {}) {
 			message: 'SUPABASE_URL',
 			placeholder: 'https://<project-ref>.supabase.co',
 			initialValue: defaults.SUPABASE_URL ?? '',
-			validate: (v) => {
-				if (!v) return 'Required for the Supabase provider.';
-				try {
-					new URL(v);
-				} catch {
-					return 'Must be a valid URL.';
-				}
-				return undefined;
-			}
+			validate: validator(urlProblem, { required: 'Required for the Supabase provider.' })
 		});
 		cancelOn(supabaseUrl);
 
@@ -333,21 +400,21 @@ export async function collectConfig({ defaults = {}, mode = 'create' } = {}) {
 			message: 'SUPABASE_ANON_KEY (publishable)',
 			placeholder: 'sb_publishable_…',
 			initialValue: defaults.SUPABASE_ANON_KEY ?? '',
-			validate: (v) => (v ? undefined : 'Required.')
+			validate: validator()
 		});
 		cancelOn(supabaseAnon);
 
 		const supabaseService = await p.password({
 			message: 'SUPABASE_SERVICE_ROLE_KEY (secret, server-only)',
-			validate: (v) => (v || defaults.SUPABASE_SERVICE_ROLE_KEY ? undefined : 'Required.')
+			validate: (v) =>
+				!v?.trim() && defaults.SUPABASE_SERVICE_ROLE_KEY ? undefined : validator()(v)
 		});
 		cancelOn(supabaseService);
 
-		providerValues.SUPABASE_URL = String(supabaseUrl);
-		providerValues.SUPABASE_ANON_KEY = String(supabaseAnon);
-		providerValues.SUPABASE_SERVICE_ROLE_KEY = String(
-			supabaseService || defaults.SUPABASE_SERVICE_ROLE_KEY || ''
-		);
+		providerValues.SUPABASE_URL = String(supabaseUrl).trim();
+		providerValues.SUPABASE_ANON_KEY = String(supabaseAnon).trim();
+		providerValues.SUPABASE_SERVICE_ROLE_KEY =
+			String(supabaseService).trim() || defaults.SUPABASE_SERVICE_ROLE_KEY || '';
 	}
 
 	if (auth === 'header') {
@@ -356,10 +423,10 @@ export async function collectConfig({ defaults = {}, mode = 'create' } = {}) {
 				message: 'HEADER_AUTH_DATA_DIR — directory for header-allowlist.json',
 				placeholder: './.selva-data',
 				initialValue: defaults.HEADER_AUTH_DATA_DIR ?? './.selva-data',
-				validate: (v) => (v ? undefined : 'Required when data provider is not local.')
+				validate: validator(textProblem, { required: 'Required when data provider is not local.' })
 			});
 			cancelOn(dataDir);
-			providerValues.HEADER_AUTH_DATA_DIR = String(dataDir);
+			providerValues.HEADER_AUTH_DATA_DIR = stringValue(dataDir);
 		} else if (defaults.HEADER_AUTH_DATA_DIR) {
 			providerValues.HEADER_AUTH_DATA_DIR = defaults.HEADER_AUTH_DATA_DIR;
 		}
@@ -378,19 +445,22 @@ export async function collectConfig({ defaults = {}, mode = 'create' } = {}) {
 			const upn = await p.text({
 				message: 'HEADER_AUTH_UPN_HEADER',
 				placeholder: 'SELVA-UserPrincipalName',
-				initialValue: defaults.HEADER_AUTH_UPN_HEADER ?? ''
+				initialValue: defaults.HEADER_AUTH_UPN_HEADER ?? '',
+				validate: validator(textProblem, { required: false })
 			});
 			cancelOn(upn);
 			const email = await p.text({
 				message: 'HEADER_AUTH_EMAIL_HEADER',
 				placeholder: 'SELVA-Email',
-				initialValue: defaults.HEADER_AUTH_EMAIL_HEADER ?? ''
+				initialValue: defaults.HEADER_AUTH_EMAIL_HEADER ?? '',
+				validate: validator(textProblem, { required: false })
 			});
 			cancelOn(email);
 			const display = await p.text({
 				message: 'HEADER_AUTH_DISPLAY_NAME_HEADER',
 				placeholder: 'SELVA-DisplayName',
-				initialValue: defaults.HEADER_AUTH_DISPLAY_NAME_HEADER ?? ''
+				initialValue: defaults.HEADER_AUTH_DISPLAY_NAME_HEADER ?? '',
+				validate: validator(textProblem, { required: false })
 			});
 			cancelOn(display);
 
@@ -412,30 +482,32 @@ export async function collectConfig({ defaults = {}, mode = 'create' } = {}) {
 		const tenantId = await p.text({
 			message: 'ENTRA_TENANT_ID (Directory ID)',
 			initialValue: defaults.ENTRA_TENANT_ID ?? '',
-			validate: (v) => (v ? undefined : 'Required.')
+			validate: validator()
 		});
 		cancelOn(tenantId);
 		const clientId = await p.text({
 			message: 'ENTRA_CLIENT_ID (Application ID)',
 			initialValue: defaults.ENTRA_CLIENT_ID ?? '',
-			validate: (v) => (v ? undefined : 'Required.')
+			validate: validator()
 		});
 		cancelOn(clientId);
 		const clientSecret = await p.password({
 			message: 'ENTRA_CLIENT_SECRET (secret, server-only)',
-			validate: (v) => (v || defaults.ENTRA_CLIENT_SECRET ? undefined : 'Required.')
+			validate: (v) => (!v?.trim() && defaults.ENTRA_CLIENT_SECRET ? undefined : validator()(v))
 		});
 		cancelOn(clientSecret);
 		const origins = await p.text({
 			message: 'ENTRA_ORIGINS — every address people sign in on, comma-separated',
 			placeholder: '(press Enter to use ORIGIN)',
-			initialValue: defaults.ENTRA_ORIGINS ?? ''
+			initialValue: defaults.ENTRA_ORIGINS ?? '',
+			validate: validator(textProblem, { required: false })
 		});
 		cancelOn(origins);
 
-		providerValues.ENTRA_TENANT_ID = String(tenantId);
-		providerValues.ENTRA_CLIENT_ID = String(clientId);
-		providerValues.ENTRA_CLIENT_SECRET = String(clientSecret || defaults.ENTRA_CLIENT_SECRET || '');
+		providerValues.ENTRA_TENANT_ID = stringValue(tenantId);
+		providerValues.ENTRA_CLIENT_ID = stringValue(clientId);
+		providerValues.ENTRA_CLIENT_SECRET =
+			stringValue(clientSecret) || defaults.ENTRA_CLIENT_SECRET || '';
 		providerValues.ENTRA_ORIGINS = stringValue(origins);
 	}
 
@@ -485,13 +557,9 @@ export async function collectConfig({ defaults = {}, mode = 'create' } = {}) {
 			: 'Email allowed to claim admin (leave blank to skip)',
 		placeholder: adminRequired ? 'you@your-org.com' : '(press Enter to skip)',
 		initialValue: defaults.BOOTSTRAP_INSTANCE_ADMIN_EMAIL ?? '',
-		validate: (v) => {
-			if (!v) {
-				return adminRequired ? 'Required for this configuration.' : undefined;
-			}
-			if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'Not a valid email.';
-			return undefined;
-		}
+		validate: validator(emailProblem, {
+			required: adminRequired && 'Required for this configuration.'
+		})
 	});
 	cancelOn(adminEmail);
 
@@ -507,19 +575,10 @@ export async function collectConfig({ defaults = {}, mode = 'create' } = {}) {
 			message: 'Public-facing origin (no trailing slash) — sets ORIGIN',
 			placeholder: 'https://your-domain.com',
 			initialValue: defaults.ORIGIN ?? '',
-			validate: (v) => {
-				if (!v) return 'Required when behind a proxy.';
-				try {
-					new URL(v);
-				} catch {
-					return 'Must be a valid URL.';
-				}
-				if (v.endsWith('/')) return 'Drop the trailing slash.';
-				return undefined;
-			}
+			validate: validator(originProblem, { required: 'Required when behind a proxy.' })
 		});
 		cancelOn(value);
-		origin = String(value);
+		origin = normalizeOrigin(stringValue(value));
 
 		if (origin.startsWith('http://')) {
 			p.note(
@@ -592,13 +651,13 @@ function pickSameProviderDefault(defaults, auth) {
 function cancelOn(v) {
 	if (p.isCancel(v)) {
 		p.cancel('Cancelled.');
-		process.exit(0);
+		process.exit(130);
 	}
 }
 
 function stringValue(v) {
 	if (v === undefined || v === null) return '';
-	return String(v);
+	return String(v).trim();
 }
 
 function headerAuthSecurityWarning() {

@@ -6,7 +6,8 @@
 		Info,
 		TriangleAlert,
 		CircleX,
-		ArrowUpCircle
+		ArrowUpCircle,
+		ArrowDownCircle
 	} from '@lucide/svelte';
 	import { deriveOutcome, type OutcomeSeverity } from '#lib/update-outcome.js';
 
@@ -20,6 +21,8 @@
 		currentVersion?: string;
 		latestVersion?: string | null;
 		updateAvailable?: boolean;
+		/** The channel's release is older than the installed one. */
+		downgrade?: boolean;
 		channel?: 'stable' | 'beta';
 		isRunning?: boolean;
 		isRestarting?: boolean;
@@ -34,6 +37,7 @@
 		currentVersion,
 		latestVersion = null,
 		updateAvailable = false,
+		downgrade = false,
 		channel = 'stable',
 		isRunning = false,
 		isRestarting = false,
@@ -153,7 +157,19 @@
 		</div>
 	</Card.Header>
 	<Card.Content class="space-y-4">
-		{#if updateAvailable && latestVersion}
+		{#if updateAvailable && latestVersion && downgrade}
+			<div
+				class="border-warning/40 bg-warning/10 text-warning flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+				role="status"
+			>
+				<ArrowDownCircle class="h-4 w-4 shrink-0" />
+				<span>
+					The {channelLabel} release is older than this one: updating moves back from
+					<span class="font-mono">v{currentVersion}</span> to
+					<span class="font-mono">v{latestVersion}</span>.
+				</span>
+			</div>
+		{:else if updateAvailable && latestVersion}
 			<div
 				class="border-warning/40 bg-warning/10 text-warning flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
 				role="status"
@@ -295,8 +311,14 @@
 				</AlertDialog.Description>
 			{/if}
 			<AlertDialog.Description>
-				Updates @selvajs/* to the latest {channelLabel} release and restarts. The app is unavailable until
-				the restart completes.
+				{#if downgrade}
+					Moves @selvajs/* back to the older {channelLabel} release
+					<span class="font-mono">v{latestVersion}</span> and restarts. The app is unavailable until the
+					restart completes.
+				{:else}
+					Updates @selvajs/* to the latest {channelLabel} release and restarts. The app is unavailable
+					until the restart completes.
+				{/if}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>

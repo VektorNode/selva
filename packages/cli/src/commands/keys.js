@@ -82,7 +82,11 @@ export async function runKeysRotate(argv) {
 		: argv.includes('--leaked')
 			? 'leaked'
 			: 'rotate';
-	if (!target || !(target in TARGETS)) {
+	if (
+		!target ||
+		!Object.hasOwn(TARGETS, target) ||
+		(argv.includes('--finish') && argv.includes('--leaked'))
+	) {
 		console.error('Usage: selva keys rotate <hmac|at-rest> [--finish | --leaked]');
 		process.exit(1);
 	}
@@ -128,7 +132,16 @@ export async function runKeysRotate(argv) {
 		return;
 	}
 
-	writeEnvText(envPath, setEnvValues(text, rotationUpdates(env, envVar, mode)));
+	// Re-read: the file may have been edited while the prompt was open.
+	const fresh = existsSync(envPath) ? readFileSync(envPath, 'utf8') : '';
+	if (
+		parseEnv(fresh)[envVar] !== env[envVar] ||
+		parseEnv(fresh)[previousVar] !== env[previousVar]
+	) {
+		p.cancel(`${envVar} changed in .env while this was waiting. Run it again.`);
+		process.exit(1);
+	}
+	writeEnvText(envPath, setEnvValues(fresh, rotationUpdates(env, envVar, mode)));
 
 	const lines = [pc.green(mode === 'finish' ? `${previousVar} removed.` : `${envVar} rotated.`)];
 	if (mode !== 'rotate') {

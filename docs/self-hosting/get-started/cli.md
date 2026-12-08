@@ -33,20 +33,20 @@ Session cookies are `Secure` unless `ORIGIN` starts with `http://`, so over plai
 
 ## Operate a deployment
 
-| Command                             | What it does                                                                    |
-| ----------------------------------- | ------------------------------------------------------------------------------- |
-| `selva doctor [--fix]`              | Checks config, versions, and host tooling; exits non-zero.                      |
-| `selva start`                       | `pm2 start ecosystem.config.cjs`                                                |
-| `selva stop`                        | `pm2 stop` on this deployment's app                                             |
-| `selva restart`                     | `pm2 restart --update-env` on this deployment's app                             |
-| `selva logs`                        | Tails logs. Extra args pass through (`--lines 200`).                            |
-| `selva update`                      | Installs `@selvajs/cli` and `@selvajs/selva` on the release channel, restarts.  |
-| `selva init`                        | Re-asks the setup questions and updates the answered keys in `.env`.            |
-| `selva config show [--all]`         | What `.env` sets, what is default, what is wrong, what changed since boot.      |
-| `selva config set KEY=VALUE`        | Checks one value, edits only its line, keeps a backup. `unset KEY` removes one. |
-| `selva migrate [--dry-run\|--undo]` | Brings an old deployment and its `.env` onto the current release.               |
-| `selva setup-proxy`                 | Installs Caddy with TLS in front of the app. Flags: `--domain`, `--acme-email`. |
-| `selva keys rotate <hmac\|at-rest>` | Replaces a secret; the old one keeps working (see below).                       |
+| Command                                 | What it does                                                                                               |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `selva doctor [--fix]`                  | Checks config, versions, and host tooling; exits non-zero.                                                 |
+| `selva start`                           | `pm2 start ecosystem.config.cjs`                                                                           |
+| `selva stop`                            | `pm2 stop` on this deployment's app                                                                        |
+| `selva restart`                         | `pm2 restart --update-env` on this deployment's app                                                        |
+| `selva logs`                            | Tails logs. Extra args pass through (`--lines 200`).                                                       |
+| `selva update [--channel beta\|stable]` | Installs `@selvajs/cli` and `@selvajs/selva` on the release channel, restarts. `--channel` switches first. |
+| `selva init`                            | Re-asks the setup questions and updates the answered keys in `.env`.                                       |
+| `selva config show [--all]`             | What `.env` sets, what is default, what is wrong, what changed since boot.                                 |
+| `selva config set KEY=VALUE`            | Checks one value, edits only its line, keeps a backup. `unset KEY` removes one.                            |
+| `selva migrate [--dry-run\|--undo]`     | Brings an old deployment and its `.env` onto the current release.                                          |
+| `selva setup-proxy`                     | Installs Caddy with TLS in front of the app. Flags: `--domain`, `--acme-email`.                            |
+| `selva keys rotate <hmac\|at-rest>`     | Replaces a secret; the old one keeps working (see below).                                                  |
 
 `npm start`, `npm run stop|restart|logs|doctor|update` alias the matching commands.
 
