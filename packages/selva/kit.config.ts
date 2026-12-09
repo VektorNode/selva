@@ -43,7 +43,8 @@ export function handler(request, response, next) {
 			'base-uri': ['self'],
 			'object-src': ['none'],
 			// Rhino3dm's Emscripten bindings generate JavaScript functions at runtime.
-			'script-src': ['self', 'unsafe-eval'],
+			// ChartOutput loads Plotly from cdn.plot.ly, pinned by an integrity hash.
+			'script-src': ['self', 'unsafe-eval', 'https://cdn.plot.ly'],
 			'worker-src': ['self', 'blob:']
 		}
 	},

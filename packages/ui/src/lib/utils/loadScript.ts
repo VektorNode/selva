@@ -35,6 +35,8 @@ export function loadScript(
 		script.onload = () => resolve();
 		script.onerror = () => {
 			scriptLoaders.delete(src);
+			// Otherwise the retry finds this dead tag below and resolves as if it had loaded.
+			script.remove();
 			reject(new Error(`Failed to load script: ${src}`));
 		};
 
