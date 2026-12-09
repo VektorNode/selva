@@ -1,5 +1,11 @@
 # @selvajs/selva
 
+## 4.22.0-beta.7
+
+### Patch Changes
+
+- 48087f3: The `selva_solve` 3D view now shows its form and geometry in Claude even when the client's declared capabilities leave out MCP Apps. Before, the server dropped the view's data for such clients, and Claude still drew the view, which then showed only the result text.
+
 ## 4.22.0-beta.6
 
 ### Patch Changes
