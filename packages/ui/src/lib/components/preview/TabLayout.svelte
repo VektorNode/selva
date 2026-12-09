@@ -36,7 +36,7 @@
 		bare = false
 	}: Props = $props();
 
-	let activeTabId = $state('');
+	let pickedTabId = $state<string | null>(null);
 	let collapsedGroups = $state<Record<string, boolean>>({});
 
 	// Option tables are looked up against the values on screen, so a driver change switches its
@@ -109,13 +109,15 @@
 		onValueChange(memberId, withRowPick(values[memberId], rowKey, pick));
 	}
 
+	// Until a tab is picked, the active one is the first visible tab, so a leading tab that
+	// becomes visible after the first render takes over instead of being skipped.
 	$effect(() => {
-		if (requestedTabId && visibleTabs.some((t) => t.id === requestedTabId)) {
-			activeTabId = requestedTabId;
-		} else if (visibleTabs.length > 0 && !visibleTabs.some((t) => t.id === activeTabId)) {
-			activeTabId = visibleTabs[0].id;
-		}
+		if (requestedTabId) pickedTabId = requestedTabId;
 	});
+
+	const activeTabId = $derived(
+		visibleTabs.find((t) => t.id === pickedTabId)?.id ?? visibleTabs[0]?.id ?? ''
+	);
 
 	// Seed each group's collapsed state once; re-seeding would discard the user's own toggles.
 	$effect(() => {
@@ -134,7 +136,7 @@
 	}
 
 	function handleTabChange(tabId: string) {
-		activeTabId = tabId;
+		pickedTabId = tabId;
 	}
 </script>
 
