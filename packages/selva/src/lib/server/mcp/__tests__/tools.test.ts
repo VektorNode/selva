@@ -528,26 +528,16 @@ describe('selva MCP tools', () => {
 		expect(geometry._meta?.[SOLVE_VIEW_KEY]).toEqual({ response: SOLVED });
 	});
 
-	it('leaves out the 3D view for a client without MCP Apps, and hands out a solve id', async () => {
+	// Claude renders the view even when the declared capabilities leave out MCP Apps.
+	it('hands the view to a client that declares no MCP Apps, and hands out a solve id', async () => {
 		const { server } = serve([SCHEMA, SOLVED]);
 		const result = await call(server, 'selva_solve', { definition: GUID }, {});
 		expect(result.isError).toBeFalsy();
-		expect(result._meta?.[SOLVE_VIEW_KEY]).toBeUndefined();
+		expect(result._meta?.[SOLVE_VIEW_KEY]).toBeDefined();
 		const solveId = (result.structuredContent as { solveId: string }).solveId;
 		expect(result.content[0].text).toContain(`Solve id ${solveId}`);
 		expect(await stash.get(solveId, 'solve', STASH_OWNER)).toBeDefined();
 		expect(await stash.get(solveId, 'solve', 'another-owner')).toBeUndefined();
-	});
-
-	it('hands the view to a client that declares MCP Apps', async () => {
-		const { server } = serve([SCHEMA, SOLVED]);
-		const result = await call(
-			server,
-			'selva_solve',
-			{ definition: GUID },
-			{ extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } }
-		);
-		expect(result._meta?.[SOLVE_VIEW_KEY]).toBeDefined();
 	});
 
 	it('points at the check tool when a solve reports errors', async () => {

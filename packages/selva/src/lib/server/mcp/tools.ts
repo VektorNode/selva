@@ -689,7 +689,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 		output: SolveOutput,
 		calls: SOLVE_CALLS,
 		ui: { resourceUri: SOLVE_VIEW_URI },
-		async run(api, { definition, values, version, detail }, { signal, apps }) {
+		async run(api, { definition, values, version, detail }, { signal }) {
 			const owner = await stashOwner(api, signal);
 			const { guid, schema, res, resolved } = await runSolve(
 				api,
@@ -714,23 +714,23 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 			});
 			const text = `${summary.text}\nSolve id ${solveId}: selva_capture_preview draws it without solving again, for an hour.`;
 			const structured = { ...summary.structured, solveId };
-			const meta = apps
-				? {
-						[SOLVE_VIEW_KEY]: {
-							title: schema.name,
-							look: schema.viewerOptions?.look,
-							background: schema.viewerOptions?.backgroundColor ?? DEFAULT_BACKGROUND,
-							camera: schema.viewerOptions?.camera,
-							load: { tool: 'selva_solve_geometry', arguments: { token: solveId } },
-							form: {
-								tool: 'selva_solve',
-								arguments: { definition: guid, ...(version && { version }) },
-								valuesKey: 'values',
-								inputs: viewInputs(schema, values, solvedOptions(schema, res.values ?? []))
-							}
-						} satisfies SolveViewData
+			// Always sent, not gated on `apps`: Claude renders the view on clients whose
+			// declared capabilities omit MCP Apps, and without this the view shows only the text.
+			const meta = {
+				[SOLVE_VIEW_KEY]: {
+					title: schema.name,
+					look: schema.viewerOptions?.look,
+					background: schema.viewerOptions?.backgroundColor ?? DEFAULT_BACKGROUND,
+					camera: schema.viewerOptions?.camera,
+					load: { tool: 'selva_solve_geometry', arguments: { token: solveId } },
+					form: {
+						tool: 'selva_solve',
+						arguments: { definition: guid, ...(version && { version }) },
+						valuesKey: 'values',
+						inputs: viewInputs(schema, values, solvedOptions(schema, res.values ?? []))
 					}
-				: undefined;
+				} satisfies SolveViewData
+			};
 			if (detail !== 'full') return { text, structured, meta };
 			const response = { ...res, values: res.values?.filter((t) => !isPlumbing(t)) };
 			return { text, structured: { ...structured, response }, meta };

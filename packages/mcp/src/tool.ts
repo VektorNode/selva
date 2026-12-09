@@ -12,6 +12,8 @@ export interface ToolContext {
 	/**
 	 * False when the client declared its capabilities without MCP Apps: it never shows a view,
 	 * so work only a view needs can be skipped. True when it declared none.
+	 * Don't gate a view's `_meta` on it: Claude renders views on clients that declare no MCP Apps,
+	 * and the view then falls back to the result text.
 	 */
 	apps: boolean;
 }
