@@ -11,7 +11,8 @@ vi.mock('../safe-url.js', () => ({
 	createRemoteDefinitionDispatcher: async (url: string) => {
 		await assertSafe(url);
 		return { destroy: async () => {} };
-	}
+	},
+	fetchPinned: (url: string, init: RequestInit) => fetch(url, init)
 }));
 
 import { createRemoteDefinitionFetcher, readBodyWithCap } from '../index.js';

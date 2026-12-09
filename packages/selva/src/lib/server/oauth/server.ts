@@ -12,6 +12,7 @@ import { getAuthProvider, getLogger, getPermissionStore } from '#lib/server/prov
 import {
 	createRemoteDefinitionDispatcher,
 	createComputeRateLimiter,
+	fetchPinned,
 	readBodyWithCap
 } from '@selvajs/server/compute';
 import {
@@ -147,7 +148,7 @@ async function fetchClientMetadata(url: string): Promise<unknown> {
 			signal: controller.signal,
 			dispatcher
 		};
-		const res = await fetch(url, init);
+		const res = await fetchPinned(url, init);
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
 		// Counted while streaming: a body with no or a lying Content-Length must not buffer whole.
 		const bytes = await readBodyWithCap(res, METADATA_MAX_BYTES, controller);

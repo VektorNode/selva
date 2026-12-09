@@ -6,7 +6,7 @@
  * enforces a response size cap and deadline.
  */
 
-import { createRemoteDefinitionDispatcher } from './safe-url.js';
+import { createRemoteDefinitionDispatcher, fetchPinned } from './safe-url.js';
 import { NoopLogger, type ILogger } from '@selvajs/platform';
 
 /** Injected limits — the app derives these from its env-resolved `ComputeLimits`. */
@@ -111,7 +111,7 @@ export function createRemoteDefinitionFetcher(
 					redirect: 'error' as const,
 					dispatcher
 				};
-				const response = await fetch(url, init);
+				const response = await fetchPinned(url, init);
 				if (!response.ok) {
 					throw new Error(`HTTP ${response.status}: ${response.statusText}`);
 				}

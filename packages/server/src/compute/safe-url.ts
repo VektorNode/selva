@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import type { LookupAddress } from 'node:dns';
 import { isIP } from 'node:net';
-import { Agent } from 'undici';
+import { Agent, fetch as undiciFetch } from 'undici';
 import { NoopLogger, type ILogger } from '@selvajs/platform';
 
 /**
@@ -281,6 +281,18 @@ export async function createRemoteDefinitionDispatcher(
 			}
 		}
 	});
+}
+
+/**
+ * Fetch through a dispatcher from `createRemoteDefinitionDispatcher`. Never pass that dispatcher
+ * to the global `fetch`: Node bundles its own undici (7 on Node 24), which rejects an undici 8
+ * Agent with "invalid onRequestStart method".
+ */
+export async function fetchPinned(
+	url: string,
+	init: NonNullable<Parameters<typeof undiciFetch>[1]> & { dispatcher: Agent }
+): Promise<Response> {
+	return (await undiciFetch(url, init)) as unknown as Response;
 }
 
 /** Best-effort hostname for logging; falls back to a truncated raw string. */

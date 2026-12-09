@@ -39,6 +39,7 @@ export {
 	isSafeRemoteDefinitionUrl,
 	assertSafeRemoteDefinitionUrl,
 	createRemoteDefinitionDispatcher,
+	fetchPinned,
 	isLinkLocalUrl
 } from './safe-url.js';
 
