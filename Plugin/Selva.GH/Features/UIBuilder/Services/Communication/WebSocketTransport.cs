@@ -167,6 +167,9 @@ public class WebSocketTransport : IDisposable
         public Func<object, Task> Reply { get; init; }
     }
 
+    /// <summary>`readAppIcon`, on the UI thread. The handler answers through <see cref="ExportAppRequest.Reply" />.</summary>
+    public event EventHandler<ExportAppRequest> OnReadAppIconRequested;
+
     /// <summary>
     ///     `exportApp`, on the UI thread. The handler answers the socket that asked: the app file
     ///     through <see cref="ExportAppRequest.SendFile" />, or why there is none through
@@ -895,6 +898,17 @@ public class WebSocketTransport : IDisposable
                             SendFile = reply.SendFileAsync
                         };
                         MarshalToMainThread(() => OnExportAppRequested?.Invoke(this, request));
+                        break;
+                    }
+
+                case InboundKind.ReadAppIcon:
+                    {
+                        var request = new ExportAppRequest
+                        {
+                            Message = inbound,
+                            Reply = new SocketReply(this, frame.Client).SendAsync
+                        };
+                        MarshalToMainThread(() => OnReadAppIconRequested?.Invoke(this, request));
                         break;
                     }
 

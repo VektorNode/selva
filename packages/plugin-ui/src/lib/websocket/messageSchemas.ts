@@ -335,6 +335,13 @@ const exportedAppSchema = baseEnvelope.extend({
 	requestId: z.string()
 });
 
+// The icon of this definition's last export, base64 PNG; null when it had none.
+const appIconSchema = baseEnvelope.extend({
+	type: z.literal('appIcon'),
+	requestId: z.string(),
+	icon: z.string().nullable()
+});
+
 const exportAppFailedSchema = baseEnvelope.extend({
 	type: z.literal('exportAppFailed'),
 	requestId: z.string(),
@@ -395,6 +402,7 @@ const schemasByType = {
 	hostPickedFile: hostPickedFileSchema,
 	exportedApp: exportedAppSchema,
 	exportAppFailed: exportAppFailedSchema,
+	appIcon: appIconSchema,
 	pickGeometryResult: pickGeometryResultSchema,
 	geometrySummary: geometrySummarySchema,
 	layoutPlaced: layoutPlacedSchema,

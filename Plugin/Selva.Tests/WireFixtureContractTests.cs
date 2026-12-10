@@ -270,6 +270,9 @@ public class WireFixtureContractTests
             ["exported-app.json"] = ("ExportedApp",
                 OutboundEnvelopes.ExportedApp(Session, "5")),
 
+            ["app-icon.json"] = ("AppIcon",
+                OutboundEnvelopes.AppIcon(Session, "6", "iVBORw0KGgo=")),
+
             ["export-app-failed.json"] = ("ExportAppFailed",
                 OutboundEnvelopes.ExportAppFailed(Session, "5", "Save a schema in the builder first: the app shows it.")),
 

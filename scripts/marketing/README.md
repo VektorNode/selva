@@ -13,6 +13,7 @@ Needs a dev install (`pnpm install:plugin:dev`), Chrome, and `ffmpeg` on PATH
 | `marketing/grasshopper/<example>/`  | `rhino/canvas.cs`: the whole canvas and each titled group |
 | `marketing/rhino/`                  | `rhino/window.cs`: Rhino with the panel, Grasshopper      |
 | `marketing/app/`                    | `app.mjs`: admin and team pages, light, dark and phone    |
+| `marketing/desktop/<example>/`      | `desktop.mjs`: Export as app, then the app opening it     |
 | `packages/website/static/showcase/` | `website.mjs`: the captures the landing page shows        |
 
 ## Plugin UI
@@ -63,6 +64,23 @@ node scripts/marketing/app.mjs       # seed a made-up studio, then the stills
 The library is empty until definitions are uploaded, and an upload goes through Rhino.Compute:
 start `pnpm compute:local`, register it at `/admin/compute`, and upload from there. Close Rhino
 first: two Rhinos on one machine take the licence from each other.
+
+## Selva app (SelvaApp.exe)
+
+```bash
+node scripts/marketing/desktop.mjs --name studio-task-lamp                # both takes
+node scripts/marketing/desktop.mjs --name kitchen-run --only app --icon <png>
+```
+
+The export take drives the builder of the example open in Rhino, like `plugin.mjs`, and needs a
+dev install: a released one doesn't offer Export as app. The app take opens the exported `.slvx`
+in `SelvaApp.exe` from `Plugin/Selva.App/bin` (or `--exe`), which starts a hidden Rhino of its
+own, then plays the example's storyboard in the window. Close every Selva app window first.
+
+The window is pinned on top at (80, 80) on the primary monitor and recorded off the screen with
+gdigrab, so it needs a 100% scaled display. The page draws the pointer; WebView2 is driven over
+CDP through `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. `app.mp4` keeps four seconds of the
+progress page and fades to the open session; `app-raw.mp4` keeps the whole wait.
 
 ## Website
 

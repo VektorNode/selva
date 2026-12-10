@@ -169,6 +169,7 @@ public class BridgeAccessTests
         [InboundKind.SelvaUpload] = Gate.AuthorOnly,
         [InboundKind.SelvaCancel] = Gate.AuthorOnly,
         [InboundKind.ExportApp] = Gate.AuthorOnly,
+        [InboundKind.ReadAppIcon] = Gate.AuthorOnly,
         [InboundKind.CloseDefinition] = Gate.PlayerOnly,
         [InboundKind.EditInGrasshopper] = Gate.PlayerOnly,
         [InboundKind.HostSaveFile] = Gate.RhinoPanelOnly,

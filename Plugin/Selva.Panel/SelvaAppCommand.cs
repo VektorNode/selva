@@ -26,7 +26,9 @@ public class SelvaAppCommand : Command
 
         if (!HostUtils.RunningOnWindows)
         {
-            RhinoApp.WriteLine("The Selva app is available on Windows only. Use the Selva panel instead.");
+            // The Mac app starts its own Rhino, and Rhino for Mac refuses to run beside another one.
+            RhinoApp.WriteLine("On a Mac the Selva app runs its own Rhino, so it can't start from this one. " +
+                               "Quit Rhino, then open Selva from Applications.");
             return Result.Nothing;
         }
 

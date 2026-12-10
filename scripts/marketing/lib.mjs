@@ -12,7 +12,7 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const outRoot = path.join(root, 'marketing');
 
 // plugin-ui owns the Playwright install, along with its browsers.
-const { chromium } = createRequire(path.join(root, 'packages/plugin-ui/package.json'))(
+export const { chromium } = createRequire(path.join(root, 'packages/plugin-ui/package.json'))(
 	'@playwright/test'
 );
 
@@ -56,7 +56,7 @@ export async function openPage(browser, opts = {}) {
  * Headless Chrome paints no pointer, so a recording needs one drawn into the page: the system
  * arrow, following the real mouse events, dipping on a press.
  */
-function drawCursor() {
+export function drawCursor() {
 	const attach = () => {
 		if (document.getElementById('__cursor')) return;
 		const el = document.createElement('div');
@@ -211,10 +211,9 @@ function ease(t) {
 
 /** @param {{ duration?: number, arc?: number }} [opts] `arc` scales the sideways bow; 0 is straight. */
 export async function glide(page, x, y, opts = {}) {
-	const from = positions.get(page) ?? {
-		x: page.viewportSize().width * 0.55,
-		y: page.viewportSize().height * 0.6
-	};
+	// A page reached over CDP has no viewport of its own, so null here.
+	const size = page.viewportSize() ?? DESKTOP;
+	const from = positions.get(page) ?? { x: size.width * 0.55, y: size.height * 0.6 };
 	const dx = x - from.x;
 	const dy = y - from.y;
 	const distance = Math.hypot(dx, dy);

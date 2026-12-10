@@ -95,6 +95,9 @@ public enum InboundKind
     /// <summary>`exportApp` with a request id, the app's name and an optional key. Answered with one app file or `exportAppFailed`.</summary>
     ExportApp,
 
+    /// <summary>`readAppIcon` with a request id: the icon of this definition's last export. Answered with `appIcon`.</summary>
+    ReadAppIcon,
+
     /// <summary>A message whose `sessionId` didn't match this transport's.</summary>
     SessionMismatch,
 

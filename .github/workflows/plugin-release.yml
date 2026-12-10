@@ -149,3 +149,77 @@ jobs:
           )
           if ($env:GITHUB_REF_NAME -match '-beta') { $ghArgs += '--prerelease' }
           gh release create @ghArgs
+
+  # Selva.app for Mac, attached to the release the job above created. Separate so a Mac failure
+  # never holds back the Yak push. Skipped until the Apple secrets exist:
+  #   APPLE_DEVELOPER_ID_P12           base64 of the "Developer ID Application" certificate + key (.p12)
+  #   APPLE_DEVELOPER_ID_P12_PASSWORD  its export password
+  #   APPLE_NOTARY_KEY                 contents of an App Store Connect API key (.p8), Developer role
+  #   APPLE_NOTARY_KEY_ID              its key id
+  #   APPLE_NOTARY_ISSUER              its issuer id
+  mac-app:
+    needs: plugin-release
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+      P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+      NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+      APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+      APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+    steps:
+      - name: Check Apple secrets
+        id: apple
+        run: |
+          if [ -z "$P12" ] || [ -z "$P12_PASSWORD" ] || [ -z "$NOTARY_KEY" ] || [ -z "$APPLE_NOTARY_KEY_ID" ] || [ -z "$APPLE_NOTARY_ISSUER" ]; then
+            echo "::warning::Apple signing secrets are not set: this release has no Mac app."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.apple.outputs.ready == 'true'
+        uses: actions/checkout@v7
+
+      - if: steps.apple.outputs.ready == 'true'
+        uses: pnpm/action-setup@v6.0.10
+
+      - if: steps.apple.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # The build needs only sharp, for the icon.
+      - if: steps.apple.outputs.ready == 'true'
+        run: pnpm install --frozen-lockfile
+
+      # A throwaway keychain, so codesign never stops at a password prompt nobody can answer.
+      - name: Import the Developer ID certificate
+        if: steps.apple.outputs.ready == 'true'
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/developer-id.p12" -P "$P12_PASSWORD" -f pkcs12 -k "$keychain" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/developer-id.p12"
+          echo "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+
+      - name: Build, sign and notarize Selva.app
+        if: steps.apple.outputs.ready == 'true'
+        env:
+          # Matches the one Developer ID Application identity in the keychain above.
+          SELVA_MAC_SIGN_IDENTITY: Developer ID Application
+          APPLE_NOTARY_KEY_PATH: ${{ runner.temp }}/notary.p8
+        run: pnpm build:app:mac --dmg
+
+      - name: Attach to the GitHub Release
+        if: steps.apple.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" Plugin/Selva.App.Mac/bin/Selva-*.dmg

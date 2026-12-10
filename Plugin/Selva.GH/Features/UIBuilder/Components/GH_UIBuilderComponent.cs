@@ -53,6 +53,10 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
     // Where this file was last uploaded, one link per Selva instance. Saved beside the schema, not
     // in it: the schema is shared with every host, a link belongs to one instance.
     private List<SelvaDefinitionLink> _selvaLinks = new List<SelvaDefinitionLink>();
+
+    // The PNG the last Export as app used, so the next one starts from it. Null: Selva's icon.
+    private byte[] _appIcon;
+    private const string AppIconArchiveItem = "AppIcon";
     private readonly EscapeAbortWatch _escapeAbort = new EscapeAbortWatch();
     private EventHandler _onDocumentModified;
     private EventHandler _onSolutionEnded;
@@ -297,7 +301,7 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
             () => _selvaLinks,
             links => _selvaLinks = links
         );
-        _service.AppExport.Initialize(this, () => _embeddedSchema);
+        _service.AppExport.Initialize(this, () => _embeddedSchema, () => _appIcon, icon => _appIcon = icon);
 
         _service.WebSocketTransport.BindRole(() => _role);
         _service.WebSocketTransport.OnPlayerCommand += HandlePlayerCommand;
@@ -531,6 +535,7 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
         _embeddedSchema = other._embeddedSchema;
         _embeddedValues = other._embeddedValues;
         _selvaLinks = other._selvaLinks;
+        _appIcon = other._appIcon;
     }
 
     private void HandleDisablingState(GH_Document document)
@@ -1044,6 +1049,11 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
             writer.SetString(SelvaDefinitionLinks.ArchiveItem, SelvaDefinitionLinks.Serialize(_selvaLinks));
         }
 
+        if (_appIcon != null)
+        {
+            writer.SetByteArray(AppIconArchiveItem, _appIcon);
+        }
+
         // Skip under headless hosts like Rhino.Compute, which never legitimately save back.
         if (_embeddedSchema != null && !HeadlessGuard.IsHeadless)
         {
@@ -1075,6 +1085,7 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
             reader.ItemExists(SelvaDefinitionLinks.ArchiveItem)
                 ? reader.GetString(SelvaDefinitionLinks.ArchiveItem)
                 : null);
+        _appIcon = reader.ItemExists(AppIconArchiveItem) ? reader.GetByteArray(AppIconArchiveItem) : null;
 
         if (reader.ItemExists("Schema") || reader.ItemExists("Values"))
         {

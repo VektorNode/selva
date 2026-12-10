@@ -14,7 +14,9 @@ export interface AppExportSocket extends ReplySocket {
 export class AppExportError extends Error {}
 
 type Reply = { requestId: string } & (
-	{ type: 'exportedApp'; body: ArrayBuffer } | { type: 'exportAppFailed'; error?: string | null }
+	| { type: 'exportedApp'; body: ArrayBuffer }
+	| { type: 'exportAppFailed'; error?: string | null }
+	| { type: 'appIcon'; icon: string | null }
 );
 
 const NOT_CONNECTED = 'Not connected to Grasshopper.';
@@ -25,9 +27,12 @@ const NO_ANSWER = 'Grasshopper did not answer. If it is solving, try again when 
 // holds Rhino's UI thread.
 export const EXPORT_TIMEOUT_MS = 30_000;
 
+// The remembered icon is a convenience: past this the dialog goes on without it.
+export const ICON_TIMEOUT_MS = 5_000;
+
 export function createAppExportClient(socket: AppExportSocket, getSessionId: () => string) {
 	const pending = createPendingRequests<Reply>(socket, {
-		replyTypes: ['exportedApp', 'exportAppFailed'],
+		replyTypes: ['exportedApp', 'exportAppFailed', 'appIcon'],
 		connectionLost: () => new AppExportError(CONNECTION_LOST)
 	});
 
@@ -59,10 +64,34 @@ export function createAppExportClient(socket: AppExportSocket, getSessionId: () 
 
 			try {
 				const reply = await Promise.race([answered, timedOut]);
-				if (reply.type === 'exportAppFailed') {
-					throw new AppExportError(reply.error || 'Could not export the app.');
+				if (reply.type !== 'exportedApp') {
+					throw new AppExportError(
+						(reply.type === 'exportAppFailed' && reply.error) || 'Could not export the app.'
+					);
 				}
 				return new Blob([reply.body], { type: 'application/octet-stream' });
+			} finally {
+				clearTimeout(timer);
+			}
+		},
+
+		/** The icon this definition's last export used, as a base64 PNG; null when none or no answer. */
+		async readIcon(): Promise<string | null> {
+			if (!socket.connected) return null;
+
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const timedOut = new Promise<null>((resolve) => {
+				timer = setTimeout(() => resolve(null), ICON_TIMEOUT_MS);
+			});
+			const answered = pending
+				.request((requestId) =>
+					socket.send('readAppIcon', { sessionId: getSessionId(), requestId })
+				)
+				.then((reply) => (reply.type === 'appIcon' ? reply.icon : null))
+				.catch(() => null);
+
+			try {
+				return await Promise.race([answered, timedOut]);
 			} finally {
 				clearTimeout(timer);
 			}

@@ -9,9 +9,11 @@ import { createAppExportClient, type AppExportClient } from '#lib/websocket/app-
 import {
 	APP_ICON_PX,
 	MAX_APP_ICON_BYTES,
+	chooseIcon,
 	closeDialog,
 	createInitialAppExportState,
 	exportBlocker,
+	loadRememberedIcon,
 	openDialog,
 	startExport,
 	type AppExportDeps
@@ -52,7 +54,10 @@ export function useAppExport(options: Options) {
 		get available() {
 			return socket.canExportApp;
 		},
-		open: (defaultName: string) => openDialog(state, defaultName),
+		open(defaultName: string) {
+			openDialog(state, defaultName);
+			void loadRememberedIcon(state, deps);
+		},
 		/** Asks for an image and keeps it as the app's icon. A cancelled pick changes nothing. */
 		async pickIcon() {
 			const file = await pickFile({ accept: 'image/*,.svg' });
@@ -67,11 +72,12 @@ export function useAppExport(options: Options) {
 					return;
 				}
 				const dataUri = await blobToDataUri(png);
-				state.icon = dataUri.slice(dataUri.indexOf(',') + 1);
+				chooseIcon(state, dataUri.slice(dataUri.indexOf(',') + 1));
 			} catch {
 				toast.error(`${file.name} could not be read as an image.`);
 			}
 		},
+		removeIcon: () => chooseIcon(state, null),
 		close: () => closeDialog(state),
 		exportApp: () => startExport(state, deps)
 	};

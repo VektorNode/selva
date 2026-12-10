@@ -20,7 +20,6 @@ import {
 	click,
 	dragTo,
 	flag,
-	glide,
 	glideTo,
 	launch,
 	openPage,
@@ -29,6 +28,18 @@ import {
 	still
 } from './lib.mjs';
 import { storyboards } from './storyboards.mjs';
+import {
+	act,
+	canvasBox,
+	dragSlider,
+	formTabs,
+	openBuilder,
+	orbit,
+	restPointer,
+	setLook,
+	settle,
+	toggleNight
+} from './tour.mjs';
 
 const name = flag('name');
 if (!name) {
@@ -52,23 +63,6 @@ const LOOKS = ['Showcase', 'Studio', 'Arctic', 'Line Art'];
 // Page helpers
 // ============================================================================
 
-async function openBuilder(page) {
-	await page.goto(at('/builder'), { waitUntil: 'domcontentloaded' });
-	await page.getByText('Loading schema...').waitFor({ state: 'hidden' });
-	await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
-	await page.waitForTimeout(1500);
-}
-
-async function settle(page, rest = 1200) {
-	// A fast solve may never leave "Up to date"; give a slow one time to start first.
-	await page.waitForTimeout(400);
-	await page
-		.getByTestId('solve-status')
-		.filter({ hasText: /Up to date/ })
-		.waitFor({ timeout: 180_000 });
-	await page.waitForTimeout(rest);
-}
-
 async function openPreview(page) {
 	await page.goto(at('/preview'), { waitUntil: 'domcontentloaded' });
 	await page.getByText('Loading preview...').waitFor({ state: 'hidden' });
@@ -85,55 +79,6 @@ async function openPreview(page) {
 	}
 }
 
-const canvasBox = (page) => page.getByTestId('viewer-canvas').boundingBox();
-
-/** The viewer's toolbar stays tucked under its bottom edge until the pointer comes near. */
-async function revealToolbar(page) {
-	const box = await canvasBox(page);
-	await glide(page, box.x + box.width * 0.52, box.y + box.height - 24);
-	await page.waitForTimeout(500);
-}
-
-async function restPointer(page) {
-	const box = await canvasBox(page);
-	await glide(page, box.x + box.width * 0.55, box.y + box.height * 0.4);
-	await page.waitForTimeout(900);
-}
-
-async function setLook(page, look) {
-	await revealToolbar(page);
-	await click(page, page.getByRole('button', { name: 'Display' }));
-	await click(page, page.getByRole('menuitemradio', { name: look, exact: true }));
-	await page.keyboard.press('Escape');
-	await restPointer(page);
-}
-
-/** Night is a switch on top of the day look, not one of the looks. */
-async function toggleNight(page) {
-	await page.getByTestId('viewer-canvas').focus();
-	await page.keyboard.press('n');
-	await page.waitForTimeout(1800);
-}
-
-async function orbit(page, dx, dy = 0) {
-	const box = await canvasBox(page);
-	const x = box.x + box.width * 0.5;
-	const y = box.y + box.height * 0.55;
-	await glide(page, x - dx / 2, y - dy / 2);
-	await dragTo(page, x + dx / 2, y + dy / 2, { duration: 2000, arc: 1.4 });
-}
-
-async function dragSlider(page, thumb) {
-	const box = await thumb.boundingBox();
-	const row = await thumb.locator('xpath=ancestor::*[@role="group"][1]').boundingBox();
-	if (!box || !row) return;
-	// Toward the roomier side of the track, so the drag never pins at an end.
-	const dx = box.x < row.x + row.width * 0.6 ? 96 : -96;
-	await glideTo(page, thumb);
-	await dragTo(page, box.x + box.width / 2 + dx, box.y + box.height / 2 + 2, { duration: 950 });
-}
-
-const formTabs = (page) => page.getByRole('tablist').first().getByRole('tab');
 // By their drag handle: the sidebar's unplaced parameters and each group's rows are list items too.
 const builderTabs = (page) =>
 	page
@@ -146,7 +91,7 @@ const builderTabs = (page) =>
 
 async function builderStills(browser) {
 	const page = await openPage(browser);
-	await openBuilder(page);
+	await openBuilder(page, at('/builder'));
 
 	const tabs = builderTabs(page);
 	// Counted every round: the strip holds one more item while the page settles.
@@ -175,7 +120,7 @@ async function builderStills(browser) {
 	await page.context().close();
 
 	const dark = await openPage(browser, { dark: true });
-	await openBuilder(dark);
+	await openBuilder(dark, at('/builder'));
 	await still(dark, out('builder-dark'));
 	await dark.context().close();
 }
@@ -222,83 +167,6 @@ async function previewStills(browser) {
 // ============================================================================
 // Videos
 // ============================================================================
-
-const visible = (locator) => locator.filter({ visible: true }).first();
-
-/** One storyboard step; see storyboards.mjs for the vocabulary. */
-async function act(page, step) {
-	const [verb, a, b, c] = step;
-	switch (verb) {
-		case 'wait':
-			return pause(page, a);
-		case 'tab':
-			await click(page, formTabs(page).filter({ hasText: a }).first());
-			return pause(page, 600, 900);
-		case 'pick':
-			await click(page, visible(page.getByRole('radio', { name: a, exact: true })));
-			return settle(page);
-		case 'switch':
-			await click(
-				page,
-				visible(page.getByRole('switch', { name: a }))
-					.or(visible(page.getByRole('checkbox', { name: a })))
-					.first()
-			);
-			return settle(page);
-		case 'slide': {
-			const row = visible(page.getByRole('group').filter({ hasText: a }));
-			const thumb = row.getByRole('slider').first();
-			const track = await thumb.locator('xpath=..').boundingBox();
-			const box = await thumb.boundingBox();
-			await glideTo(page, thumb);
-			await dragTo(page, track.x + track.width * b, box.y + box.height / 2 + 2, {
-				duration: c ?? 1000
-			});
-			return settle(page);
-		}
-		case 'choose': {
-			const row = visible(page.getByRole('group').filter({ hasText: a }));
-			// The row's first button may be its help mark; the dropdown is the last.
-			await click(page, row.getByRole('button').or(row.getByRole('combobox')).last());
-			await pause(page, 350, 500);
-			const options = page.getByRole('option');
-			await click(
-				page,
-				typeof b === 'number' ? options.nth(b) : options.filter({ hasText: b }).first()
-			);
-			return settle(page);
-		}
-		case 'dropdown': {
-			const panel = visible(page.getByRole('tabpanel'));
-			await click(page, panel.locator('[role="combobox"], button[aria-haspopup]').nth(a));
-			await pause(page, 350, 500);
-			const options = page.getByRole('option');
-			await click(
-				page,
-				typeof b === 'number' ? options.nth(b) : options.filter({ hasText: b }).first()
-			);
-			return settle(page);
-		}
-		case 'orbit':
-			await orbit(page, a, b ?? 0);
-			return pause(page, 300, 600);
-		case 'night':
-			return toggleNight(page);
-		case 'look':
-			return setLook(page, a);
-		case 'scroll': {
-			const panel = await visible(page.getByRole('tabpanel')).boundingBox();
-			await glide(page, panel.x + panel.width * 0.5, panel.y + panel.height * 0.5);
-			for (let i = 0; i < 6; i++) {
-				await page.mouse.wheel(0, a / 6);
-				await page.waitForTimeout(45);
-			}
-			return pause(page, 500, 800);
-		}
-		default:
-			throw new Error(`Unknown storyboard step "${verb}"`);
-	}
-}
 
 async function storyboardTour(browser) {
 	const page = await openPage(browser, { viewport: VIDEO, scale: 1, cursor: true });
@@ -364,7 +232,7 @@ async function previewTour(browser) {
 
 async function builderTour(browser) {
 	const page = await openPage(browser, { viewport: VIDEO, scale: 1, cursor: true });
-	await openBuilder(page);
+	await openBuilder(page, at('/builder'));
 
 	await record(page, out('builder-tour'), async () => {
 		await pause(page, 900);

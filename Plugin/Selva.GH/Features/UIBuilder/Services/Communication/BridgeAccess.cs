@@ -154,7 +154,7 @@ internal static class BridgeAccess
     ///     The messages a role may not send. Only these write the schema (`requestSyncPreview` and
     ///     `readLayout` only read), `draftLayout` speaks for the builder's draft, and the Selva
     ///     commands upload it. `exportApp` hands out the whole definition, which a player may have
-    ///     opened from a protected app file.
+    ///     opened from a protected app file; `readAppIcon` serves only its dialog.
     ///     The player commands mean nothing to an author.
     /// </summary>
     public static bool IsRefused(InboundKind kind, BridgeRole role)
@@ -174,6 +174,7 @@ internal static class BridgeAccess
             case InboundKind.SelvaUpload:
             case InboundKind.SelvaCancel:
             case InboundKind.ExportApp:
+            case InboundKind.ReadAppIcon:
                 return role == BridgeRole.Player;
             case InboundKind.CloseDefinition:
             case InboundKind.EditInGrasshopper:

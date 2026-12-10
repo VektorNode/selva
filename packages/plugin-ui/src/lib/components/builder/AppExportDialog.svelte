@@ -78,7 +78,7 @@
 							aria-label="Remove icon"
 							title="Remove icon"
 							disabled={exportState.exporting}
-							onclick={() => (exportState.icon = null)}
+							onclick={appExport.removeIcon}
 						>
 							<X />
 						</Button>
