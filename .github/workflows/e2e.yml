@@ -37,7 +37,7 @@ jobs:
       - name: Detect a Markdown-only PR
         id: scope
         if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: every
           filters: |
