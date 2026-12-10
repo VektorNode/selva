@@ -1,5 +1,12 @@
 # @selvajs/server
 
+## 3.1.0-beta.2
+
+### Patch Changes
+
+- Updated dependencies [7ca825b]
+  - @selvajs/compute@5.1.1-beta.0
+
 ## 3.1.0-beta.1
 
 ### Patch Changes

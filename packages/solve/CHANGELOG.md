@@ -1,5 +1,12 @@
 # @selvajs/solve
 
+## 2.1.1-beta.1
+
+### Patch Changes
+
+- Updated dependencies [7ca825b]
+  - @selvajs/compute@5.1.1-beta.0
+
 ## 2.1.1-beta.0
 
 ### Patch Changes
