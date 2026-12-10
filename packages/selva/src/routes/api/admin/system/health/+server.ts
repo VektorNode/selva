@@ -176,8 +176,7 @@ async function delegatedSessionCheck(): Promise<HealthCheck> {
 const COMPUTE_PING_TIMEOUT_MS = 8000;
 
 /**
- * Ping the global default compute server's liveness root (`GET /` — the
- * rhino.compute proxy has no `/healthcheck` route). We probe the default
+ * Ping the global default compute server, without waking its children. We probe the default
  * specifically because that's the server every solve falls back to;
  * a degraded default breaks the baseline for all orgs. Org-private and
  * non-default platform servers are out of scope here — they have their own

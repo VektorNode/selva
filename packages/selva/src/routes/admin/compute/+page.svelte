@@ -20,7 +20,8 @@
 		ChevronUp,
 		RefreshCw,
 		Eraser,
-		Power
+		Power,
+		Play
 	} from '@lucide/svelte';
 	import type { PlatformComputeServer } from '@selvajs/platform/computeServer';
 	import type { TenancyMode } from '@selvajs/platform';
@@ -95,9 +96,19 @@
 		return `${h}h ${m % 60}m`;
 	}
 
+	// Rhino.Compute's default idle span: children still running after this long with no request should
+	// have shut down.
+	const DEFAULT_IDLE_SPAN_SECONDS = 3600;
+
+	function formatTime(at: string | number): string {
+		return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	}
+
 	const statusConfig = {
 		idle: { label: 'Not checked', color: 'text-muted-foreground' },
 		ok: { label: 'Online', color: 'text-green-600 dark:text-green-400' },
+		// Up, no child running: not billing.
+		asleep: { label: 'Online · asleep', color: 'text-muted-foreground' },
 		warning: { label: 'Warning', color: 'text-yellow-600 dark:text-yellow-400' },
 		error: { label: 'Offline', color: 'text-red-600 dark:text-red-400' },
 		checking: { label: 'Checking…', color: 'text-blue-600 dark:text-blue-400' },
@@ -170,8 +181,8 @@
 		defaultServerId = data.defaultServerId;
 	}
 
-	// Per-server health — keyed by server id. Entries are created lazily and never
-	// probe on their own; a server is only contacted when the operator clicks Check.
+	// Per-server health — keyed by server id. On their own they only read passively (see below); the
+	// operator's Check also reads versions and plugins.
 	let healthMap = $state<Record<string, ReturnType<typeof useServerHealth>>>({});
 
 	function ensureHealth(id: string) {
@@ -198,6 +209,26 @@
 		untrack(() => {
 			for (const id of ids) ensureHealth(id);
 		});
+	});
+
+	// Passive reads never start a child or reset the idle clock, so watching a server doesn't keep it
+	// billing. Only while the page is visible: a background tab has no one to show it to.
+	const HEALTH_REFRESH_MS = 30_000;
+	$effect(() => {
+		const ids = data.servers.map((s) => s.id);
+		const refreshHealth = () => {
+			if (document.visibilityState !== 'visible') return;
+			untrack(() => {
+				for (const id of ids) void healthMap[id]?.refresh();
+			});
+		};
+		refreshHealth();
+		const timer = setInterval(refreshHealth, HEALTH_REFRESH_MS);
+		document.addEventListener('visibilitychange', refreshHealth);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', refreshHealth);
+		};
 	});
 
 	// Teardown only on real unmount — never coupled to data/healthMap changes.
@@ -281,11 +312,10 @@
 				await refreshAll();
 				dirtyIds.clear();
 				removedIds.clear();
-				// Reset health to idle after save (URL/key may have changed) without
-				// probing — the operator re-checks manually to avoid waking servers.
+				// The URL or key may have changed: start each server's health over.
 				for (const h of Object.values(healthMap)) h.stop();
 				healthMap = {};
-				for (const s of servers) ensureHealth(s.id);
+				for (const s of servers) void ensureHealth(s.id).refresh();
 			} else {
 				const err = await res.json().catch(() => ({ error: 'Unknown error' }));
 				toast.error(err.message || err.error || `Failed to save (${res.status})`);
@@ -297,9 +327,10 @@
 		}
 	}
 
-	// Per-server in-flight action ('purge' | 'shutdown') so each card disables only
-	// its own buttons while a fleet action runs.
-	let busyAction = $state<Record<string, 'purge' | 'shutdown' | null>>({});
+	type ServerAction = 'purge' | 'shutdown' | 'launch';
+
+	// Per-server in-flight action so each card disables only its own buttons while a fleet action runs.
+	let busyAction = $state<Record<string, ServerAction | null>>({});
 	let confirmingShutdown = $state<ServerEntry | null>(null);
 	let confirmingPurge = $state<ServerEntry | null>(null);
 	let showShutdownConfirm = $state(false);
@@ -307,7 +338,7 @@
 	let confirmingRemove = $state<ServerEntry | null>(null);
 	let showRemoveConfirm = $state(false);
 
-	async function runAction(server: ServerEntry, action: 'purge' | 'shutdown') {
+	async function runAction(server: ServerEntry, action: ServerAction) {
 		busyAction[server.id] = action;
 		try {
 			const res = await fetch('/api/admin/compute/actions', {
@@ -318,6 +349,8 @@
 			const data = await res.json().catch(() => ({}));
 			if (!res.ok) {
 				toast.error(data.message || data.error || `Action failed (${res.status})`);
+				// Children slower to start than the request may still come up.
+				if (action === 'launch') healthMap[server.id]?.check();
 				return;
 			}
 			if (action === 'purge') {
@@ -330,17 +363,24 @@
 						: `Purged ~${totalPurged} across ${children} children (best-effort)`
 				);
 				showPurgeConfirm = false;
+			} else if (action === 'launch') {
+				const { spawned = [], active = 0 } = data;
+				toast.success(
+					`Started ${spawned.length} child${spawned.length === 1 ? '' : 'ren'} (${active} running)`
+				);
+				// Reads versions and plugins once the children have loaded them.
+				healthMap[server.id]?.check();
 			} else {
 				const { shutdown = 0, active = 0 } = data;
 				toast.success(
 					`Shut down ${shutdown} child${shutdown === 1 ? '' : 'ren'} (${active} still active)`
 				);
 				showShutdownConfirm = false;
-				// The pool changed — re-probe so the card's status/version refresh.
-				healthMap[server.id]?.check();
+				// Passive, so it can't start the children it just stopped.
+				void healthMap[server.id]?.refresh();
 			}
 		} catch {
-			toast.error(`Failed to ${action} server`);
+			toast.error(action === 'launch' ? 'Failed to start children' : `Failed to ${action} server`);
 		} finally {
 			busyAction[server.id] = null;
 		}
@@ -558,6 +598,9 @@
 	{@const sc = statusConfig[health?.state ?? 'idle']}
 	{@const isChecking = health?.state === 'checking' || health?.state === 'loading'}
 	{@const pluginEntries = Object.entries(health?.plugins ?? {})}
+	{@const idleTooLong =
+		(health?.activeChildren ?? 0) > 0 &&
+		(health?.idleSpanSeconds ?? 0) >= DEFAULT_IDLE_SPAN_SECONDS}
 	{@const isRemoved = removedIds.has(server.id)}
 	{@const isDirty = dirtyIds.has(server.id) && !isRemoved}
 	<div
@@ -619,7 +662,11 @@
 				{/if}
 			</div>
 			<div class="flex flex-wrap items-center gap-3">
-				<div class="flex items-center gap-1.5" title={health?.failureSummary ?? undefined}>
+				<div
+					class="flex items-center gap-1.5"
+					title={health?.failureSummary ??
+						(health?.updatedAt ? `Updated ${formatTime(health.updatedAt)}` : undefined)}
+				>
 					<Circle class="h-2.5 w-2.5 shrink-0 fill-current {sc.color}" />
 					<span class="text-xs font-medium {sc.color}">{sc.label}</span>
 				</div>
@@ -629,13 +676,26 @@
 					onclick={() => healthMap[server.id]?.check()}
 					disabled={isChecking}
 					class="h-7"
-					title="Probe this server's availability (retries for up to 1 min)"
+					title="Read this server's state, plus versions and plugins while children run. Never starts children."
 				>
 					<RefreshCw class="mr-1.5 h-3.5 w-3.5 {isChecking ? 'animate-spin' : ''}" />
 					{isChecking ? 'Checking…' : 'Check'}
 				</Button>
 				{#if health?.reachable}
 					{@const busy = busyAction[server.id]}
+					{#if health.asleep}
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={() => runAction(server, 'launch')}
+							disabled={busy !== null && busy !== undefined}
+							class="h-7"
+							title="Start the server's children. They bill until they idle out."
+						>
+							<Play class="mr-1.5 h-3.5 w-3.5" />
+							{busy === 'launch' ? 'Starting…' : 'Start children'}
+						</Button>
+					{/if}
 					<Button
 						variant="outline"
 						size="sm"
@@ -650,20 +710,22 @@
 						<Eraser class="mr-1.5 h-3.5 w-3.5" />
 						{busy === 'purge' ? 'Purging…' : 'Purge cache'}
 					</Button>
-					<Button
-						variant="outline"
-						size="sm"
-						onclick={() => {
-							confirmingShutdown = server;
-							showShutdownConfirm = true;
-						}}
-						disabled={busy !== null && busy !== undefined}
-						class="text-destructive hover:text-destructive h-7"
-						title="Shut down all child processes (they respawn on the next request)"
-					>
-						<Power class="mr-1.5 h-3.5 w-3.5" />
-						{busy === 'shutdown' ? 'Shutting down…' : 'Shutdown children'}
-					</Button>
+					{#if !health.asleep}
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={() => {
+								confirmingShutdown = server;
+								showShutdownConfirm = true;
+							}}
+							disabled={busy !== null && busy !== undefined}
+							class="text-destructive hover:text-destructive h-7"
+							title="Shut down all child processes (they respawn on the next request)"
+						>
+							<Power class="mr-1.5 h-3.5 w-3.5" />
+							{busy === 'shutdown' ? 'Shutting down…' : 'Shutdown children'}
+						</Button>
+					{/if}
 				{/if}
 				{#if isDirty}
 					<Button
@@ -714,8 +776,10 @@
 					<p class="mt-0.5 text-xs font-medium">
 						{#if health.selvaInstalled}
 							{health.selvaVersion}
-						{:else if !health.ready}
+						{:else if health.state === 'loading'}
 							<span class="text-muted-foreground">Loading…</span>
+						{:else if !health.inventoryReadAt}
+							<span class="text-muted-foreground">Not read yet</span>
 						{:else}
 							<span class="text-red-600 dark:text-red-400">Not installed</span>
 						{/if}
@@ -724,12 +788,22 @@
 			</div>
 			<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
 				<div class="bg-muted rounded-md px-3 py-2">
-					<p class="text-muted-foreground text-xs">Active children</p>
-					<p class="mt-0.5 text-xs font-medium">{health.activeChildren ?? '-'}</p>
+					<p class="text-muted-foreground text-xs">Children</p>
+					<p class="mt-0.5 text-xs font-medium">
+						{#if health.activeChildren === null}
+							-
+						{:else if health.activeChildren === 0}
+							0 · not billing
+						{:else}
+							{health.activeChildren} running
+						{/if}
+					</p>
 				</div>
 				<div class="bg-muted rounded-md px-3 py-2">
 					<p class="text-muted-foreground text-xs">Idle for</p>
-					<p class="mt-0.5 text-xs font-medium">{formatIdle(health.idleSpanSeconds)}</p>
+					<p class="mt-0.5 text-xs font-medium {idleTooLong ? 'text-warning' : ''}">
+						{formatIdle(health.idleSpanSeconds)}
+					</p>
 				</div>
 				<div class="bg-muted rounded-md px-3 py-2">
 					<p class="text-muted-foreground text-xs">Solve timeout</p>
@@ -746,6 +820,24 @@
 					</p>
 				</div>
 			</div>
+			{#if idleTooLong}
+				<p class="text-warning text-xs">
+					{health.activeChildren} child{health.activeChildren === 1 ? '' : 'ren'} still running after
+					{formatIdle(health.idleSpanSeconds)} without a request. With Rhino.Compute's default idle span
+					of 1 h they should have shut down. On the server, look for a solve that never finished, or for
+					something calling Rhino.Compute directly.
+				</p>
+			{/if}
+			{#if health.inventoryReadAt && !health.inventoryCurrent}
+				<p class="text-muted-foreground text-xs">
+					Versions and plugins as of {formatTime(health.inventoryReadAt)}. Check while children run
+					to read them again.
+				</p>
+			{:else if !health.inventoryReadAt && health.asleep}
+				<p class="text-muted-foreground text-xs">
+					Versions and plugins come from a running child. Start children to read them.
+				</p>
+			{/if}
 			{#if !health.limits}
 				<p class="text-muted-foreground text-xs">
 					This server doesn't report its limits, so Selva assumes Rhino.Compute's defaults and

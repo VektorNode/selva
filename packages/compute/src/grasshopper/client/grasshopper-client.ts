@@ -135,7 +135,7 @@ export default class GrasshopperClient {
 	private disposed = false;
 
 	/**
-	 * Per-probe timeout for the `create()` liveness gate: a healthy `GET /` answers in milliseconds,
+	 * Per-probe timeout for the `create()` liveness gate: a healthy server answers in milliseconds,
 	 * so this only bounds a silent server, and every extra second is paid once per retry.
 	 */
 	private static readonly CREATE_PROBE_TIMEOUT_MS = 2000;
@@ -151,7 +151,7 @@ export default class GrasshopperClient {
 	}
 
 	/**
-	 * Creates a client once a liveness probe (`GET /`) says the server is up. A cold server can read
+	 * Creates a client once a liveness probe ({@link ComputeServerStats.probeServer}) says the server is up. A cold server can read
 	 * as offline, so the probe retries with a short backoff, stopping early when
 	 * {@link classifyProbeFailure} says waiting can't change the answer. `config.signal` cancels the
 	 * ladder.

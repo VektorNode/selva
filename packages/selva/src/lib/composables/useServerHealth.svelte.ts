@@ -1,18 +1,23 @@
 import { browser } from '$app/env';
 
 export interface ServerHealthState {
-	state: 'idle' | 'checking' | 'loading' | 'ok' | 'warning' | 'error';
+	state: 'idle' | 'checking' | 'loading' | 'ok' | 'asleep' | 'warning' | 'error';
 	reachable: boolean;
-	// True once the plugin inventory loaded, so `selvaInstalled` is
-	// authoritative. A cold server is `reachable` (proxy answers) before it's
-	// `ready` (a child finished enumerating Grasshopper add-ons).
+	// A Check retries until this: the server is asleep, or its plugin inventory is read for the
+	// deployment running now, so `selvaInstalled` is authoritative.
 	ready: boolean;
 	rhinoVersion: string | null;
 	computeVersion: string | null;
 	selvaInstalled: boolean;
 	selvaVersion: string | null;
 	plugins: Record<string, string>;
+	/** When the versions and plugins shown were read; null when never. */
+	inventoryReadAt: string | null;
+	/** False when they may predate the deployment running now. */
+	inventoryCurrent: boolean;
 	activeChildren: number | null;
+	/** No child runs, so the server isn't billing. */
+	asleep: boolean;
 	idleSpanSeconds: number | null;
 	/** What the server reports from `/limits`; `null` when it can't. */
 	limits: { timeoutSeconds: number; maxRequestBytes: number } | null;
@@ -21,14 +26,12 @@ export interface ServerHealthState {
 	 * reachable. Shown to the operator instead of a bare "error" pill.
 	 */
 	failureSummary: string | null;
+	/** When this state was read. */
+	updatedAt: number | null;
 }
 
-// A manual check retries a cold/booting server for up to this long, so an
-// operator who clicks "Check" on a sleeping server sees it come Online
-// without re-clicking. Retries until *ready* (plugin inventory loaded), not
-// merely reachable — settling for reachable is what made Selva read as "Not
-// installed" during boot. Never polls on a background timer: every probe is
-// operator-initiated so we don't wake (and bill) idle servers.
+// A Check retries a booting server for up to this long, so an operator who starts children sees
+// them come up without re-clicking.
 const RETRY_WINDOW_MS = 60000;
 const RETRY_INTERVAL_MS = 5000;
 
@@ -42,25 +45,33 @@ export function useServerHealth(serverId: () => string) {
 		selvaInstalled: false,
 		selvaVersion: null,
 		plugins: {},
+		inventoryReadAt: null,
+		inventoryCurrent: false,
 		activeChildren: null,
+		asleep: false,
 		idleSpanSeconds: null,
 		limits: null,
-		failureSummary: null
+		failureSummary: null,
+		updatedAt: null
 	});
 
 	let timerId: ReturnType<typeof setTimeout> | null = null;
 	let deadline = 0;
 	let destroyed = false;
+	let inFlight = false;
 
 	// Set when the server says the failure cannot resolve itself (connection
 	// refused, rejected API key). Ends the retry window early — see `attempt`.
 	let terminal = false;
 
-	// Return value is the retry loop's stop condition: ready, not merely reachable.
-	async function probe(): Promise<boolean> {
+	// Return value is the retry loop's stop condition.
+	async function probe(passive: boolean): Promise<boolean> {
 		if (!browser || destroyed) return false;
+		inFlight = true;
 		try {
-			const res = await fetch(`/api/admin/compute/status?serverId=${serverId()}`);
+			const res = await fetch(
+				`/api/admin/compute/status?serverId=${serverId()}${passive ? '&passive=1' : ''}`
+			);
 			if (destroyed) return false;
 			if (!res.ok) {
 				state = { ...state, reachable: false, ready: false };
@@ -69,6 +80,8 @@ export function useServerHealth(serverId: () => string) {
 			const data = await res.json();
 			const reachable: boolean = data.reachable;
 			const ready: boolean = data.ready ?? reachable;
+			const asleep: boolean = data.asleep === true;
+			const inventoryKnown = data.inventoryReadAt != null;
 			// Absent field (older server) means "keep the old behaviour and retry".
 			terminal = !reachable && data.retryable === false;
 			state = {
@@ -80,14 +93,24 @@ export function useServerHealth(serverId: () => string) {
 				selvaInstalled: data.selvaInstalled,
 				selvaVersion: data.selvaVersion,
 				plugins: data.plugins ?? {},
+				inventoryReadAt: data.inventoryReadAt ?? null,
+				inventoryCurrent: data.inventoryCurrent === true,
 				activeChildren: data.activeChildren ?? null,
+				asleep,
 				idleSpanSeconds: data.idleSpanSeconds ?? null,
 				limits: data.limits ?? null,
-				// Reachable but not ready = a booting server still loading plugins.
-				// Show 'loading' (progress), not 'warning' (misconfiguration), so the
-				// operator isn't alarmed while add-ons enumerate. Only once the
-				// inventory is loaded do we trust `selvaInstalled` to raise a warning.
-				state: !reachable ? 'error' : !ready ? 'loading' : !data.selvaInstalled ? 'warning' : 'ok'
+				updatedAt: Date.now(),
+				// A Check on a running server that hasn't read its plugins yet is a boot in progress:
+				// 'loading', not 'warning'. A passive read never reads them, so it shows what it has.
+				state: !reachable
+					? 'error'
+					: asleep
+						? 'asleep'
+						: !ready && !passive
+							? 'loading'
+							: inventoryKnown && !data.selvaInstalled
+								? 'warning'
+								: 'ok'
 			};
 			return ready;
 		} catch {
@@ -96,11 +119,13 @@ export function useServerHealth(serverId: () => string) {
 			terminal = false;
 			if (!destroyed) state = { ...state, reachable: false, ready: false };
 			return false;
+		} finally {
+			inFlight = false;
 		}
 	}
 
 	async function attempt() {
-		const ready = await probe();
+		const ready = await probe(false);
 		if (destroyed || ready) return;
 		if (terminal) {
 			// The server told us waiting cannot help. Settle on the real reason now
@@ -113,7 +138,10 @@ export function useServerHealth(serverId: () => string) {
 			// the server is up and enumerating plugins, 'checking' otherwise. Never
 			// flash a terminal 'error'/'warning' while we still intend to retry.
 			if (state.state !== 'loading') state = { ...state, state: 'checking' };
-			timerId = setTimeout(attempt, RETRY_INTERVAL_MS);
+			timerId = setTimeout(() => {
+				timerId = null;
+				void attempt();
+			}, RETRY_INTERVAL_MS);
 		} else if (!state.reachable) {
 			state = { ...state, state: 'error', reachable: false, ready: false };
 		} else {
@@ -123,6 +151,7 @@ export function useServerHealth(serverId: () => string) {
 		}
 	}
 
+	/** The operator's Check: reads versions and plugins too, while children already run. */
 	function check() {
 		if (!browser || destroyed) return;
 		if (timerId !== null) {
@@ -133,6 +162,13 @@ export function useServerHealth(serverId: () => string) {
 		terminal = false;
 		state = { ...state, state: 'checking', failureSummary: null };
 		attempt();
+	}
+
+	/** One passive read, safe to repeat: it never starts a child or resets the idle clock. */
+	async function refresh() {
+		// A Check in progress reads more and owns the pill.
+		if (!browser || destroyed || inFlight || timerId !== null) return;
+		await probe(true);
 	}
 
 	function stop() {
@@ -148,6 +184,7 @@ export function useServerHealth(serverId: () => string) {
 			return state;
 		},
 		check,
+		refresh,
 		stop
 	};
 }

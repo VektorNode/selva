@@ -1,5 +1,5 @@
 /**
- * GrasshopperClient through the stubbed global `fetch`, routed by URL so each leg (liveness `/`,
+ * GrasshopperClient through the stubbed global `fetch`, routed by URL so each leg (liveness `/idlespan`,
  * grasshopper, io) runs the real URL building without a live Compute server.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -28,7 +28,7 @@ const onlineServer = () => createMockResponse({ status: 'healthy' });
 
 describe('GrasshopperClient.create', () => {
 	it('resolves when the server liveness probe is OK', async () => {
-		route({ '/': onlineServer });
+		route({ '/idlespan': onlineServer });
 		const client = await GrasshopperClient.create({ serverUrl: SERVER });
 		expect(client).toBeInstanceOf(GrasshopperClient);
 		await client.dispose();
@@ -110,7 +110,7 @@ describe('GrasshopperClient.create', () => {
 		// Cold/busy-but-up server: first probe flickers 503, then recovers.
 		let calls = 0;
 		fetchMock.mockImplementation((url: string) => {
-			if (url.endsWith('/')) {
+			if (url.endsWith('/idlespan')) {
 				calls += 1;
 				return Promise.resolve(
 					calls === 1
@@ -156,7 +156,7 @@ describe('GrasshopperClient.solve (e2e through transport)', () => {
 			warnings: []
 		};
 		route({
-			'/': onlineServer,
+			'/idlespan': onlineServer,
 			'/grasshopper': () => createMockResponse(computeResponse)
 		});
 
@@ -177,7 +177,7 @@ describe('GrasshopperClient.solve (e2e through transport)', () => {
 	});
 
 	it('rejects an empty definition with INVALID_INPUT before any network call', async () => {
-		route({ '/': onlineServer });
+		route({ '/idlespan': onlineServer });
 		const client = await GrasshopperClient.create({ serverUrl: SERVER });
 
 		await expect(client.solve('   ', [])).rejects.toMatchObject({ code: 'INVALID_INPUT' });
@@ -199,7 +199,7 @@ describe('GrasshopperClient.solve (e2e through transport)', () => {
 			warnings: ['minor warning']
 		};
 		route({
-			'/': onlineServer,
+			'/idlespan': onlineServer,
 			'/grasshopper': () =>
 				createMockResponse(null, {
 					ok: false,
@@ -243,7 +243,7 @@ describe('GrasshopperClient.solve (e2e through transport)', () => {
 describe('GrasshopperClient.createScheduler', () => {
 	it('reports the first solve of a definition as a re-upload, then a pointer hit', async () => {
 		route({
-			'/': onlineServer,
+			'/idlespan': onlineServer,
 			'/grasshopper': () => createMockResponse({ values: [], pointer: 'md5_ABC' })
 		});
 		const client = await GrasshopperClient.create({ serverUrl: SERVER });
@@ -266,7 +266,7 @@ describe('GrasshopperClient.createScheduler', () => {
 
 	it("hands solveDetailed's per-call onServerTiming the response's Server-Timing", async () => {
 		route({
-			'/': onlineServer,
+			'/idlespan': onlineServer,
 			'/grasshopper': () =>
 				createMockResponse(
 					{ values: [], pointer: 'md5_ABC' },
@@ -315,7 +315,7 @@ describe('GrasshopperClient.getIO (e2e through transport + parser pipeline)', ()
 			Outputs: []
 		};
 		route({
-			'/': onlineServer,
+			'/idlespan': onlineServer,
 			'/io': () => createMockResponse(ioResponse)
 		});
 
@@ -351,7 +351,7 @@ describe('GrasshopperClient.create cancellation', () => {
 
 describe('GrasshopperClient.dispose', () => {
 	it('disposes the schedulers it created', async () => {
-		route({ '/': onlineServer });
+		route({ '/idlespan': onlineServer });
 		const client = await GrasshopperClient.create({ serverUrl: SERVER });
 		const scheduler = client.createScheduler();
 		await client.dispose();
@@ -370,7 +370,7 @@ describe('GrasshopperClient.solve errors', () => {
 
 	it('keeps a URL query out of the error context', async () => {
 		route({
-			'/': onlineServer,
+			'/idlespan': onlineServer,
 			'/grasshopper': () => createMockResponse(solveFailure())
 		});
 		const client = await GrasshopperClient.create({ serverUrl: SERVER });
@@ -381,7 +381,7 @@ describe('GrasshopperClient.solve errors', () => {
 
 	it('logs the code in debug mode, never the outputs on the error', async () => {
 		route({
-			'/': onlineServer,
+			'/idlespan': onlineServer,
 			'/grasshopper': () => createMockResponse(solveFailure())
 		});
 		const error = vi.fn();
