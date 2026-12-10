@@ -1,5 +1,12 @@
 # @selvajs/ui
 
+## 7.1.1-beta.5
+
+### Patch Changes
+
+- Updated dependencies [7ca825b]
+  - @selvajs/compute@5.1.1-beta.0
+
 ## 7.1.1-beta.4
 
 ### Patch Changes
