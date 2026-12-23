@@ -79,6 +79,14 @@ const SETTINGS: {
 		terms: 'calculate auto'
 	},
 	{
+		label: 'Solve in',
+		section: 'Behaviour',
+		sectionId: 'app.behaviour',
+		panel: 'app',
+		controlId: 'model-units',
+		terms: 'units millimetres millimeters metres meters inches feet mm'
+	},
+	{
 		label: 'Background',
 		section: 'Look',
 		sectionId: 'viewer.look',

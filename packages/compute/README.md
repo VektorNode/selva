@@ -152,9 +152,12 @@ if (solveErrors?.length) showError(solveErrors.join('\n'));
 `TreeBuilder.fromInputParams` builds one tree per input from its default, keyed by the input's
 **nickname**. `TreeBuilder.fromValues` builds them from your own values instead: it coerces
 Number, Integer and Boolean items, clamps numbers to `minimum`/`maximum`, and drops what it can't
-coerce, so Grasshopper keeps its own value for that input. `replaceTreeValue` is copy-on-write: it
-returns a new array and leaves yours untouched, so assign the result or the solve sends the
-defaults.
+coerce. `replaceTreeValue` is copy-on-write: it returns a new array and leaves yours untouched, so
+assign the result or the solve sends the defaults.
+
+Name every input in every solve. Rhino.Compute keeps the definition open between solves and only
+sets the inputs a request names, so one you leave out keeps the last solve's value, whoever sent it.
+Both builders send an empty tree for an input without a value, which clears it.
 
 ```ts
 let inputTree = TreeBuilder.fromInputParams(io.inputs);

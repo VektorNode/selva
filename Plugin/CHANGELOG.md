@@ -9,8 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Solve in** in the builder's app settings names the units Selva solves the definition in. It stays on millimetres until you change it, and a note appears when the open Rhino document is in other units. The preview in Rhino still uses the open document's units. Update Selva too: an older one refuses the newer schema.
 - Selva app: **Export as app** remembers the icon a definition was last exported with. It is saved with the definition.
 - Selva app (Mac): releases can include a signed, notarized `Selva-<version>.dmg` once Apple signing is set up. `SelvaApp` in Rhino for Mac now explains that the app runs its own Rhino: quit Rhino and open Selva from Applications.
+
+### Changed
+
+- UI schema 2.24.0: every input saves its `atMost`, and its `inputStructure` now says what the param takes: `tree` with Tree Access on, `list` with At Most above 1, else `item`. It said `item` for all of them before. Both follow the param on every save. Update Selva before the plugin on its Rhino.Compute server: an older Selva refuses the newer schema.
+
+### Fixed
+
+- An input that Selva sends empty falls back to what is wired into it, or to its first option, on Get Color, Get File, Get Image, Get Value List and Get Dynamic Value List. It solved with no data before.
 
 ## [0.27.0-beta.1] - 2026-12-03
 

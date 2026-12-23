@@ -59,6 +59,39 @@ test.describe('/builder', () => {
 		expect(getLayoutItems(saved[0]).map((item) => item.id)).toEqual(['item-1', 'item-2']);
 	});
 
+	test('saves the units picked under Solve in, and drops them on the default', async ({ page }) => {
+		const saved: UISchema[] = [];
+		page.on('websocket', (ws) =>
+			ws.on('framesent', (frame) => {
+				if (typeof frame.payload !== 'string') return;
+				const message = JSON.parse(frame.payload) as { type?: string; schema?: UISchema };
+				if (message.type === 'saveSchema' && message.schema) saved.push(message.schema);
+			})
+		);
+		await page.goto(`/builder?session=${SESSION}&wsPort=${STUB_PORT}#s=${STUB_SECRET}`);
+		await expect(page.getByText('Loading schema...')).toBeHidden({ timeout: 15_000 });
+		await page.getByRole('tab', { name: 'App', exact: true }).click();
+
+		const units = page.locator('#model-units');
+		const documentNote = page.getByText('The open Rhino document is in metres');
+		await expect(units).toHaveText('Millimetres (default)');
+		await expect(documentNote).toBeVisible();
+
+		await units.click();
+		await page.getByRole('option', { name: 'Metres', exact: true }).click();
+		await expect(documentNote).toBeHidden();
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect.poll(() => saved.length).toBe(1);
+		expect(saved[0].modelUnits).toBe('Meters');
+
+		await units.click();
+		await page.getByRole('option', { name: 'Millimetres (default)' }).click();
+		await expect(documentNote).toBeVisible();
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect.poll(() => saved.length).toBe(2);
+		expect(saved[1]).not.toHaveProperty('modelUnits');
+	});
+
 	test('refuses to connect without the secret from Grasshopper', async ({ page }) => {
 		await page.goto(`/builder?session=${SESSION}&wsPort=${STUB_PORT}`);
 		await expect(page.getByText(/Open this page from Grasshopper/)).toBeVisible({

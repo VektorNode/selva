@@ -15,6 +15,7 @@ import type {
 	GrasshopperComputeConfig,
 	GrasshopperComputeResponse,
 	DataTree,
+	RhinoModelUnit,
 	SelvaEventTarget,
 	SolveMode
 } from '../types';
@@ -40,6 +41,8 @@ export interface SolveOptions {
 	sessionId?: string;
 	/** See {@link SolveMode}. Omitted means full. */
 	solveMode?: SolveMode;
+	/** Units of the document this solve runs in, over the client config's `modelunits`. */
+	modelunits?: RhinoModelUnit;
 	/**
 	 * Request headers for this solve only. One replaces a client config header of any casing; the
 	 * transport's own still win.
@@ -277,6 +280,7 @@ export default class GrasshopperClient {
 				...(options?.selvaevents !== undefined && { selvaevents: options.selvaevents }),
 				...(options?.sessionId !== undefined && { sessionId: options.sessionId }),
 				...(options?.solveMode !== undefined && { solveMode: options.solveMode }),
+				...(options?.modelunits !== undefined && { modelunits: options.modelunits }),
 				...(options?.headers !== undefined && {
 					headers: mergeUnder(this.config.headers, options.headers)
 				})

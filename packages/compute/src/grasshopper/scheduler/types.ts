@@ -5,6 +5,7 @@ import type {
 	DataTree,
 	GrasshopperComputeResponse,
 	GrasshopperComputeConfig,
+	RhinoModelUnit,
 	SelvaEventTarget,
 	SolveMode
 } from '../types';
@@ -158,6 +159,11 @@ export interface SchedulerSolveOptions {
 	 * a full solve of the same inputs must never be served it.
 	 */
 	solveMode?: SolveMode;
+	/**
+	 * Units of the document this solve runs in, over the client config's `modelunits`. Part of the
+	 * cache key: the same inputs in another unit are another solve.
+	 */
+	modelunits?: RhinoModelUnit;
 	/**
 	 * Request headers for this solve only. One replaces a client config header of any casing; the
 	 * transport's own still win. Not part of the cache key.

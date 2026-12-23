@@ -20,6 +20,8 @@
 		availableOutputs: DiscoveredOutput[];
 		placedIds: Set<string>;
 		canvasSelection: CanvasSelectedParam[];
+		/** Units of the open Rhino document, null until the plugin sends them. */
+		documentUnits: string | null;
 		syncNeeded?: boolean;
 		onSchemaChange: (schema: UISchema) => void;
 		onSync: () => void;
@@ -49,6 +51,7 @@
 		availableOutputs,
 		placedIds,
 		canvasSelection,
+		documentUnits,
 		syncNeeded = false,
 		onSchemaChange,
 		onSync,
@@ -209,6 +212,7 @@
 						{onSchemaChange}
 						liveInputs={availableInputs}
 						liveOutputs={availableOutputs}
+						{documentUnits}
 					/>
 				{:else if panel.value === 'viewer'}
 					<ViewerSettingsPanel {schema} {onSchemaChange} />

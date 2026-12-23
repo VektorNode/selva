@@ -54,7 +54,11 @@ import {
 	providers
 } from '#lib/server/providers.server.js';
 import { requireCanSolve, requireCanEditDefinition, scoped } from '#lib/server/access.server.js';
-import { fetchSchemaFromCompute } from '@selvajs/server/definitions';
+import {
+	applySavedValues,
+	fetchSchemaFromCompute,
+	savedValuesFromRecord
+} from '@selvajs/server/definitions';
 import { renderThrown } from '@selvajs/server/logging';
 import type { ShareLink } from '@selvajs/platform';
 import { MAX_SOLVE_DEADLINE_MS } from '@selvajs/solve/server';
@@ -352,7 +356,12 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 			apiError(404, ApiErrorCode.NOT_FOUND, `Definition '${guid}' version is missing`);
 		}
 		localVersionForBackfill = { id: version.id, hasSchema: version.schema !== undefined };
-		storedSchema = version.schema;
+		// An input the caller leaves out solves on its default. When an upload answers before Compute
+		// has read the file's saved values, they are stored beside the schema, not in it.
+		storedSchema =
+			version.schema && version.savedValues
+				? applySavedValues(version.schema, savedValuesFromRecord(version.savedValues))
+				: version.schema;
 		metricDefinitionId = guid;
 		metricVersionId = version.id;
 		mark('version');
@@ -475,7 +484,8 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 			prepMarks,
 			selvaEvents: live.selvaEvents,
 			sessionId: solveSessionId(access, guid),
-			solveMode
+			solveMode,
+			modelUnits: storedSchema?.modelUnits
 		});
 	} finally {
 		live.end(outcome ? solveEndedKind(outcome) : 'error');

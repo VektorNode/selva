@@ -86,8 +86,9 @@ export class TreeBuilder {
 	}
 
 	/**
-	 * One tree per input that has a default, keyed by its nickname. Defaults are coerced and
-	 * clamped by the same rules as {@link TreeBuilder.fromValues}.
+	 * One tree per input, holding its default, keyed by its nickname. Defaults are coerced and
+	 * clamped by the same rules as {@link TreeBuilder.fromValues}; an input without one gets an
+	 * empty tree.
 	 */
 	public static fromInputParams(inputs: InputParam[]): DataTree[] {
 		return TreeBuilder.fromValues(
@@ -104,8 +105,13 @@ export class TreeBuilder {
 	 * One tree per entry, coercing UI values the way Grasshopper reads them. Number and Integer
 	 * items go through the numeric coercion (Integer rounds) and are clamped to
 	 * `minimum`/`maximum`; Boolean items also accept `'true'`/`'false'`; every other type passes
-	 * through. An item that fails coercion is dropped with a warning. An entry left with no items
-	 * is omitted, so Grasshopper uses its own value; `''` is an item, not an empty value.
+	 * through. An item that fails coercion is dropped with a warning; `''` is an item, not an
+	 * empty value.
+	 *
+	 * An entry left with no items still gets a tree, an empty one, which clears the input. Leaving
+	 * the input out would not: Rhino.Compute keeps the document open between solves and only sets
+	 * the inputs a request names, so an unnamed one keeps the last solve's value, whoever sent it.
+	 * To solve on a value saved in the file, pass that value (`getIO` reports it as the default).
 	 */
 	public static fromValues(entries: TreeValueEntry[]): DataTree[] {
 		const trees: DataTree[] = [];
@@ -130,7 +136,7 @@ export class TreeBuilder {
 				if (kept.length > 0) tree.append(path, kept);
 			}
 
-			if (Object.keys(tree.innerTree).length > 0) trees.push(tree.toComputeFormat());
+			trees.push(tree.toComputeFormat());
 		}
 
 		return trees;

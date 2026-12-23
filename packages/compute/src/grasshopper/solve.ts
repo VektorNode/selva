@@ -206,6 +206,8 @@ async function runSolve(
 	const response = (
 		readField(rest, 'values') ? rest : { ...rest, values: [] }
 	) as GrasshopperComputeResponse;
+	// Rhino.Compute reports Millimeters whatever units it solved in, and the viewer scales by this.
+	if (args.modelunits) response.modelunits = args.modelunits;
 	// The wire-size hint is keyed by object identity, so the copy re-registers it, minus `algo`.
 	const wireSize = getResponseWireSize(result);
 	if (wireSize !== undefined) {

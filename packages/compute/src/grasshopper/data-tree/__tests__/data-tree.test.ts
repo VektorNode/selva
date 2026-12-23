@@ -95,17 +95,20 @@ describe('TreeBuilder — basic building', () => {
 });
 
 describe('TreeBuilder.fromInputParams — definition IO -> trees', () => {
-	it('skips inputs whose default is undefined/null/empty', () => {
+	it('sends an empty tree for an input whose default is undefined/null/empty', () => {
 		const inputs: InputParam[] = [
-			numericInput('keep', 5),
-			{ ...numericInput('drop1', 0), default: undefined } as InputParam,
-			{ ...numericInput('drop2', 0), default: null } as InputParam,
-			{ ...numericInput('drop3', 0), default: [] } as InputParam
+			numericInput('kept', 5),
+			{ ...numericInput('none', 0), default: undefined } as InputParam,
+			{ ...numericInput('null', 0), default: null } as InputParam,
+			{ ...numericInput('list', 0), default: [] } as InputParam
 		];
 
-		const trees = TreeBuilder.fromInputParams(inputs);
-		expect(trees).toHaveLength(1);
-		expect(trees[0].ParamName).toBe('keep');
+		expect(TreeBuilder.fromInputParams(inputs)).toEqual([
+			{ ParamName: 'kept', InnerTree: { '{0}': [{ data: 5 }] } },
+			{ ParamName: 'none', InnerTree: {} },
+			{ ParamName: 'null', InnerTree: {} },
+			{ ParamName: 'list', InnerTree: {} }
+		]);
 	});
 
 	it('clamps numeric defaults to min/max constraints', () => {
@@ -491,12 +494,14 @@ describe('TreeBuilder.fromValues', () => {
 		['null', null],
 		['an empty array', []],
 		['an empty object', {}]
-	])('omits an entry whose value is %s', (_label, value) => {
-		expect(TreeBuilder.fromValues([entry({ paramType: 'Text', value })])).toEqual([]);
+	])('sends an empty tree for an entry whose value is %s', (_label, value) => {
+		expect(TreeBuilder.fromValues([entry({ paramType: 'Text', value })])).toEqual([
+			{ ParamName: 'P', InnerTree: {} }
+		]);
 	});
 
-	it('omits an entry whose every item is rejected', () => {
-		expect(TreeBuilder.fromValues([entry({ value: ['abc', 'def'] })])).toEqual([]);
+	it('sends an empty tree for an entry whose every item is rejected', () => {
+		expect(only([{ value: ['abc', 'def'] }])).toEqual({});
 	});
 
 	it('drops null items without a warning', () => {

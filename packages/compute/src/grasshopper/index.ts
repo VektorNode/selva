@@ -17,6 +17,7 @@ export { default as GrasshopperResponseProcessor } from './client/grasshopper-re
 // ============================================================================
 export { SolveScheduler } from './scheduler/solve-scheduler';
 export { withSolveMode } from './scheduler/solve-mode-key';
+export { withModelUnits } from './scheduler/model-units-key';
 export type {
 	SchedulerMode,
 	CacheOptions,

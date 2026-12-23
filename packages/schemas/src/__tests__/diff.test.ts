@@ -16,7 +16,7 @@ function schema(
 	return {
 		id: 's',
 		name: 'Test',
-		schemaVersion: '2.20.0',
+		schemaVersion: '2.24.0',
 		inputs,
 		outputs,
 		layout: {
@@ -81,10 +81,31 @@ describe('diffSchemas', () => {
 	});
 
 	it('a type or structure change is breaking', () => {
+		const s = schema({ inputs: [{ ...width, inputStructure: 'item' }] });
 		const t = schema({ inputs: [{ ...width, paramType: 'integer', inputStructure: 'list' }] });
-		const change = one(schema({ inputs: [width] }), t);
+		const change = one(s, t);
 		expect(change.impact).toBe('breaking');
-		expect(change.details).toEqual(['type number → integer', 'takes item → list']);
+		expect(change.details).toEqual(['takes item → list', 'type number → integer']);
+	});
+
+	it.each([
+		['saved before 2.24.0, when every input said item', '2.23.0', 'item'],
+		['migrated by Compute, which drops that item', '2.24.0', undefined]
+	])('says nothing about structure against a schema %s', (_, schemaVersion, inputStructure) => {
+		const old = schema({ inputs: [{ ...width, inputStructure }], schemaVersion });
+		const resaved = schema({ inputs: [{ ...width, inputStructure: 'list', atMost: 5 }] });
+		expect(diffSchemas(old, resaved).identical).toBe(true);
+	});
+
+	it('new model units are notable, and millimeters are what no units meant', () => {
+		const none = schema();
+		expect(diffSchemas(none, schema({ modelUnits: 'Millimeters' })).identical).toBe(true);
+		expect(one(none, schema({ modelUnits: 'Meters' }))).toMatchObject({
+			kind: 'settings',
+			label: 'Model units',
+			impact: 'notable',
+			details: ['Millimeters → Meters']
+		});
 	});
 
 	it('a new default is notable', () => {

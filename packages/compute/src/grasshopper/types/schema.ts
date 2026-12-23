@@ -103,10 +103,9 @@ export interface GrasshopperRequestSchema
 export interface GrasshopperComputeResponse
 	extends GrasshopperBaseSchema, Omit<GrasshopperDefinitionSource, 'pointer'> {
 	/**
-	 * Model units the definition was solved in. Every conforming server response
-	 * carries this (it drives downstream scaling, e.g. the webdisplay parser),
-	 * but note it is not validated client-side — a non-conforming server or
-	 * hand-built mock may omit it at runtime.
+	 * Model units the definition was solved in: the request's own when it named some, else what the
+	 * server reports. Drives downstream scaling (e.g. the webdisplay parser), but is not validated:
+	 * a non-conforming server or hand-built mock may omit it at runtime.
 	 */
 	modelunits: RhinoModelUnit;
 	/** Always `undefined` on a client-returned response: the solve strips it. */

@@ -618,6 +618,29 @@ describe('SolveScheduler', () => {
 			expect(queue).toHaveLength(2);
 		});
 
+		it('never serves a solve in one unit to the same inputs in another', async () => {
+			const { executor, queue } = deferredExecutor();
+			const scheduler = new SolveScheduler(executor, baseConfig, {
+				mode: 'queue',
+				cache: { maxBytes: 100_000 }
+			});
+			const inputs = [tree('x')];
+
+			const meters = scheduler.solve('def', inputs, { modelunits: 'Meters' });
+			await vi.waitFor(() => expect(queue.length).toBe(1));
+			queue[0].release(makeResponse('meters'));
+			await meters;
+
+			const unnamed = scheduler.solve('def', inputs);
+			await vi.waitFor(() => expect(queue.length).toBe(2));
+			queue[1].release(makeResponse('unnamed'));
+			expect((await unnamed).filename).toBe('unnamed');
+
+			const again = await scheduler.solve('def', inputs, { modelunits: 'Meters' });
+			expect(again.filename).toBe('meters');
+			expect(queue).toHaveLength(2);
+		});
+
 		it('latest-wins: a cache hit supersedes the older in-flight solve', async () => {
 			const { executor, queue } = deferredExecutor();
 			const onSettle = vi.fn();

@@ -59,6 +59,8 @@ export interface BuilderState {
 	syncDiff: SyncDiff | null;
 	syncLoading: boolean;
 	outputValues: Record<string, unknown>;
+	/** Units of the open Rhino document as of the last solve, by Rhino's name; null before one arrives. */
+	documentUnits: string | null;
 	/** Publishable param ids selected on the Grasshopper canvas, in canvas order. */
 	canvasSelection: string[];
 	/** Layout items to scroll to and flash. `seq` changes on every request, even for the same ids. */
@@ -112,6 +114,7 @@ export function createInitialBuilderState(): BuilderState {
 		syncDiff: null,
 		syncLoading: false,
 		outputValues: {},
+		documentUnits: null,
 		canvasSelection: [],
 		spotlight: null
 	};
@@ -196,6 +199,7 @@ export function handleOutputs(
 ): void {
 	if (message.sessionId !== deps.sessionId) return;
 	if (message.outputs) Object.assign(state.outputValues, message.outputs);
+	if (message.modelUnits) state.documentUnits = message.modelUnits;
 }
 
 export function handleInitialData(

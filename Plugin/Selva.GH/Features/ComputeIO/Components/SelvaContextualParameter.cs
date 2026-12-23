@@ -91,10 +91,14 @@ public abstract class SelvaContextualParameter<T> : GH_Param<T>, IGH_ContextualP
         ExpireSolution(false);
     }
 
+    /// <summary>
+    ///     A solve request names every input, and one without a value arrives as an empty tree. That
+    ///     means "nothing assigned", so the param falls back to what is wired in or its own default.
+    /// </summary>
     public void AssignContextualDataTree(DataTree<GH_String> data)
     {
         _contextual = null;
-        if (data != null)
+        if (data is { DataCount: > 0 })
         {
             var tree = new DataTree<object>();
             for (var i = 0; i < data.BranchCount && tree.DataCount < Limit; i++)

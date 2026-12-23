@@ -24,8 +24,8 @@ public class SchemaFixtureTests
                 OutputCount = 1,
                 Inputs = new Dictionary<string, InputExpectation>
                 {
-                    ["Width"] = new InputExpectation { ParamType = "number", InputStructure = "item" },
-                    ["Height"] = new InputExpectation { ParamType = "number", InputStructure = "item" }
+                    ["Width"] = new InputExpectation { ParamType = "number", InputStructureUnknown = true },
+                    ["Height"] = new InputExpectation { ParamType = "number", InputStructureUnknown = true }
                 }
             },
             ["v2.2.0.json"] = new FixtureExpectations
@@ -33,8 +33,8 @@ public class SchemaFixtureTests
                 InputCount = 2,
                 Inputs = new Dictionary<string, InputExpectation>
                 {
-                    ["Width"] = new InputExpectation { ParamType = "number", InputStructure = "item" },
-                    ["Material Color"] = new InputExpectation { ParamType = "color", InputStructure = "item" }
+                    ["Width"] = new InputExpectation { ParamType = "number", InputStructureUnknown = true },
+                    ["Material Color"] = new InputExpectation { ParamType = "color", InputStructureUnknown = true }
                 }
             },
             ["v2.3.0.json"] = new FixtureExpectations
@@ -42,10 +42,10 @@ public class SchemaFixtureTests
                 InputCount = 4,
                 Inputs = new Dictionary<string, InputExpectation>
                 {
-                    ["Width"] = new InputExpectation { InputStructure = "item" },
+                    ["Width"] = new InputExpectation { InputStructureUnknown = true },
                     ["Points"] = new InputExpectation { InputStructure = "list" },
                     ["DataTree"] = new InputExpectation { InputStructure = "tree" },
-                    ["OmittedDefaultsToItem"] = new InputExpectation { InputStructure = "item" }
+                    ["OmittedDefaultsToItem"] = new InputExpectation { InputStructureUnknown = true }
                 }
             },
             ["v2.4.0.json"] = new FixtureExpectations
@@ -63,7 +63,7 @@ public class SchemaFixtureTests
                 OutputCount = 2,
                 Inputs = new Dictionary<string, InputExpectation>
                 {
-                    ["Outline"] = new InputExpectation { ParamType = "generic", InputStructure = "item" },
+                    ["Outline"] = new InputExpectation { ParamType = "generic", InputStructureUnknown = true },
                     ["Finishes"] = new InputExpectation { ParamType = "valueList", InputStructure = "list" }
                 }
             },
@@ -73,8 +73,29 @@ public class SchemaFixtureTests
                 OutputCount = 2,
                 Inputs = new Dictionary<string, InputExpectation>
                 {
-                    ["Profile"] = new InputExpectation { ParamType = "dynamicValueList", InputStructure = "item" },
+                    ["Profile"] = new InputExpectation { ParamType = "dynamicValueList", InputStructureUnknown = true },
                     ["Site"] = new InputExpectation { ParamType = "geometry", InputStructure = "list" }
+                }
+            },
+            ["v2.23.0.json"] = new FixtureExpectations
+            {
+                InputCount = 2,
+                OutputCount = 1,
+                Inputs = new Dictionary<string, InputExpectation>
+                {
+                    ["Openings"] = new InputExpectation { ParamType = "geometry", InputStructureUnknown = true },
+                    ["Height"] = new InputExpectation { ParamType = "number", InputStructureUnknown = true }
+                }
+            },
+            ["v2.24.0.json"] = new FixtureExpectations
+            {
+                InputCount = 3,
+                OutputCount = 1,
+                Inputs = new Dictionary<string, InputExpectation>
+                {
+                    ["Openings"] = new InputExpectation { ParamType = "geometry", InputStructure = "list" },
+                    ["Height"] = new InputExpectation { ParamType = "number", InputStructure = "item" },
+                    ["Rows"] = new InputExpectation { ParamType = "text", InputStructure = "tree" }
                 }
             }
         };
@@ -129,14 +150,11 @@ public class SchemaFixtureTests
 
     [Theory]
     [MemberData(nameof(AllFixtureFiles))]
-    public void Fixture_AllInputsHaveInputStructure(string fileName)
+    public void Fixture_InputStructureIsValidOrUnknown(string fileName)
     {
         var schema = FullMigration(ReadFixture(fileName));
         Assert.All(schema.Inputs, input =>
-        {
-            Assert.NotNull(input.InputStructure);
-            Assert.Contains(input.InputStructure, new[] { "item", "list", "tree" });
-        });
+            Assert.Contains(input.InputStructure, new[] { null, "item", "list", "tree" }));
     }
 
     [Theory]
@@ -193,6 +211,36 @@ public class SchemaFixtureTests
         var steps = SchemaMigrator.GetMigrationPath(saved, SchemaVersion.CURRENT);
         Assert.Equal(steps.Select(v => v.ToString()),
             changes.Where(c => c.StartsWith("Applied migration")).Select(c => c.Split(' ').Last()));
+    }
+
+    [Fact]
+    public void V2_24_0_KeepsStructureOverASave()
+    {
+        var (schema, changes) = Load(ReadFixture("v2.24.0.json"));
+
+        Assert.Empty(changes);
+        var saved = JObject.Parse(JsonConvert.SerializeObject(schema, SchemaSerializationSettings.Settings));
+        Assert.Equal(new[] { "list", "item", "tree" },
+            saved["inputs"]!.Select(i => i["inputStructure"]!.Value<string>()));
+        Assert.Equal(new int?[] { int.MaxValue, 1, 1 }, saved["inputs"]!.Select(i => i["atMost"]!.Value<int?>()));
+    }
+
+    [Fact]
+    public void V2_24_0_KeepsModelUnitsOverASave()
+    {
+        var (schema, _) = Load(ReadFixture("v2.24.0.json"));
+
+        var saved = JObject.Parse(JsonConvert.SerializeObject(schema, SchemaSerializationSettings.Settings));
+        Assert.Equal("Meters", saved["modelUnits"]!.Value<string>());
+    }
+
+    [Fact]
+    public void V2_23_0_SavesNoStructure()
+    {
+        var (schema, _) = Load(ReadFixture("v2.23.0.json"));
+
+        var saved = JObject.Parse(JsonConvert.SerializeObject(schema, SchemaSerializationSettings.Settings));
+        Assert.All(saved["inputs"]!, i => Assert.Null(i["inputStructure"]));
     }
 
     [Fact]
@@ -262,6 +310,11 @@ public class SchemaFixtureTests
                 Assert.Equal(inputExpected.ParamType, input.ParamType);
             }
 
+            if (inputExpected.InputStructureUnknown)
+            {
+                Assert.Null(input.InputStructure);
+            }
+
             if (inputExpected.InputStructure != null)
             {
                 Assert.Equal(inputExpected.InputStructure, input.InputStructure);
@@ -301,5 +354,6 @@ public class SchemaFixtureTests
     {
         public string? ParamType { get; init; }
         public string? InputStructure { get; init; }
+        public bool InputStructureUnknown { get; init; }
     }
 }
