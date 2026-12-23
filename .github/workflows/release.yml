@@ -463,7 +463,7 @@ jobs:
       - name: Check for released changesets
         run: |
           stale=$(git log origin/main --diff-filter=D --name-only --format= -- '.changeset/*.md' \
-            | sort -u | grep -v '/README\.md$' | while read -r f; do [ -f "$f" ] && echo "$f"; done)
+            | sort -u | grep -v '/README\.md$' | while read -r f; do if [ -f "$f" ]; then echo "$f"; fi; done)
           if [ -n "$stale" ]; then
             echo "::error::beta still holds changesets main already released:"
             echo "$stale"
