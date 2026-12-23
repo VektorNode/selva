@@ -14,7 +14,7 @@ catalogs:
     '@modelcontextprotocol/ext-apps': ^2.0.4
     '@playwright/test': ^1.65.1
     '@supabase/supabase-js': ^2.119.2
-    '@sveltejs/adapter-auto': ^8.0.0
+    '@sveltejs/adapter-auto': ^10.0.0
     '@sveltejs/adapter-node': ^6.0.5
     '@sveltejs/adapter-static': ^4.0.1
     '@sveltejs/kit': 3.4.0
@@ -23,13 +23,13 @@ catalogs:
     '@tailwindcss/vite': ^4.3.5
     # Track the runtime (.nvmrc / engines.node), not the newest Node line —
     # types ahead of the runtime typecheck APIs the deployed Node doesn't have.
-    '@types/node': ^24.0.0
+    '@types/node': ^26.6.12
     '@types/nodemailer': ^8.0.2
     '@types/three': ^0.187.0
     bits-ui: ^2.21.0
     clsx: ^2.1.1
     eslint: ^10.15.0
-    fast-check: ^4.10.3
+    fast-check: ^5.0.1
     fflate: ^0.8.2
     jose: ^6.2.18
     lucide: ^1.77.0
@@ -37,7 +37,7 @@ catalogs:
     nodemailer: ^10.6.1
     playwright-core: ^1.65.1
     prettier: ^3.10.1
-    rhino3dm: 8.35.0
+    rhino3dm: 9.2.0
     rimraf: ^6.1.4
     sharp: ^0.35.5
     # Held: from 5.59.0, svelte-dnd-action sets no role or drag handlers on items rendered at mount.
@@ -45,7 +45,7 @@ catalogs:
     svelte-check: ^4.7.8
     svelte-sonner: ^1.2.3
     tailwind-merge: ^3.7.1
-    tailwind-variants: ^3.3.1
+    tailwind-variants: ^4.1.0
     tailwindcss: ^4.3.5
     three: ^0.187.0
     three-mesh-bvh: ^0.9.16
