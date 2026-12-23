@@ -1,5 +1,13 @@
 # @selvajs/platform
 
+## 1.2.1-beta.0
+
+### Patch Changes
+
+- Updated dependencies [1aa144a]
+- Updated dependencies [1aa144a]
+  - @selvajs/schemas@5.6.0-beta.0
+
 ## 1.2.0
 
 ### Minor Changes

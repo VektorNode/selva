@@ -1,5 +1,16 @@
 # @selvajs/ui
 
+## 7.1.2-beta.0
+
+### Patch Changes
+
+- Updated dependencies [1aa144a]
+- Updated dependencies [1aa144a]
+- Updated dependencies [1aa144a]
+  - @selvajs/schemas@5.6.0-beta.0
+  - @selvajs/compute@5.2.0-beta.0
+  - @selvajs/solve@2.2.0-beta.0
+
 ## 7.1.1
 
 ### Patch Changes

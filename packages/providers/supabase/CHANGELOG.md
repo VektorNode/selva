@@ -1,5 +1,11 @@
 # @selvajs/supabase-provider
 
+## 0.21.2-beta.0
+
+### Patch Changes
+
+- @selvajs/platform@1.2.1-beta.0
+
 ## 0.21.1
 
 ### Patch Changes
