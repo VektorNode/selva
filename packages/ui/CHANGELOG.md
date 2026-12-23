@@ -1,5 +1,26 @@
 # @selvajs/ui
 
+## 7.1.1
+
+### Patch Changes
+
+- 1de7514: Shorter, accurate UI text. Descriptions that repeated a title or button are gone, and text that promised features Selva doesn't have is corrected, such as an org switcher, a solve and edit activity feed, and a retention window before deletion.
+
+  An error for a URL file that is too large no longer suggests uploading it instead: uploads have the same size limit.
+
+- a4c7ff6: Chart outputs render in the web app again. The Content-Security-Policy did not allow `cdn.plot.ly`, so the browser blocked Plotly and every chart failed, showing "Cannot read properties of undefined (reading 'react')" from the second render on. The policy now allows that host, and Plotly stays pinned by its integrity hash.
+
+  A script that fails to load no longer counts as loaded on the next try, and a chart whose Plotly is missing after loading reports that it could not render instead of a JavaScript error.
+
+- 814aca8: Use bundled Lucide icons for the preview and compute panel tabs.
+- bbd54e4: A panel now opens on its first visible tab even when that tab only becomes visible after the first render. Before, a tab hidden by a visibility rule at load was skipped for good: the next tab stayed active once the first one appeared.
+
+  A tab picked from the collapsed panel strip no longer overrides a tab the user picks afterwards.
+
+- fb20d15: Manage team groups from dedicated pages. Add or remove members in manually managed groups, rename or delete groups, and manage project access and roles for each group.
+
+  Search fields show a single clear button in browsers that also provide a built-in one.
+
 ## 7.1.1-beta.5
 
 ### Patch Changes

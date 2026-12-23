@@ -1,5 +1,15 @@
 # @selvajs/mcp
 
+## 0.3.0
+
+### Minor Changes
+
+- fc1edf9: Sign in with Microsoft Entra ID (`SELVA_AUTH_PROVIDER=entra`): OIDC with PKCE against the tenant, accounts linked by object id, Entra groups that Selva groups follow, app roles mapped to permissions, and a directory page to link groups and refresh members. MCP clients and the Grasshopper plugin sign in through Selva as an OAuth broker. Under Entra there are no invites, and password sign-in for the break-glass admin is off unless `ENTRA_PASSWORD_LOGIN` is set. `selva entra import-header-auth` and `selva entra add-password-admin` move an instance over from header-auth.
+
+### Patch Changes
+
+- 48087f3: The `selva_solve` 3D view now shows its form and geometry in Claude even when the client's declared capabilities leave out MCP Apps. Before, the server dropped the view's data for such clients, and Claude still drew the view, which then showed only the result text.
+
 ## 0.3.0-beta.1
 
 ### Patch Changes
