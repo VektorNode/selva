@@ -128,7 +128,7 @@
 		</div>
 	{:else if versions.length === 0}
 		<div class="border-border bg-muted text-muted-foreground rounded-md border px-4 py-3 text-sm">
-			No versions yet. Upload one to get started.
+			No versions yet.
 		</div>
 	{:else}
 		<div
@@ -137,14 +137,14 @@
 			<div class="flex min-w-0 items-center gap-2 text-sm">
 				<span class="bg-success h-2 w-2 shrink-0 rounded-full"></span>
 				{#if liveVersion}
-					<span><strong>Live now</strong> — v{liveVersion.versionNumber}</span>
+					<span><strong>Live now:</strong> v{liveVersion.versionNumber}</span>
 					{#if draftIsAhead && draftVersion}
 						<span class="text-muted-foreground">· newer version uploaded</span>
 					{:else}
 						<span class="text-muted-foreground">· up to date</span>
 					{/if}
 				{:else}
-					<span class="text-muted-foreground">Not yet published — promote a draft to go live</span>
+					<span class="text-muted-foreground">Not published yet</span>
 				{/if}
 			</div>
 			{#if draftIsAhead && draftVersion}
@@ -160,10 +160,7 @@
 	<div class="flex items-center justify-between gap-3">
 		<div>
 			<h3 class="text-base font-semibold tracking-tight">Versions</h3>
-			<p class="text-muted-foreground mt-1 text-xs">
-				Each upload becomes a version. The live version is what runs when someone uses this
-				definition.
-			</p>
+			<p class="text-muted-foreground mt-1 text-xs">The live version is the one people run.</p>
 		</div>
 		<Button variant="outline" size="sm" onclick={() => (showUploadDialog = true)} class="shrink-0">
 			<Upload class="mr-1.5 h-3.5 w-3.5" />
@@ -333,8 +330,7 @@
 					Anyone running this definition will immediately get v{publishingTarget.versionNumber}
 					instead of v{liveVersion?.versionNumber ?? '—'}.
 				{:else}
-					Promotes the current draft to live. Everyone running this definition gets the new version
-					immediately.
+					Everyone running this definition gets the draft immediately.
 				{/if}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
@@ -354,8 +350,7 @@
 				Delete v{confirmingDelete?.versionNumber}?
 			</AlertDialog.Title>
 			<AlertDialog.Description>
-				This permanently removes the version's file. The live and draft versions cannot be deleted —
-				repoint first.
+				This permanently removes the version's file.
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>

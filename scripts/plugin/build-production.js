@@ -5,9 +5,8 @@
  * Builds web assets and embeds them into the Grasshopper plugin
  * Cross-platform compatible (Windows, macOS, Linux)
  *
- * `--with-app` also stages SelvaApp.exe in the packages and builds SelvaSetup. The Selva app is
- * for development installs only (DevInstall.HasSelvaApp in the plug-in), so a release build
- * leaves both out.
+ * `--with-app` also stages SelvaApp.exe in the packages and builds SelvaSetup. It must match
+ * DevInstall.HasSelvaApp in the plug-in.
  */
 
 import { execSync } from 'child_process';

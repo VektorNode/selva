@@ -16,15 +16,26 @@ namespace Selva.GH.Features.SelvaUpload.Services;
 public sealed class SelvaApiException : Exception
 {
     public SelvaApiException(string message, int? status = null, bool invalidToken = false,
-        Exception? inner = null, bool afterRetry = false)
+        Exception? inner = null, bool afterRetry = false, bool grantRevoked = false, string? oauthError = null)
         : base(message, inner)
     {
+        OAuthError = oauthError;
         Status = status;
         InvalidToken = invalidToken;
         AfterRetry = afterRetry;
+        GrantRevoked = grantRevoked;
     }
 
+    /// <summary>
+    ///     The token endpoint refused a refresh token with <c>invalid_grant</c>: the sign-in has ended
+    ///     and only a new one helps. A network failure or a 503 never sets it.
+    /// </summary>
+    public bool GrantRevoked { get; }
+
     public int? Status { get; }
+
+    /// <summary>The token endpoint's RFC 6749 <c>error</c> code, when it sent one.</summary>
+    public string? OAuthError { get; }
 
     /// <summary>
     ///     Selva answered a retry of a request whose first attempt lost its connection, so the
@@ -53,20 +64,35 @@ public sealed class SelvaApiClient : IDisposable
 
     private const int UploadAttempts = 3;
 
+    // A Microsoft access token runs to a few KB; anything far beyond is not a token.
+    private const int MaxAccessTokenLength = 16 * 1024;
+
     private readonly HttpClient _http;
     private readonly string _origin;
-    private readonly string? _token;
+    private readonly ISelvaTokenSource _tokens;
     private readonly string _userAgent;
 
     public SelvaApiClient(string origin, string? token, string userAgent, HttpMessageHandler handler)
+        : this(origin, new StaticTokenSource(token), userAgent, handler)
+    {
+    }
+
+    private SelvaApiClient(string origin, ISelvaTokenSource tokens, string userAgent, HttpMessageHandler handler)
     {
         _origin = origin;
-        _token = token;
+        _tokens = tokens;
         _userAgent = userAgent;
         _http = new HttpClient(handler) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     }
 
     public string Origin => _origin;
+
+    /// <summary>A client whose bearer comes from <paramref name="tokens" /> on every request, and is renewed once on a 401.</summary>
+    public static SelvaApiClient WithTokenSource(string origin, ISelvaTokenSource tokens, string userAgent,
+        HttpMessageHandler handler)
+    {
+        return new SelvaApiClient(origin, tokens, userAgent, handler);
+    }
 
     public void Dispose()
     {
@@ -156,14 +182,14 @@ public sealed class SelvaApiClient : IDisposable
         }
     }
 
-    /// <summary>Returns the raw key. The token endpoint must be on this origin, as the metadata check ensures.</summary>
-    public async Task<string> RedeemCodeAsync(string tokenEndpoint, string code, string redirectUri,
+    /// <summary>
+    ///     A Selva key, or an IdP access token that comes with a refresh token. The token endpoint
+    ///     must be on this origin, as the metadata check ensures.
+    /// </summary>
+    public async Task<SelvaTokenSet> RedeemCodeAsync(string tokenEndpoint, string code, string redirectUri,
         string codeVerifier, CancellationToken cancellationToken)
     {
-        if (!SelvaOrigin.IsOnOrigin(tokenEndpoint, _origin))
-        {
-            throw new SelvaApiException("The token endpoint isn't on this Selva instance.");
-        }
+        RequireOnOrigin(tokenEndpoint);
 
         var form = new[]
         {
@@ -175,19 +201,85 @@ public sealed class SelvaApiClient : IDisposable
             new KeyValuePair<string, string>("resource", _origin)
         };
 
-        var json = await SendJsonAsync(() => new HttpRequestMessage(HttpMethod.Post, new Uri(tokenEndpoint))
-        {
-            Content = new FormUrlEncodedContent(form)
-        }, JsonTimeout, cancellationToken, authenticate: false).ConfigureAwait(false);
+        var json = await PostTokenFormAsync(tokenEndpoint, form, cancellationToken).ConfigureAwait(false);
+        return TokenSetOf(json) ?? throw new SelvaApiException("Selva's token endpoint didn't return a Selva key.");
+    }
 
-        var token = json["access_token"]?.Type == JTokenType.String ? (string?)json["access_token"] : null;
-        if (token == null || !ApiKeyFormat.IsWellFormed(token) ||
-            !string.Equals((string?)json["token_type"], "Bearer", StringComparison.OrdinalIgnoreCase))
+    /// <summary>
+    ///     Renews an IdP access token with Selva's refresh envelope. Throws with
+    ///     <see cref="SelvaApiException.GrantRevoked" /> when the sign-in has ended.
+    /// </summary>
+    public async Task<SelvaTokenSet> RefreshAsync(string tokenEndpoint, string refreshToken,
+        CancellationToken cancellationToken)
+    {
+        RequireOnOrigin(tokenEndpoint);
+
+        var form = new[]
         {
-            throw new SelvaApiException("Selva's token endpoint didn't return a Selva key.");
+            new KeyValuePair<string, string>("grant_type", "refresh_token"),
+            new KeyValuePair<string, string>("client_id", OAuthCallback.ClientId),
+            new KeyValuePair<string, string>("refresh_token", refreshToken)
+        };
+
+        JObject json;
+        try
+        {
+            json = await PostTokenFormAsync(tokenEndpoint, form, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SelvaApiException ex) when (ex.Status == 400 && ex.OAuthError == "invalid_grant")
+        {
+            throw new SelvaApiException(ex.Message, ex.Status, inner: ex, grantRevoked: true);
         }
 
-        return token;
+        var set = TokenSetOf(json);
+        if (set?.RefreshToken == null)
+        {
+            throw new SelvaApiException("Selva's token endpoint didn't renew the sign-in.");
+        }
+
+        return set;
+    }
+
+    private void RequireOnOrigin(string tokenEndpoint)
+    {
+        if (!SelvaOrigin.IsOnOrigin(tokenEndpoint, _origin))
+        {
+            throw new SelvaApiException("The token endpoint isn't on this Selva instance.");
+        }
+    }
+
+    private Task<JObject> PostTokenFormAsync(string tokenEndpoint, IEnumerable<KeyValuePair<string, string>> form,
+        CancellationToken cancellationToken)
+    {
+        return SendJsonAsync(() => new HttpRequestMessage(HttpMethod.Post, new Uri(tokenEndpoint))
+        {
+            Content = new FormUrlEncodedContent(form)
+        }, JsonTimeout, cancellationToken, authenticate: false);
+    }
+
+    /// <summary>
+    ///     A Bearer answer carrying a Selva key, or any token with a refresh token beside it;
+    ///     otherwise null.
+    /// </summary>
+    private static SelvaTokenSet? TokenSetOf(JObject json)
+    {
+        var token = StringOf(json["access_token"]);
+        var refresh = StringOf(json["refresh_token"]);
+        if (token == null ||
+            !string.Equals(StringOf(json["token_type"]), "Bearer", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (!ApiKeyFormat.IsWellFormed(token) &&
+            (string.IsNullOrEmpty(refresh) || token.Length > MaxAccessTokenLength || token.Any(char.IsWhiteSpace)))
+        {
+            return null;
+        }
+
+        var expiresIn = json["expires_in"]?.Type == JTokenType.Integer ? (long?)json["expires_in"] : null;
+        DateTimeOffset? expiresAt = expiresIn is > 0 ? DateTimeOffset.UtcNow.AddSeconds(expiresIn.Value) : null;
+        return new SelvaTokenSet(token, string.IsNullOrEmpty(refresh) ? null : refresh, expiresAt);
     }
 
     private Uri Resolve(string path)
@@ -200,8 +292,32 @@ public sealed class SelvaApiClient : IDisposable
         return new Uri(_origin + path);
     }
 
+    /// <summary>
+    ///     Sends once; a 401 <c>invalid_token</c> is sent once more with the token the source renews,
+    ///     built fresh by <paramref name="build" /> so an upload's body goes again.
+    /// </summary>
     private async Task<JObject> SendJsonAsync(Func<HttpRequestMessage> build, TimeSpan timeout,
         CancellationToken cancellationToken, bool authenticate = true)
+    {
+        var token = authenticate ? await _tokens.GetAsync(cancellationToken).ConfigureAwait(false) : null;
+        try
+        {
+            return await SendOnceAsync(build, token, timeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SelvaApiException ex) when (ex.InvalidToken && token != null)
+        {
+            var renewed = await _tokens.RenewAsync(token, cancellationToken).ConfigureAwait(false);
+            if (renewed == null || renewed == token)
+            {
+                throw;
+            }
+
+            return await SendOnceAsync(build, renewed, timeout, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<JObject> SendOnceAsync(Func<HttpRequestMessage> build, string? token, TimeSpan timeout,
+        CancellationToken cancellationToken)
     {
         using var request = build();
         if (!SelvaOrigin.IsOnOrigin(request.RequestUri?.ToString(), _origin))
@@ -211,9 +327,9 @@ public sealed class SelvaApiClient : IDisposable
 
         request.Headers.TryAddWithoutValidation("User-Agent", _userAgent);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        if (authenticate && _token != null)
+        if (token != null)
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -258,7 +374,7 @@ public sealed class SelvaApiClient : IDisposable
                           $"Selva answered {status} {response.ReasonPhrase}.";
             var invalidToken = status == 401 && response.Headers.WwwAuthenticate.Any(h =>
                 h.Parameter != null && h.Parameter.Contains("invalid_token"));
-            throw new SelvaApiException(message, status, invalidToken);
+            throw new SelvaApiException(message, status, invalidToken, oauthError: StringOf(error?["error"]));
         }
     }
 

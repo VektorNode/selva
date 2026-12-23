@@ -1,5 +1,8 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Agent } from 'undici';
 import { describe, it, expect } from 'vitest';
-import { isSafeRemoteDefinitionUrl, isLinkLocalUrl } from '../safe-url.js';
+import { fetchPinned, isSafeRemoteDefinitionUrl, isLinkLocalUrl } from '../safe-url.js';
 
 /**
  * Each rejection row is an attack the guard exists to block: unblocked, any of
@@ -15,6 +18,7 @@ describe('isSafeRemoteDefinitionUrl', () => {
 		'http://example.com/foo.gh',
 		'https://cdn.example.com:443/path/to/file.ghx',
 		'https://1.2.3.4/file.gh',
+		'https://[2606:4700:4700::1111]/file.gh',
 		// 172.32 is outside the 172.16-31 private range — must be allowed.
 		'https://172.32.0.1/file.gh',
 		// Edge of the private /16 — 192.169 is public.
@@ -42,6 +46,11 @@ describe('isSafeRemoteDefinitionUrl', () => {
 		['http://172.16.0.1/foo', '172.16 lower bound'],
 		['http://172.31.255.255/foo', '172.31 upper bound'],
 		['http://172.20.0.1/foo', '172.20 mid-range'],
+		['http://100.64.0.1/foo', 'shared address space'],
+		['http://198.18.0.1/foo', 'benchmark network'],
+		['http://224.0.0.1/foo', 'IPv4 multicast'],
+		['http://255.255.255.255/foo', 'limited broadcast'],
+		['http://[ff02::1]/foo', 'IPv6 multicast'],
 		// IPv6 unique-local + link-local
 		['http://[fc00::1]/foo', 'IPv6 unique-local fc'],
 		['http://[fd12:3456::1]/foo', 'IPv6 unique-local fd'],
@@ -116,5 +125,22 @@ describe('isLinkLocalUrl', () => {
 
 	it('returns false for an unparseable URL rather than throwing', () => {
 		expect(isLinkLocalUrl('not-a-url')).toBe(false);
+	});
+});
+
+// The global fetch on Node 24 is undici 7 and throws on this Agent; the guarded fetches broke that way.
+describe('fetchPinned', () => {
+	it('fetches through an Agent from the npm undici', async () => {
+		const server = createServer((_req, res) => res.end('ok'));
+		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+		const { port } = server.address() as AddressInfo;
+		const dispatcher = new Agent();
+		try {
+			const res = await fetchPinned(`http://127.0.0.1:${port}/`, { dispatcher });
+			expect(await res.text()).toBe('ok');
+		} finally {
+			await dispatcher.destroy();
+			server.close();
+		}
 	});
 });

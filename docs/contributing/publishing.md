@@ -28,7 +28,7 @@ Two gates run before anything reaches npm. `prepack` runs `publint --strict` (ex
 - **main**: pending changesets → opens the "chore: version packages" PR. Merging it triggers publish.
 - **beta**: versions as `x.y.z-beta.N` and publishes under the `beta` dist-tag. Runs only in pre mode, which `sync-beta` re-enters after each stable release.
 
-Auth is GitHub→npm **OIDC** (`id-token: write`). There is **no `NPM_TOKEN`**: setting one would break publishing. Every package in `--list` needs its own Trusted Publisher entry at npmjs.com → Settings → Trusted Publisher (repo: `VektorNode/selva`, workflow: `release.yml`). A missing entry fails with a misleading 404.
+Auth is GitHub→npm **OIDC** (`id-token: write`). There is **no `NPM_TOKEN`**: setting one would break publishing. Every package in `--list` needs its own Trusted Publisher entry at npmjs.com → Settings → Trusted Publisher (repo: `VektorNode/selva`, workflow: `release.yml`). A missing entry fails with a misleading 404. Enable **Allow npm dist-tag** on each entry too: after a stable publish the workflow moves `beta` up to the new stable version, so the Beta channel never trails Stable. Without it the run warns and `beta` stays behind until the next beta.
 
 ## Promoting beta to stable
 
@@ -81,7 +81,7 @@ A self-hosted instance tracks one **release channel**, chosen in **Admin → Sys
 - **Stable** (default): installs the npm `latest` dist-tag.
 - **Beta**: installs the npm `beta` dist-tag (the pre-releases from the `beta` branch above).
 
-The choice is persisted to `selva-channel.json` in the deployment dir, next to `ecosystem.config.cjs`, so **both** the app and the update runner read it. Switching is **switch-only**: nothing updates until the operator runs **Application Update**, which installs `@selvajs/{cli,selva}@<channel-tag>`.
+The choice is persisted to `selva-channel.json` in the deployment dir, next to `ecosystem.config.cjs`, so **both** the app and the update runner read it. Without that file an install running a prerelease is on Beta, any other on Stable; `selva update` reads the file the same way. Switching is **switch-only**: nothing updates until the operator runs **Application Update** or `selva update`, which install `@selvajs/{cli,selva}@<channel-tag>`.
 
 Reverting beta → stable is the same: switch to Stable, then Update. The runner installs the exact `@latest` version rather than running `npm update`, which is what lets it **downgrade** from a beta (`npm update` can't move backwards).
 

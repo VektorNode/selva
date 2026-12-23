@@ -17,7 +17,8 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { fixable, green, red, yellow } from './result.js';
 import { PM2_VERSION } from '../deployment-package.js';
-import { appName, foreignOwner, nameTakenMessage } from '../commands/pm2.js';
+import { appName, foreignOwner, nameTakenMessage, pinMovesBack } from '../commands/pm2.js';
+import { pm2HomeOf } from '../paths.js';
 
 /** The real OS. Tests pass a stand-in with the same shape. */
 export const runtimeEnv = {
@@ -44,8 +45,12 @@ export const runtimeEnv = {
 			return err?.code === 'EPERM';
 		}
 	},
+	// A wedged pm2 daemon or npm would otherwise hang doctor indefinitely.
 	run: (cmd, args, opts) =>
 		spawnSync(cmd, args, {
+			timeout: 30_000,
+			// `pm2 jlist` outgrows the 1 MiB default with many apps.
+			maxBuffer: 64 * 1024 * 1024,
 			...opts,
 			encoding: 'utf8',
 			shell: process.platform === 'win32'
@@ -176,6 +181,11 @@ function checkPm2Install(dir, env) {
 		out.push(yellow('pm2 installed but its version is unreadable — cannot verify the pin'));
 	} else if (installed === PM2_VERSION) {
 		out.push(green(`pm2 ${installed} installed locally (matches the pinned version)`));
+	} else if (pinMovesBack(installed, PM2_VERSION)) {
+		// The daemon cannot go back a version, so newer is kept, not realigned.
+		out.push(
+			green(`pm2 ${installed} installed locally (newer than the scaffold's ${PM2_VERSION})`)
+		);
 	} else {
 		out.push(
 			yellow(
@@ -189,7 +199,8 @@ function checkPm2Install(dir, env) {
 	// A pm2 listed in dependencies with a range instead of the exact pin means
 	// package.json was hand-edited; the next `npm install` silently drifts again.
 	const declared = readDeclaredPm2(dir, env);
-	if (declared && declared !== PM2_VERSION) {
+	const newerExact = /^\d+\.\d+\.\d+$/.test(declared ?? '') && pinMovesBack(declared, PM2_VERSION);
+	if (declared && declared !== PM2_VERSION && !newerExact) {
 		out.push(
 			yellow(
 				`package.json declares pm2 "${declared}" rather than the exact pin ${PM2_VERSION}.\n     ` +
@@ -227,7 +238,7 @@ function checkPm2Daemon(dir, env) {
 	const bin = join(dir, 'node_modules', '.bin', env.platform() === 'win32' ? 'pm2.cmd' : 'pm2');
 	if (!env.exists(bin)) return [];
 
-	const pm2Home = env.env().PM2_HOME ?? join(env.homedir(), '.pm2');
+	const pm2Home = pm2HomeOf(env.env(), env.homedir());
 	const pidPath = join(pm2Home, 'pm2.pid');
 	if (!env.exists(pidPath)) {
 		return [yellow('pm2 daemon is not running — it starts on `selva start`')];
@@ -296,7 +307,9 @@ function checkAppProcess(bin, dir, env) {
 	}
 	const APP_NAME = appName(dir);
 	const owner = foreignOwner(list, APP_NAME, dir, env.realpath);
-	if (owner) return red(nameTakenMessage(APP_NAME, owner, dir));
+	if (owner) {
+		return red(nameTakenMessage(APP_NAME, owner, dir, pm2HomeOf(env.env(), env.homedir())));
+	}
 	const app = list.find((proc) => proc.name === APP_NAME);
 	const status = app?.pm2_env?.status;
 	if (status === 'online') return green(`${APP_NAME} is online`);
@@ -326,7 +339,7 @@ function checkPm2LogRotation(dir, env) {
 	const bin = join(dir, 'node_modules', '.bin', env.platform() === 'win32' ? 'pm2.cmd' : 'pm2');
 	if (!env.exists(bin)) return [];
 
-	const pm2Home = env.env().PM2_HOME ?? join(env.homedir(), '.pm2');
+	const pm2Home = pm2HomeOf(env.env(), env.homedir());
 	if (env.exists(join(pm2Home, 'modules', 'pm2-logrotate'))) {
 		return [green('pm2-logrotate installed — pm2 logs are rotated')];
 	}
@@ -364,7 +377,7 @@ const LOGROTATE_SETTINGS = {
 // after: failing to set one leaves rotation on at pm2's defaults, which still
 // beats unbounded growth, so a failed `set` is reported, not fatal.
 function installLogRotate(bin, dir, env) {
-	const install = env.run(bin, ['install', 'pm2-logrotate'], { cwd: dir });
+	const install = env.run(bin, ['install', 'pm2-logrotate'], { cwd: dir, timeout: 300_000 });
 	if ((install.status ?? 1) !== 0) {
 		const detail = String(install.stderr ?? install.stdout ?? '')
 			.trim()

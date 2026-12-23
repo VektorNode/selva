@@ -7,7 +7,8 @@
 // JSON file in the deployment dir (next to package.json / ecosystem.config.cjs)
 // — not a provider store — because both the SvelteKit process and the bash
 // update runner must read it, and the runner can't reach a DB. The file is
-// the single source of truth; absent/invalid resolves to "stable".
+// the single source of truth. Absent or invalid, a prerelease runtime is on
+// "beta" and anything else on "stable", as `selva update` decides.
 //
 // The deployment dir is found the same way the update runner detects it: the
 // dir holding node_modules/@selvajs/selva (probed from cwd upward, or pinned
@@ -63,13 +64,27 @@ function channelFilePath(): string {
 }
 
 export function readChannel(): ReleaseChannel {
-	const path = channelFilePath();
-	if (!existsSync(path)) return 'stable';
 	try {
-		const parsed = JSON.parse(readFileSync(path, 'utf8')) as { channel?: unknown };
-		return isChannel(parsed.channel) ? parsed.channel : 'stable';
+		const parsed = JSON.parse(readFileSync(channelFilePath(), 'utf8')) as { channel?: unknown };
+		if (isChannel(parsed.channel)) return parsed.channel;
 	} catch {
-		return 'stable';
+		// No channel file, or an unreadable one: fall through.
+	}
+	// A beta install the channel switch never touched: assuming stable would offer
+	// it an older stable release as its update.
+	return runtimeVersion()?.includes('-') ? 'beta' : 'stable';
+}
+
+function runtimeVersion(): string | undefined {
+	const dir = deploymentDir();
+	if (!dir) return undefined;
+	try {
+		const pkg = JSON.parse(
+			readFileSync(join(dir, 'node_modules', '@selvajs', 'selva', 'package.json'), 'utf8')
+		) as { version?: unknown };
+		return typeof pkg.version === 'string' ? pkg.version : undefined;
+	} catch {
+		return undefined;
 	}
 }
 

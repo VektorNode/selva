@@ -25,7 +25,7 @@
 			kind: 'json',
 			title: 'The browser sends what changed',
 			explain:
-				'One frame, both values, addressed by input id. No method, no path, no cookie — the socket is already open and already belongs to this session. File metadata is stripped first: Grasshopper holds the file, so re-sending it would be pointless.',
+				'One frame, both values, addressed by input id. No method, no path, no cookie: the socket is already open and authenticated for this session. File metadata is stripped first, since Grasshopper holds the file.',
 			payload: `{
   "type": "valueUpdate",
   "sessionId": "a3f1…",
@@ -40,7 +40,7 @@
 			kind: 'none',
 			title: 'The solve happens here',
 			explain:
-				'Nothing travels. The values are written into the linked parameters and the open document re-solves right there in Rhino. Everything the cloud path does to get a definition onto a machine that can solve it — pointers, uploads, a compute server — has no equivalent: the definition is already open in Rhino.',
+				'Nothing travels. The values are written into the linked parameters and the open document re-solves in Rhino. No pointers, uploads or compute server: the definition is already open.',
 			payload: '',
 			transform: null
 		},
@@ -51,7 +51,7 @@
 			kind: 'json',
 			title: 'A summary message announces the results',
 			explain:
-				'The numeric outputs ride this message directly. Meshes do not — binaryBatchCount says how many mesh messages are following, so the browser knows to wait rather than render a half-empty scene. Curves and points arrive here too, already converted to plain line segments by the plugin.',
+				'The numeric outputs ride this message directly. Meshes do not: binaryBatchCount says how many mesh messages are following, so the browser knows to wait rather than render a half-empty scene. Curves and points arrive here too, already converted to plain line segments by the plugin.',
 			payload: `{
   "type": "outputs",
   "sessionId": "a3f1…",
@@ -68,16 +68,16 @@
 			kind: 'binary',
 			title: 'Then the meshes, as raw bytes',
 			explain:
-				'Two separate socket messages, one per material group. They carry raw bytes rather than JSON, so the mesh data travels as-is — the cloud path has to encode the same bytes as text to fit them in a response body, which makes them a third larger.',
-			payload: `SLVA · v1 · [JSON metadata][compressed geometry]
-frame 1 of 2 — 41 KB
-frame 2 of 2 — 12 KB`,
-			transform: 'count reached — parse, scale to model units, hand to the viewer'
+				'Two separate socket messages, one per display batch. They carry raw bytes rather than JSON, so the mesh data travels as-is.',
+			payload: `SLVM · [object table][materials][compressed geometry]
+frame 1 of 2 · 41 KB
+frame 2 of 2 · 12 KB`,
+			transform: 'count reached: parse, scale to model units, hand to the viewer'
 		}
 	];
 
-	// The two ordering hazards a push transport has and a request/response one does
-	// not. Both are real handling in websocket-solve-driver.ts, not hypotheticals.
+	// The ordering hazards a push transport has and a request/response one does not.
+	// All are real handling in websocket-solve-driver.ts, not hypotheticals.
 	const HAZARDS = [
 		{
 			case: 'A mesh arrives before the summary that describes it',
@@ -87,7 +87,7 @@ frame 2 of 2 — 12 KB`,
 		{
 			case: 'A newer solve lands while the old one is still being read',
 			handling:
-				'Each set of results is numbered as it arrives. Reading the meshes takes time, and finished meshes are only drawn if nothing newer has arrived meanwhile — so slow old geometry can never overwrite what is on screen.'
+				'Each set of results is numbered as it arrives. Finished meshes are only drawn if nothing newer has arrived meanwhile, so slow old geometry can never overwrite what is on screen.'
 		},
 		{
 			case: 'Two value updates in quick succession',
@@ -147,8 +147,8 @@ frame 2 of 2 — 12 KB`,
 	<div class="border-border bg-muted rounded-md border p-3">
 		<p class="text-sm font-semibold">What can arrive out of order</p>
 		<p class="text-muted-foreground mt-1.5 text-xs leading-relaxed">
-			Nothing pairs a reply to a request here, and nothing can be cancelled — a newer value simply
-			supersedes an older one. That buys low latency and costs three pieces of ordering logic.
+			Nothing pairs a reply to a request here: a newer value simply supersedes an older one. Three
+			cases need ordering logic.
 		</p>
 		<dl class="border-border divide-border mt-3 divide-y rounded-md border">
 			{#each HAZARDS as h (h.case)}

@@ -133,12 +133,22 @@ async function runSolve(
 }
 
 const SOLVE_CALLS = [
+	'getMe',
 	'getDefinitions',
 	'getDefinitionsByGuid',
 	'getDefinitionsByGuidSchema',
 	'getDefinitionsByGuidVersionsByVersionIdSchema',
 	'postDefinitionsByGuidSolve'
 ];
+
+async function stashOwner(api: UntypedApi, signal?: AbortSignal): Promise<string> {
+	const identity = (await api.call('getMe', { signal })) as {
+		userId?: string;
+		actingOrgId?: string;
+	};
+	if (!identity.userId) throw new Error('Unable to verify the caller for this result.');
+	return JSON.stringify([identity.userId, identity.actingOrgId ?? null]);
+}
 
 // ============================================================================
 // Inventory: what a definition needs from its Compute server
@@ -679,7 +689,8 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 		output: SolveOutput,
 		calls: SOLVE_CALLS,
 		ui: { resourceUri: SOLVE_VIEW_URI },
-		async run(api, { definition, values, version, detail }, { signal, apps }) {
+		async run(api, { definition, values, version, detail }, { signal }) {
+			const owner = await stashOwner(api, signal);
 			const { guid, schema, res, resolved } = await runSolve(
 				api,
 				definition,
@@ -696,29 +707,30 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 			// Held for the 3D view and for selva_capture_preview, so neither solves again.
 			const solveId = await stash.put({
 				kind: 'solve',
+				owner,
 				name: schema.name,
 				contentType: 'application/json',
 				data: jsonBytes(res)
 			});
 			const text = `${summary.text}\nSolve id ${solveId}: selva_capture_preview draws it without solving again, for an hour.`;
 			const structured = { ...summary.structured, solveId };
-			const meta = apps
-				? {
-						[SOLVE_VIEW_KEY]: {
-							title: schema.name,
-							look: schema.viewerOptions?.look,
-							background: schema.viewerOptions?.backgroundColor ?? DEFAULT_BACKGROUND,
-							camera: schema.viewerOptions?.camera,
-							load: { tool: 'selva_solve_geometry', arguments: { token: solveId } },
-							form: {
-								tool: 'selva_solve',
-								arguments: { definition: guid, ...(version && { version }) },
-								valuesKey: 'values',
-								inputs: viewInputs(schema, values, solvedOptions(schema, res.values ?? []))
-							}
-						} satisfies SolveViewData
+			// Always sent, not gated on `apps`: Claude renders the view on clients whose
+			// declared capabilities omit MCP Apps, and without this the view shows only the text.
+			const meta = {
+				[SOLVE_VIEW_KEY]: {
+					title: schema.name,
+					look: schema.viewerOptions?.look,
+					background: schema.viewerOptions?.backgroundColor ?? DEFAULT_BACKGROUND,
+					camera: schema.viewerOptions?.camera,
+					load: { tool: 'selva_solve_geometry', arguments: { token: solveId } },
+					form: {
+						tool: 'selva_solve',
+						arguments: { definition: guid, ...(version && { version }) },
+						valuesKey: 'values',
+						inputs: viewInputs(schema, values, solvedOptions(schema, res.values ?? []))
 					}
-				: undefined;
+				} satisfies SolveViewData
+			};
 			if (detail !== 'full') return { text, structured, meta };
 			const response = { ...res, values: res.values?.filter((t) => !isPlumbing(t)) };
 			return { text, structured: { ...structured, response }, meta };
@@ -730,11 +742,10 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 		title: 'Solve geometry',
 		description: "A solve's geometry, for its 3D view.",
 		input: z.object({ token: z.string() }),
-		// Reads no API: the response is in the stash. `calls` must name one, and every key holds `read`.
 		calls: ['getMe'],
 		ui: { resourceUri: SOLVE_VIEW_URI, visibility: ['app'] },
-		async run(_api, { token }) {
-			const held = await stash.get(token, 'solve');
+		async run(api, { token }, { signal }) {
+			const held = await stash.get(token, 'solve', await stashOwner(api, signal));
 			if (!held) throw new Error('This solve’s geometry has expired. Solve again to see it.');
 			return {
 				text: 'Geometry.',
@@ -813,11 +824,12 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 			const { definition, solve, values, version, views, cameras, sheet, hide, cutaway, fit } =
 				args;
 			const { look, width, height, grid } = args;
+			const owner = await stashOwner(api, signal);
 			let schema: UISchema;
 			let res: SolveResponse;
 			if (solve) {
 				const guid = await resolveDefinition(api, definition, signal);
-				const held = await stash.get(solve, 'solve');
+				const held = await stash.get(solve, 'solve', owner);
 				if (!held) {
 					throw new Error(
 						'That solve id has expired or is unknown. Leave `solve` out to solve `values` again.'
@@ -873,6 +885,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 			for (const [i, image] of capture.images.entries()) {
 				const previewId = await stash.put({
 					kind: 'preview',
+					owner,
 					name: `${schema.name}.png`,
 					contentType: 'image/png',
 					data: new Uint8Array(Buffer.from(image.png, 'base64'))
@@ -1098,13 +1111,13 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 			.refine((a) => !!a.previewId !== !!a.image, {
 				message: 'Pass either previewId or image.'
 			}),
-		calls: ['getDefinitions', 'postDefinitionsByGuidImage', 'getDefinitionsByGuidImage'],
+		calls: ['getMe', 'getDefinitions', 'postDefinitionsByGuidImage', 'getDefinitionsByGuidImage'],
 		async run(api, { definition, previewId, image, mimeType }, { signal }) {
 			const guid = await resolveDefinition(api, definition, signal);
 			let bytes: Uint8Array;
 			let type: string;
 			if (previewId) {
-				const held = await stash.get(previewId, 'preview');
+				const held = await stash.get(previewId, 'preview', await stashOwner(api, signal));
 				if (!held) throw new Error('That preview has expired. Call selva_capture_preview again.');
 				bytes = held.data;
 				type = held.contentType;

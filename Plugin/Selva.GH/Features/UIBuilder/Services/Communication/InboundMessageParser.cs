@@ -311,6 +311,14 @@ public sealed class InboundMessageParser
                         }
                         : InboundMessage.Of(InboundKind.MissingField, msgType);
 
+                case "readAppIcon":
+                    {
+                        var requestId = RequestIdOf(jObj);
+                        return requestId == null
+                            ? InboundMessage.Of(InboundKind.MissingField, msgType)
+                            : new InboundMessage { Kind = InboundKind.ReadAppIcon, MessageType = msgType, RequestId = requestId };
+                    }
+
                 case "exportApp":
                     {
                         var requestId = RequestIdOf(jObj);

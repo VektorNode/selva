@@ -9,7 +9,8 @@ name: Release
 # Setup this depends on:
 # - npm Trusted Publisher entry per package (repo VektorNode/selva + release.yml),
 #   for EVERY package in `node scripts/release/publishable-packages.mjs --list`. Missing
-#   entries fail with a misleading 404.
+#   entries fail with a misleading 404. Each entry also needs "Allow npm dist-tag"
+#   enabled, or the `beta` tag stays behind a stable release (a warning, not a failure).
 # - `id-token: write`, or the OIDC exchange is anonymous and 404s.
 # - npm >= 11.5.1 (upgraded below); the Node 20 bundle can't do OIDC.
 # - NO NPM_TOKEN secret — its presence overrides OIDC and breaks publishing.
@@ -370,6 +371,18 @@ jobs:
           commit-message: 'chore: version packages'
           pr-title: 'chore: version packages'
           github-token: ${{ steps.bot.outputs.token || secrets.GITHUB_TOKEN }}
+
+      # A stable publish moves `latest` only, so `beta` kept naming the prerelease
+      # the stable was cut from: Beta installs stopped updating, and switching to
+      # Beta offered a downgrade. Runs after the publish, so its npm can be newer
+      # than the one pinned above: dist-tags over OIDC need >= 11.21.0, plus
+      # "Allow npm dist-tag" on each package's trusted publisher. Warns, never
+      # fails: the release has landed.
+      - name: Move beta dist-tags up to the stable release
+        if: steps.changesets.outputs.published == 'true'
+        run: |
+          npm install -g npm@11.21.0
+          node scripts/release/advance-beta-tags.mjs
 
   # After a stable publish, main holds versions beta has never seen. Merging them
   # back and re-entering pre mode by hand is where releases went wrong: a squash

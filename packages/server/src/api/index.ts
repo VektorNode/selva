@@ -80,7 +80,10 @@ export {
 	CreateInviteBodySchema,
 	OrgComputePatchBodySchema,
 	UpdateOrgMemberBodySchema,
-	CreateApiTokenBodySchema
+	CreateApiTokenBodySchema,
+	CreateGroupBodySchema,
+	UpdateGroupBodySchema,
+	SetGroupMembersBodySchema
 } from './bodies.js';
 export {
 	ShareLinkResponseSchema,

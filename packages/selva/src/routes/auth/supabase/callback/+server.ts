@@ -44,7 +44,7 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 	await bootstrapUserSession(result.user, hasSetupProof(cookies));
 
 	setSessionCookie(cookies, result.sessionToken);
-	setRefreshCookie(cookies, result.refreshToken);
+	if (result.refreshToken) setRefreshCookie(cookies, result.refreshToken);
 
 	// Same-origin only — `//evil.com` and `/\evil.com` would otherwise pass.
 	const dest = safeRedirectTarget(url.searchParams.get('redirectTo'), '/library');

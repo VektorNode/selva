@@ -31,7 +31,7 @@ test('a limit below the compute request cap is flagged', () => {
 });
 
 test('a value adapter-node throws on is red, not silently accepted', () => {
-	for (const bad of ['Infinity', 'lots', '256MB!', '-1']) {
+	for (const bad of ['lots', '256MB!', '-1', 'infinity']) {
 		const r = checkBodySizeLimit({ BODY_SIZE_LIMIT: bad });
 		assert.equal(r.severity, 'red', `${bad} should be rejected`);
 	}
@@ -57,9 +57,14 @@ test('"256mb" is NaN to adapter-node, so the app throws on boot', () => {
 });
 
 test('unparseable values return null rather than NaN', () => {
-	for (const bad of ['', '   ', 'Infinity', 'abc', '12.5MB']) {
+	for (const bad of ['', '   ', 'abc', '12.5MB']) {
 		assert.equal(parseBodySizeLimit(bad), null, `${JSON.stringify(bad)} should be null`);
 	}
+});
+
+test('Infinity is no limit to adapter-node, so it clears the cap', () => {
+	assert.equal(parseBodySizeLimit('Infinity'), Infinity);
+	assert.equal(checkBodySizeLimit({ BODY_SIZE_LIMIT: 'Infinity' }).severity, 'green');
 });
 
 test('a fractional suffix value is honoured — Number, not parseInt', () => {

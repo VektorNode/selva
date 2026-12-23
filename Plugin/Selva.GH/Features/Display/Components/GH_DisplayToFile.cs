@@ -17,7 +17,7 @@ public class GH_DisplayToFile : GH_Component
 {
     public GH_DisplayToFile()
         : base("Display To File", "D2F",
-            "Saves a Web Display payload to a Selva mesh file (.slvm) on disk for fast reuse (no re-meshing on reload).",
+            "Saves a Web Display payload to a .slvm file, which reloads without re-meshing.",
             "Selva", "Display")
     {
     }
@@ -31,14 +31,14 @@ public class GH_DisplayToFile : GH_Component
         pManager.AddParameter(new Param_WebDisplay("Web Display", "WD",
             "Web Display payload from the Display component", "Selva", "Display", GH_ParamAccess.item));
         pManager.AddTextParameter("Path", "P",
-            "Absolute path to write the mesh file to (.slvm is added when missing)",
+            "Absolute path; .slvm is added when missing",
             GH_ParamAccess.item);
-        pManager.AddBooleanParameter("Write", "W", "Set to true to write the file", GH_ParamAccess.item, false);
+        pManager.AddBooleanParameter("Write", "W", "True writes the file", GH_ParamAccess.item, false);
     }
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddTextParameter("Path", "P", "The path the mesh file was written to", GH_ParamAccess.item);
+        pManager.AddTextParameter("Path", "P", "Target path, with .slvm added", GH_ParamAccess.item);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)

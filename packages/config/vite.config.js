@@ -30,6 +30,7 @@ export function createViteConfig({ kit, ...overrides } = {}) {
 					'@selvajs/local-provider',
 					'@selvajs/supabase-provider',
 					'@selvajs/header-auth-provider',
+					'@selvajs/entra-provider',
 					'@selvajs/schemas',
 					'@selvajs/ui'
 				]

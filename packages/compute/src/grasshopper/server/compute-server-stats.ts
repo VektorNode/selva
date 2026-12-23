@@ -139,8 +139,8 @@ export default class ComputeServerStats {
 	/**
 	 * Check if the server is online.
 	 *
-	 * This is a single-sample probe: it returns `true` only on a 2xx or a redirect
-	 * from the proxy liveness root `/`, and `false` for every other outcome (4xx/5xx,
+	 * This is a single-sample probe (see {@link probeServer}): it returns `true` only on a 2xx
+	 * or a redirect, and `false` for every other outcome (4xx/5xx,
 	 * network error, or timeout). A cold or briefly-busy-but-up server can therefore
 	 * read as offline — callers that gate on this (e.g. client construction)
 	 * should retry rather than treat a single `false` as authoritative.
@@ -163,6 +163,9 @@ export default class ComputeServerStats {
 	 * a 401 from a proxy that requires an API key is a misconfiguration, not an
 	 * offline server. Same single-sample caveat as {@link isServerOnline}.
 	 *
+	 * On a rhino.compute proxy it neither starts children nor resets the idle clock, so it is safe
+	 * to poll.
+	 *
 	 * @param timeoutMs - Abort the probe after this many ms (default: 5000).
 	 *   Pass `0` to disable the timeout.
 	 * @param signal - Cancels the probe, which then reports the abort as its `error`.
@@ -175,12 +178,22 @@ export default class ComputeServerStats {
 	): Promise<{ online: boolean; status?: number; error?: string }> {
 		this.ensureNotDisposed();
 
-		// The rhino.compute proxy has no `/healthcheck` route; its real liveness
-		// signal is `GET /`, which returns "compute.rhino3d running". Probing an
-		// unknown path would instead be forwarded to a child and only tells us the
-		// proxy can reach one. Some builds redirect `/` to rhino3d.com instead:
-		// answering with a redirect is alive.
-		const url = `${this.serverUrl}/`;
+		// `GET /` on the rhino.compute proxy starts its child pool and resets the idle clock that shuts
+		// children down, so probing it keeps an idle server billing. The proxy answers `/idlespan`
+		// itself and touches neither. A server without it (compute.geometry run directly) answers 404,
+		// and has no pool for `/` to start.
+		const probe = await this.probePath('/idlespan', timeoutMs, signal);
+		return probe.status === 404 ? this.probePath('/', timeoutMs, signal) : probe;
+	}
+
+	// Any route the proxy doesn't answer itself is forwarded to a child, and only says the proxy can
+	// reach one. A redirect is alive: some builds redirect `/` to rhino3d.com.
+	private async probePath(
+		path: string,
+		timeoutMs: number,
+		signal?: AbortSignal
+	): Promise<{ online: boolean; status?: number; error?: string }> {
+		const url = `${this.serverUrl}${path}`;
 
 		try {
 			const response = await this.fetchWithTimeout(url, { method: 'GET', signal }, timeoutMs);
@@ -261,6 +274,8 @@ export default class ComputeServerStats {
 	/**
 	 * Get the server version information.
 	 *
+	 * The proxy forwards this to a child: it starts one when none runs and resets the idle clock.
+	 *
 	 * @returns Version object with rhino, compute, and git_sha, or null if unavailable
 	 */
 	public async getVersion(): Promise<ServerVersion | null> {
@@ -287,6 +302,8 @@ export default class ComputeServerStats {
 	 * `/plugins/rhino/installed`. Plugins that ship with Rhino / are core
 	 * libraries are excluded by the server.
 	 *
+	 * The proxy forwards this to a child: it starts one when none runs and resets the idle clock.
+	 *
 	 * @param kind - `'gh'` for Grasshopper add-ons (default) or `'rhino'` for Rhino plugins.
 	 * @returns Map of plugin name to version, or `null` on failure.
 	 *
@@ -305,8 +322,7 @@ export default class ComputeServerStats {
 	}
 
 	/**
-	 * Get comprehensive server statistics.
-	 * Fetches all available server information in parallel.
+	 * Liveness, the child count, and the version while children run. Never starts a child.
 	 *
 	 * @returns Object containing server status and available stats
 	 */
@@ -319,12 +335,10 @@ export default class ComputeServerStats {
 			return { isOnline: false };
 		}
 
-		// Passive child count — never spawn from a stats read, or merely viewing
-		// server health would wake (and bill) an idle server.
-		const [version, activeChildren] = await Promise.all([
-			this.getVersion(),
-			this.getActiveChildren({ initialize: false })
-		]);
+		// Never wake (and bill) an idle server from a stats read: the proxy forwards `/version` to a
+		// child, starting one when none runs, so it is read only while children already run.
+		const activeChildren = await this.getActiveChildren({ initialize: false });
+		const version = activeChildren === 0 ? null : await this.getVersion();
 
 		return {
 			isOnline: true,

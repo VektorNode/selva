@@ -1,5 +1,41 @@
 import { describe, it, expect } from 'vitest';
-import { liveOwnerKey, solveEndedKind } from '../liveSolve.server';
+import { env } from '#lib/server/env.js';
+import { getSolveEventBus } from '../bus.server';
+import { bindLiveSolve, liveOwnerKey, solveEndedKind } from '../liveSolve.server';
+
+describe('bindLiveSolve', () => {
+	it.each([
+		[undefined, undefined, undefined],
+		[undefined, 'https://public.selva.test', 'https://public.selva.test'],
+		['http://compute-callback.test/', 'https://public.selva.test', 'http://compute-callback.test']
+	])(
+		'uses the configured callback origin and preserves lifecycle events (%s, %s)',
+		(callback, origin, expected) => {
+			const previousCallback = env.SELVA_EVENT_CALLBACK_ORIGIN;
+			const previousOrigin = env.ORIGIN;
+			const events: string[] = [];
+			const ownerKey = 'user:u1';
+			const streamId = 'test-live-solve';
+			const close = getSolveEventBus().openStream(streamId, ownerKey, (event) =>
+				events.push(event.type)
+			);
+			try {
+				env.SELVA_EVENT_CALLBACK_ORIGIN = callback;
+				env.ORIGIN = origin;
+				const live = bindLiveSolve({ ownerKey, streamId, tokenTtlMs: 60_000 });
+				live.end('ok');
+				expect(events).toEqual(['solveStarted', 'solveEnded']);
+				expect(live.selvaEvents?.url).toBe(
+					expected ? `${expected}/api/v1/solve-events/${live.selvaEvents?.solveId}` : undefined
+				);
+			} finally {
+				close?.();
+				env.SELVA_EVENT_CALLBACK_ORIGIN = previousCallback;
+				env.ORIGIN = previousOrigin;
+			}
+		}
+	);
+});
 
 describe('liveOwnerKey', () => {
 	it('is the user, and nothing for a caller without one', () => {

@@ -17,6 +17,7 @@ export {
 } from './api-token-codec.js';
 export {
 	canHoldApiTokens,
+	refuseAllApiTokens,
 	type ApiTokenHolderOptions,
 	type ApiTokenHolderPolicy
 } from './api-token-holder.js';

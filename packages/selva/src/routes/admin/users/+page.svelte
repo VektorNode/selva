@@ -161,16 +161,10 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<SectionHeader
-		eyebrow={areaLabel('admin')}
-		title="People"
-		description={data.users === null
-			? 'The current auth provider does not expose a user store. Configure DATA_PATH (local provider) or check your provider wiring.'
-			: `${data.users.length} ${data.users.length === 1 ? 'person' : 'people'} on this instance. Open someone to see every org, project and grant they hold.`}
-	>
+	<SectionHeader eyebrow={areaLabel('admin')} title="People">
 		{#snippet actions()}
 			{#if data.users !== null}
-				{#if data.editableOrg}
+				{#if data.editableOrg?.allowsInvites}
 					<Button
 						onclick={() => (showInviteForm = !showInviteForm)}
 						variant={showInviteForm ? 'outline' : 'default'}
@@ -197,6 +191,7 @@
 			actorRole={data.editableOrg.actorRole}
 			mailConfigured={data.editableOrg.mailConfigured}
 			inviteeSetsCredentials={data.editableOrg.inviteeSetsCredentials}
+			allowsInvites={data.editableOrg.allowsInvites}
 			bind:showForm={showInviteForm}
 		/>
 	{/if}
@@ -208,8 +203,8 @@
 					<p class="text-sm font-medium">New user</p>
 					<Input type="email" placeholder="Email" bind:value={newEmail} />
 					<p class="text-muted-foreground text-xs">
-						This user will authenticate via {data.provider.name}. No password is stored. They join
-						the active organization as a <span class="font-mono">member</span>.
+						They sign in via {data.provider.name} and join the active organization as a
+						<span class="font-mono">member</span>.
 					</p>
 					{#if data.isPlatformAdmin}
 						<div>
@@ -246,7 +241,7 @@
 					{/snippet}
 				</EmptyState>
 			{:else if data.users.length === 0}
-				<EmptyState title="No users yet" description="Add your first user above." />
+				<EmptyState title="No users yet" />
 			{:else}
 				<div class="flex flex-wrap items-center gap-2">
 					<div class="relative min-w-60 flex-1">
@@ -315,7 +310,7 @@
 				{/if}
 
 				{#if visibleUsers.length === 0}
-					<EmptyState title="No matching people" description="Adjust or clear the filters above." />
+					<EmptyState title="No matching people" />
 				{:else}
 					<div class="@container/people divide-y overflow-hidden rounded-lg border">
 						<!-- The spacers match each row's avatar and chevron so the columns line up. -->

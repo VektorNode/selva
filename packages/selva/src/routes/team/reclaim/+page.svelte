@@ -55,17 +55,13 @@
 	<SectionHeader
 		eyebrow={areaLabel('team')}
 		title="Reclaim project"
-		description="Take co-ownership of any project in this organization. Reclaiming does not demote the existing owner — it adds you alongside them. Recorded in the audit log."
+		description="Add yourself as a co-owner of any project in this organization. Existing owners keep their role."
 	/>
 
 	<Card.Root>
 		<Card.Content>
 			{#if data.projects.length === 0}
-				<EmptyState
-					icon={FolderOpen}
-					title="No projects"
-					description="No projects exist in this organization yet."
-				/>
+				<EmptyState icon={FolderOpen} title="No projects" />
 			{:else}
 				<DataTable
 					rows={data.projects}
@@ -116,8 +112,8 @@
 			<AlertDialog.Title>Reclaim this project?</AlertDialog.Title>
 			<AlertDialog.Description>
 				{#if confirming}
-					You'll be added as a co-owner of <strong>{confirming.name}</strong>. The existing owner is
-					not demoted. This action is recorded in the audit log.
+					You'll become a co-owner of <strong>{confirming.name}</strong>. This is recorded in the
+					audit log.
 				{/if}
 			</AlertDialog.Description>
 		</AlertDialog.Header>

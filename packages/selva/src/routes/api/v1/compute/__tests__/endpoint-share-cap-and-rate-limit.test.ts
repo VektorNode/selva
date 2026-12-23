@@ -51,6 +51,18 @@ function solveBody(guid: string) {
 	return { inputs: [], values: {}, definitionUrl: `local:${guid}` };
 }
 
+it('rejects remote definitions when the instance has not opted in', async () => {
+	tp = await freshProviders();
+	const { alice } = await seedAcme(tp);
+	const res = await call(POST, {
+		locals: await actAs(tp, alice.id),
+		url: 'http://test.local/api/v1/compute',
+		body: { inputs: [], values: {}, definitionUrl: 'https://example.invalid/definition.gh' }
+	});
+	expect(res.status).toBe(403);
+	expect(JSON.stringify(res.json)).toContain('Remote definitions are disabled');
+});
+
 describe('POST /api/v1/compute — share-link solve cap', () => {
 	it('rejects a share-token solve that is already AT maxSolves with 429', async () => {
 		tp = await freshProviders({ flags: { ENABLE_SHARING: true } });

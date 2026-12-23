@@ -167,11 +167,9 @@ pnpm dev:plugin             # plugin-ui dev server (http://localhost:5173)
 pnpm dev:plugin:mock        # same, against a fake Grasshopper (no Rhino)
 pnpm dev:selva              # Selva app, your own .env and .selva-data
 
-# Throwaway setups for testing, all in scripts/develop/LOCAL.md. <auth> = local|supabase|header;
-# both take --data, --storage, --tenancy, --examples.
-pnpm dev:<auth>             # dev server pinned to a provider (:5273)
-pnpm run stage <auth>       # real install in Docker under pm2 + Caddy, self-updates (:8180).
-                            # `run` is required: pnpm 11 has a built-in `stage`.
+# The one throwaway setup, seeded with a fictional company: scripts/develop/LOCAL.md.
+pnpm sandbox <provider>     # local|supabase|header|entra, hot reload (:5273)
+pnpm sandbox <p> --docker   # real install in Docker under pm2 + Caddy, self-updates (:8180)
 pnpm compute:local          # Rhino.Compute as the GCP server runs it (:6510)
 
 pnpm run build:plugin       # production .gha with embedded web assets

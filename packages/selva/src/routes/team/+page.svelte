@@ -36,9 +36,7 @@
 	<SectionHeader
 		eyebrow={areaLabel('team')}
 		title={data.org ? data.org.name : 'No active organization'}
-		description={data.org
-			? `Workspace for ${data.org.name}. Manage members, projects, and team-wide settings.`
-			: 'Switch to an organization from the user menu to see team details.'}
+		description={data.org ? undefined : "You aren't in an organization."}
 	/>
 
 	{#if data.org}

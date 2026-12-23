@@ -313,7 +313,27 @@ export function setEnvValues(text, updates) {
 		if (value === undefined || value === null) continue;
 		out.push(`${key}=${encodeEnvValue(value)}`);
 	}
-	return out.length === 0 ? '' : `${out.join('\n')}\n`;
+	const next = out.length === 0 ? '' : `${out.join('\n')}\n`;
+	assertEditReadsBack(text, next, updates);
+	return next;
+}
+
+// The edit is line-based, Node's parser is not: `K= ` swallows the next line
+// as K's value, and a quoted value can span lines that look like `KEY=`. So
+// read the result back the way the app will and refuse anything unintended.
+function assertEditReadsBack(before, after, updates) {
+	const was = parseEnv(before);
+	const is = parseEnv(after);
+	for (const key of new Set([...Object.keys(was), ...Object.keys(is), ...Object.keys(updates)])) {
+		const want = Object.hasOwn(updates, key) ? updates[key] : was[key];
+		const expected = want === undefined || want === null ? undefined : String(want);
+		if (is[key] !== expected) {
+			throw new Error(
+				`Refusing to write .env: the edit would change how ${key} reads. ` +
+					'Look for a line with only spaces after `=`, or an unclosed quote, near it.'
+			);
+		}
+	}
 }
 
 function keyOfLine(line) {
@@ -333,19 +353,22 @@ function keyOfLine(line) {
  * | 'dropped']` per line acted on. Empty means the file was already current.
  */
 export function renameEnvKeys(text, renames) {
-	const present = new Set(Object.keys(parseEnv(text)));
+	// Blank counts as unset, as the server reads it: the old name still carries the value.
+	const parsed = parseEnv(text);
+	const present = new Set(Object.keys(parsed).filter((k) => parsed[k].trim() !== ''));
+	// A blank new-name line the rename replaces: left in, Node would read it over the renamed one.
+	const replaced = new Set(
+		Object.keys(parsed)
+			.filter((k) => Object.hasOwn(renames, k) && !present.has(renames[k]))
+			.map((k) => renames[k])
+	);
 	const changes = [];
 	const out = [];
 
 	for (const line of text.split(/\r?\n/)) {
-		const stripped = line.trim();
-		const eq = stripped.indexOf('=');
-		if (!stripped || stripped.startsWith('#') || eq === -1) {
-			out.push(line);
-			continue;
-		}
-		const key = stripped.slice(0, eq).trim();
-		const newName = renames[key];
+		const key = keyOfLine(line);
+		if (key !== null && replaced.has(key)) continue;
+		const newName = key !== null && Object.hasOwn(renames, key) ? renames[key] : undefined;
 		if (!newName) {
 			out.push(line);
 			continue;
@@ -364,14 +387,21 @@ export function renameEnvKeys(text, renames) {
 /**
  * Quote a value so Node's parser reads it back unchanged. Node does not
  * unescape `\"` inside double quotes, so `JSON.stringify` corrupts JSON values,
- * and an unquoted `#` starts a comment. Single quotes are literal, so they come
- * first; the other two quote kinds cover values that contain them.
+ * and an unquoted `#` starts a comment. Single quotes and backticks are
+ * literal; double quotes expand `\n`, so they come last and never hold one.
  */
 export function encodeEnvValue(value) {
 	const s = String(value);
+	// Node drops a quoted \r, and a newline ends an unquoted value.
+	if (/[\r\n]/.test(s)) throw new Error('Multi-line .env values are not supported');
 	if (s === '') return "''";
 	if (!/[\s"'`#\\]/.test(s)) return s;
-	if (s.includes('\n')) throw new Error('Multi-line .env values are not supported');
-	for (const q of ["'", '"', '`']) if (!s.includes(q)) return `${q}${s}${q}`;
-	throw new Error('Value contains every quote character and cannot be written to .env');
+	for (const q of ["'", '`', '"']) {
+		if (!s.includes(q) && !(q === '"' && s.includes('\\n'))) return `${q}${s}${q}`;
+	}
+	// Unquoted, Node reads to the line end, trimmed, cut at `#`.
+	if (s === s.trim() && !s.includes('#') && !/^["'`]/.test(s)) return s;
+	throw new Error(
+		'Value cannot be written to .env: it needs quoting and contains every quote kind'
+	);
 }

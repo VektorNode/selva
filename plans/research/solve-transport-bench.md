@@ -53,10 +53,10 @@ Mesh size; a PDF was left out because its cost is the drawing, not the transport
   Selva's caches and its gzip are all in the path. It adds Selva's own timings from the response
   (solve, serialize, gzip, total) and the routing outcome from compute's Debug log.
 - **Browser timing.** The time from an input change until the viewer has drawn, through Playwright
-  against `dev:local`. The server-side rows can't see download, parse and mesh decode. On the
+  against a local sandbox. The server-side rows can't see download, parse and mesh decode. On the
   gridshell, that unseen part was about 2.5 s of the 6.
 
-Captures hold input values, so they stay out of git. Run on `dev:local` data.
+Captures hold input values, so they stay out of git. Run on local sandbox data.
 
 ## Scenarios
 

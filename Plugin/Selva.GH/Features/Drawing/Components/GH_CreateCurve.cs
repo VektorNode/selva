@@ -44,7 +44,7 @@ public class GH_CreateCurve : GH_Component
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
         pManager.AddCurveParameter("Curve", "C", "Input curve", GH_ParamAccess.item);
-        pManager.AddParameter(new Param_PathStyle("Style", "S", "Path style (use Path Style component)", "Selva", "Elements", GH_ParamAccess.item));
+        pManager.AddParameter(new Param_PathStyle("Style", "S", "From Path Style. Empty draws a black outline.", "Selva", "Elements", GH_ParamAccess.item));
 
         pManager[1].Optional = true;
     }

@@ -1,13 +1,10 @@
 <script lang="ts">
 	import { areaLabel } from '#lib/settings-area.js';
-	import { page } from '$app/state';
 	import { Card, SectionHeader } from '@selvajs/ui';
 	import { Users, Server, LayoutDashboard, Package, Building2 } from '@lucide/svelte';
 	import StatCard from '#lib/components/StatCard.svelte';
 	import AssetUpload from '#lib/components/AssetUpload.svelte';
 	import type { PlatformPermission } from '@selvajs/platform';
-
-	const brandName = $derived(page.data.branding.name);
 
 	interface PageData {
 		stats: { users: number | null };
@@ -46,7 +43,7 @@
 				href: '/admin/compute',
 				icon: Server,
 				value: 'Compute',
-				label: 'Servers, status & config',
+				label: 'Servers and status',
 				show: can('manage_compute')
 			},
 			{
@@ -65,11 +62,7 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<SectionHeader
-		eyebrow={areaLabel('admin')}
-		title="General"
-		description="At-a-glance health of this {brandName} instance — users, compute, and content."
-	/>
+	<SectionHeader eyebrow={areaLabel('admin')} title="General" />
 
 	<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 		{#each tiles as tile (tile.href)}
@@ -83,7 +76,7 @@
 			kind="logo"
 			url={data.org.assets.logo ?? null}
 			title="Company logo"
-			description="Upload a logo to reuse across {brandName}. Shown in the viewer header; more surfaces will pick it up."
+			description="Shown in the viewer header."
 		/>
 	{/if}
 

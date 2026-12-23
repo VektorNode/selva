@@ -148,6 +148,37 @@ test('installing the boot unit runs pm2 startup through sudo, then saves', () =>
 	);
 });
 
+// A second install with its own daemon. pm2 names every unit `pm2-<user>`, so
+// without its own name it would overwrite the default daemon's unit, which then
+// resurrects ~/.pm2 through this install's pm2 while its own daemon never comes back.
+test('a daemon under its own PM2_HOME gets its own boot unit', () => {
+	const privileged = [];
+	const base = fakeEnv({
+		// The default daemon's unit exists and names another install's pm2.
+		files: ['/home/selva/.pm2-test/dump.pm2', UNIT, LOCAL_PM2],
+		unit: 'ExecStart=/home/selva/selva/node_modules/pm2/bin/pm2 resurrect',
+		runPrivileged: (cmd, args) => {
+			privileged.push([cmd, ...args].join(' '));
+			return { ok: true, blocked: false, status: 0, command: 'sudo …' };
+		}
+	});
+	const env = {
+		...base,
+		env: () => ({ USER: 'selva', PATH: '', PM2_HOME: '/home/selva/.pm2-test' })
+	};
+	const checks = checkBootPersistence(DIR, env);
+
+	assert.equal(checks[1].severity, 'yellow', 'the default unit is not this daemon’s');
+	assert.match(
+		checks[1].line,
+		/PM2_HOME=\/home\/selva\/\.pm2-test .* --service-name pm2-selva-pm2-test/
+	);
+	checks[1].fix.run();
+	assert.match(privileged[0], /PM2_HOME=\/home\/selva\/\.pm2-test/);
+	assert.match(privileged[0], /--service-name pm2-selva-pm2-test/);
+	assert.doesNotMatch(privileged[0], /--hp/, '--hp would make pm2 resurrect ~/.pm2');
+});
+
 test('a blocked escalation prints the command instead of half-applying it', () => {
 	// No sudo, or no TTY to answer for it. The operator has to run it elsewhere,
 	// so the exact line matters more than the failure.

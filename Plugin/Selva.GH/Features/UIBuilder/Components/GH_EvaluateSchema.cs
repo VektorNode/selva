@@ -15,7 +15,7 @@ public class GH_EvaluateSchema : GH_Component
 {
     public GH_EvaluateSchema()
         : base("Evaluate Schema", "EvalSchema",
-            "Inspects a UI Schema and provides detailed information and raw JSON",
+            "Summarizes a UI Schema and outputs its JSON",
             "Selva", "UI")
     {
     }
@@ -34,8 +34,8 @@ public class GH_EvaluateSchema : GH_Component
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddTextParameter("Info", "I", "Human-readable summary of the schema", GH_ParamAccess.item);
-        pManager.AddTextParameter("JSON", "J", "Raw JSON representation of the schema", GH_ParamAccess.item);
+        pManager.AddTextParameter("Info", "I", "Text summary of the schema", GH_ParamAccess.item);
+        pManager.AddTextParameter("JSON", "J", "The schema as JSON", GH_ParamAccess.item);
         pManager.AddIntegerParameter("Input Count", "IC", "Number of inputs in the schema", GH_ParamAccess.item);
         pManager.AddIntegerParameter("Output Count", "OC", "Number of outputs in the schema", GH_ParamAccess.item);
     }

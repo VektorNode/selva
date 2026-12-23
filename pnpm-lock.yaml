@@ -21,9 +21,6 @@ catalogs:
     '@fontsource-variable/hanken-grotesk':
       specifier: ^5.3.0
       version: 5.3.0
-    '@iconify/svelte':
-      specifier: ^5.2.4
-      version: 5.2.4
     '@lucide/svelte':
       specifier: ^1.77.0
       version: 1.77.0
@@ -87,6 +84,9 @@ catalogs:
     fflate:
       specifier: ^0.8.2
       version: 0.8.3
+    jose:
+      specifier: ^6.2.18
+      version: 6.2.18
     lucide:
       specifier: ^1.77.0
       version: 1.77.0
@@ -195,6 +195,9 @@ importers:
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.15.0(jiti@2.7.0)(supports-color@10.2.2))
+      '@selvajs/entra-provider':
+        specifier: workspace:*
+        version: link:packages/providers/entra
       '@selvajs/header-auth-provider':
         specifier: workspace:*
         version: link:packages/providers/header-auth
@@ -449,9 +452,6 @@ importers:
 
   packages/plugin-ui:
     dependencies:
-      '@iconify/svelte':
-        specifier: 'catalog:'
-        version: 5.2.4(svelte@5.57.3(@typescript-eslint/types@8.73.0))
       '@selvajs/schemas':
         specifier: workspace:*
         version: link:../schemas
@@ -519,6 +519,31 @@ importers:
       ws:
         specifier: 'catalog:'
         version: 8.23.0
+
+  packages/providers/entra:
+    dependencies:
+      '@selvajs/local-provider':
+        specifier: workspace:*
+        version: link:../local
+      '@selvajs/platform':
+        specifier: workspace:*
+        version: link:../../platform
+      jose:
+        specifier: 'catalog:'
+        version: 6.2.18
+    devDependencies:
+      '@selvajs/config':
+        specifier: workspace:*
+        version: link:../../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/providers/header-auth:
     dependencies:
@@ -673,6 +698,9 @@ importers:
       '@selvajs/config':
         specifier: workspace:*
         version: link:../config
+      '@selvajs/entra-provider':
+        specifier: workspace:*
+        version: link:../providers/entra
       '@selvajs/header-auth-provider':
         specifier: workspace:*
         version: link:../providers/header-auth
@@ -749,6 +777,9 @@ importers:
       pino:
         specifier: '>=9'
         version: 10.3.1
+      undici:
+        specifier: 'catalog:'
+        version: 8.13.0
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -859,9 +890,6 @@ importers:
       '@fontsource-variable/hanken-grotesk':
         specifier: 'catalog:'
         version: 5.3.0
-      '@iconify/svelte':
-        specifier: 'catalog:'
-        version: 5.2.4(svelte@5.57.3(@typescript-eslint/types@8.73.0))
       '@lucide/svelte':
         specifier: 'catalog:'
         version: 1.77.0(svelte@5.57.3(@typescript-eslint/types@8.73.0))
@@ -871,6 +899,9 @@ importers:
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
+      lucide:
+        specifier: 'catalog:'
+        version: 1.77.0
       mode-watcher:
         specifier: 'catalog:'
         version: 1.1.0(svelte@5.57.3(@typescript-eslint/types@8.73.0))
@@ -1547,11 +1578,6 @@ packages:
   '@humanwhocodes/retry@0.4.3':
     resolution: {integrity: sha512-bV0Tgo9K4hfPCek+aMAn81RppFKv2ySDQeMoSZuvTASywNTnVJCArCZE2FWqpvIatKu7VMRLWlR1EazvVhDyhQ==}
     engines: {node: '>=18.18'}
-
-  '@iconify/svelte@5.2.4':
-    resolution: {integrity: sha512-rKIsZikeLb2D30WaOoA/B5ggwm9KelOu0gXizmPHCjcwBNNm6+AGi+16gQ9HNEfm6MvMQqEuGKcp068ZeAsiNw==}
-    peerDependencies:
-      svelte: '>5.0.0'
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -5078,9 +5104,6 @@ packages:
   join-path@1.1.1:
     resolution: {integrity: sha512-jnt9OC34sLXMLJ6YfPQ2ZEKrR9mB5ZbSnQb4LPaOx1c5rTzxpR33L18jjp0r75mGGTJmsil3qwN1B5IBeTnSSA==}
 
-  jose@6.2.12:
-    resolution: {integrity: sha512-9NiFmJEex0sy2Dk58j2UGBSHgUs2ypF9eZSu4L6vjOX3Dp96Sw1F3uL+H+D1sx02jZZdzUT0HgvCy59CuvXcWw==}
-
   jose@6.2.14:
     resolution: {integrity: sha512-3JasLuki1NRLQvY4wCoC37KZk4qxoBx2k2aFqLxT84IezqW0bkJKnNtxnZj/Fu1xsQivoc/lytxaRHJoGLjJ1A==}
 
@@ -7683,11 +7706,6 @@ snapshots:
   '@humanwhocodes/module-importer@1.0.1': {}
 
   '@humanwhocodes/retry@0.4.3': {}
-
-  '@iconify/svelte@5.2.4(svelte@5.57.3(@typescript-eslint/types@8.73.0))':
-    dependencies:
-      '@iconify/types': 2.0.0
-      svelte: 5.57.3(@typescript-eslint/types@8.73.0)
 
   '@iconify/types@2.0.0': {}
 
@@ -11179,8 +11197,6 @@ snapshots:
       url-join: 0.0.1
       valid-url: 1.0.9
 
-  jose@6.2.12: {}
-
   jose@6.2.14: {}
 
   jose@6.2.18: {}
@@ -12755,7 +12771,7 @@ snapshots:
   supabase@2.122.0:
     dependencies:
       eciesjs: 0.5.0
-      jose: 6.2.12
+      jose: 6.2.18
     optionalDependencies:
       '@supabase/cli-darwin-arm64': 2.122.0
       '@supabase/cli-darwin-x64': 2.122.0

@@ -1,7 +1,6 @@
 #nullable enable
 using System;
 using System.Runtime.InteropServices;
-using System.Text;
 using FILETIME = System.Runtime.InteropServices.ComTypes.FILETIME;
 
 namespace Selva.GH.Features.SelvaUpload.Services;
@@ -21,69 +20,92 @@ internal sealed class WindowsCredentialStore : ICredentialStore
 
     public bool TrySave(string origin, string secret)
     {
-        var blob = Encoding.UTF8.GetBytes(secret);
-        var blobPtr = Marshal.AllocHGlobal(blob.Length);
-        try
-        {
-            Marshal.Copy(blob, 0, blobPtr, blob.Length);
-            var credential = new Credential
-            {
-                Type = CredTypeGeneric,
-                TargetName = Target(origin),
-                UserName = origin,
-                Comment = CredentialStores.ServiceName,
-                CredentialBlobSize = blob.Length,
-                CredentialBlob = blobPtr,
-                Persist = CredPersistLocalMachine
-            };
-            return CredWrite(ref credential, 0);
-        }
-        finally
-        {
-            for (var i = 0; i < blob.Length; i++)
-            {
-                Marshal.WriteByte(blobPtr, i, 0);
-            }
-
-            Marshal.FreeHGlobal(blobPtr);
-        }
+        return CredentialChunks.Save(Entries.Instance, Target(origin), secret);
     }
 
     public string? Load(string origin)
     {
-        if (!CredRead(Target(origin), CredTypeGeneric, 0, out var credentialPtr))
-        {
-            return null;
-        }
-
-        try
-        {
-            var credential = Marshal.PtrToStructure<Credential>(credentialPtr);
-            if (credential.CredentialBlob == IntPtr.Zero || credential.CredentialBlobSize == 0)
-            {
-                return null;
-            }
-
-            var blob = new byte[credential.CredentialBlobSize];
-            Marshal.Copy(credential.CredentialBlob, blob, 0, blob.Length);
-            return Encoding.UTF8.GetString(blob);
-        }
-        finally
-        {
-            CredFree(credentialPtr);
-        }
+        return CredentialChunks.Load(Entries.Instance, Target(origin));
     }
 
     public void Delete(string origin)
     {
-        if (!CredDelete(Target(origin), CredTypeGeneric, 0) && Marshal.GetLastWin32Error() != ErrorNotFound)
+        CredentialChunks.Delete(Entries.Instance, Target(origin));
+    }
+
+    /// <summary>One Credential Manager entry per target, at most 2,560 bytes each.</summary>
+    private sealed class Entries : CredentialChunks.IEntryStore
+    {
+        public static readonly Entries Instance = new();
+
+        public bool Write(string target, byte[] blob)
         {
-            throw new InvalidOperationException(
-                $"Windows refused to delete the stored Selva key (error {Marshal.GetLastWin32Error()}).");
+            var blobPtr = Marshal.AllocHGlobal(blob.Length);
+            try
+            {
+                Marshal.Copy(blob, 0, blobPtr, blob.Length);
+                var credential = new Credential
+                {
+                    Type = CredTypeGeneric,
+                    TargetName = target,
+                    // Credential Manager lists the origin, as before pieces existed.
+                    UserName = target.Substring(TargetPrefix.Length),
+                    Comment = CredentialStores.ServiceName,
+                    CredentialBlobSize = blob.Length,
+                    CredentialBlob = blobPtr,
+                    Persist = CredPersistLocalMachine
+                };
+                return CredWrite(ref credential, 0);
+            }
+            finally
+            {
+                for (var i = 0; i < blob.Length; i++)
+                {
+                    Marshal.WriteByte(blobPtr, i, 0);
+                }
+
+                Marshal.FreeHGlobal(blobPtr);
+            }
+        }
+
+        public byte[]? Read(string target)
+        {
+            if (!CredRead(target, CredTypeGeneric, 0, out var credentialPtr))
+            {
+                return null;
+            }
+
+            try
+            {
+                var credential = Marshal.PtrToStructure<Credential>(credentialPtr);
+                if (credential.CredentialBlob == IntPtr.Zero || credential.CredentialBlobSize == 0)
+                {
+                    return null;
+                }
+
+                var blob = new byte[credential.CredentialBlobSize];
+                Marshal.Copy(credential.CredentialBlob, blob, 0, blob.Length);
+                return blob;
+            }
+            finally
+            {
+                CredFree(credentialPtr);
+            }
+        }
+
+        public void Delete(string target)
+        {
+            if (!CredDelete(target, CredTypeGeneric, 0) && Marshal.GetLastWin32Error() != ErrorNotFound)
+            {
+                throw new InvalidOperationException(
+                    $"Windows refused to delete the stored Selva key (error {Marshal.GetLastWin32Error()}).");
+            }
         }
     }
 
-    private static string Target(string origin) => $"{CredentialStores.ServiceName}:{origin}";
+    private static readonly string TargetPrefix = $"{CredentialStores.ServiceName}:";
+
+    private static string Target(string origin) => TargetPrefix + origin;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct Credential

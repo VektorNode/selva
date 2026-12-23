@@ -66,6 +66,34 @@ public class AuthServerMetadataTests
         Assert.False(AuthServerMetadata.TryParse(json.ToString(), Origin, out _, out _));
     }
 
+    [Fact]
+    public void Metadata_SaysWhetherKeysWorkAndRefreshIsOffered()
+    {
+        Assert.True(AuthServerMetadata.TryParse(Valid().ToString(), Origin, out var plain, out _));
+        Assert.True(plain!.ApiKeysSupported);
+        Assert.False(plain.SupportsRefresh);
+
+        var entra = Valid();
+        entra["selva_api_keys_supported"] = false;
+        entra["grant_types_supported"] = new JArray("authorization_code", "refresh_token");
+        Assert.True(AuthServerMetadata.TryParse(entra.ToString(), Origin, out var brokered, out _));
+        Assert.False(brokered!.ApiKeysSupported);
+        Assert.True(brokered.SupportsRefresh);
+    }
+
+    // Only a boolean false turns keys off: anything else is an older or a garbled answer.
+    [Theory]
+    [InlineData("\"false\"")]
+    [InlineData("0")]
+    [InlineData("null")]
+    public void Metadata_KeysFlagThatIsNotABoolean_MeansKeysWork(string value)
+    {
+        var json = Valid();
+        json["selva_api_keys_supported"] = JToken.Parse(value);
+        Assert.True(AuthServerMetadata.TryParse(json.ToString(), Origin, out var metadata, out _));
+        Assert.True(metadata!.ApiKeysSupported);
+    }
+
     // An older Selva can't take uploads; this is how it says so.
     [Fact]
     public void Metadata_WithoutTheUploadScope_IsRefusedAsTooOld()

@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { passwordPolicyError } from '#lib/server/password-policy.js';
 import type { Actions, PageServerLoad } from './$types';
 import { SYSTEM_CONTEXT, type Invite } from '@selvajs/platform';
 import {
@@ -71,7 +72,14 @@ async function reopenInvite(
 	}
 }
 
+// Checked before the token is read, so a refused instance says nothing about the invite.
+const INVITES_OFF =
+	'Invitations are not used on this instance. Sign in with your organisation account.';
+
 export const load: PageServerLoad = async ({ url, locals }) => {
+	if (getAuthProvider().allowsInvites === false) {
+		return { ok: false as const, reason: INVITES_OFF };
+	}
 	const token = url.searchParams.get('token')?.trim();
 	if (!token) {
 		return { ok: false as const, reason: 'This invite link is missing a token.' };
@@ -103,9 +111,13 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 
 export const actions = {
 	default: async ({ request, cookies, locals }) => {
+		if (getAuthProvider().allowsInvites === false) {
+			return fail(410, { error: INVITES_OFF });
+		}
 		const data = await request.formData();
 		const token = (data.get('token') as string | null)?.trim() ?? '';
-		const password = data.get('password') as string | null;
+		const passwordField = data.get('password');
+		const password = typeof passwordField === 'string' ? passwordField : '';
 		const confirm = data.get('confirm') as string | null;
 		const displayName = (data.get('displayName') as string | null)?.trim() || undefined;
 
@@ -130,9 +142,8 @@ export const actions = {
 		const mode: 'password' | 'proxy' | 'join' = existing ? 'join' : signupMode(auth);
 
 		if (mode === 'password') {
-			if (!password || password.length < 8) {
-				return fail(400, { error: 'Password must be at least 8 characters.' });
-			}
+			const passwordError = passwordPolicyError(password);
+			if (passwordError) return fail(400, { error: passwordError });
 			if (password !== confirm) {
 				return fail(400, { error: 'Passwords do not match.' });
 			}

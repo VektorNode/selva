@@ -47,11 +47,11 @@ public class GH_CreateText : GH_Component
     {
         pManager.AddTextParameter("Text", "T", "Text string", GH_ParamAccess.item);
         pManager.AddPointParameter("Position", "P", "Anchor point in world XY space", GH_ParamAccess.item);
-        pManager.AddParameter(new Param_TextStyle("Style", "S", "Text style (use Text Style component; leave empty for default)", "Selva", "Elements", GH_ParamAccess.item));
+        pManager.AddParameter(new Param_TextStyle("Style", "S", "From Text Style. Empty uses the default.", "Selva", "Elements", GH_ParamAccess.item));
         pManager.AddNumberParameter("Rotation", "R", "Rotation angle in degrees (counter-clockwise)", GH_ParamAccess.item, 0.0);
-        pManager.AddColourParameter("Background", "B", "Optional background color drawn behind the text. Leave unset for no background.", GH_ParamAccess.item);
-        pManager.AddNumberParameter("Padding", "Pd", "Background padding around the text (only used when Background is set)", GH_ParamAccess.item, 1.0);
-        pManager.AddNumberParameter("Radius", "Rd", "Background corner radius (only used when Background is set)", GH_ParamAccess.item, 0.0);
+        pManager.AddColourParameter("Background", "B", "Color behind the text. Empty draws none.", GH_ParamAccess.item);
+        pManager.AddNumberParameter("Padding", "Pd", "Background padding. Needs Background.", GH_ParamAccess.item, 1.0);
+        pManager.AddNumberParameter("Radius", "Rd", "Background corner radius. Needs Background.", GH_ParamAccess.item, 0.0);
 
         pManager[2].Optional = true;
         pManager[3].Optional = true;

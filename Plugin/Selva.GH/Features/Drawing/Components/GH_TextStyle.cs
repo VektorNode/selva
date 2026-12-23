@@ -18,7 +18,7 @@ public class GH_TextStyle : SelvaZuiComponent
 {
     public GH_TextStyle()
         : base("Text Style", "TStyle",
-            "Creates a text style for drawing labels, table cells, leader text, etc.",
+            "Style for text, tables and leaders",
             "Selva", "Drawing")
     {
     }
@@ -33,15 +33,15 @@ public class GH_TextStyle : SelvaZuiComponent
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
         pManager.AddTextParameter("Font Family", "F", "Font family name (e.g. \"Inter\", \"Arial\")", GH_ParamAccess.item, "Inter");
-        pManager.AddNumberParameter("Font Size", "S", "Font size in drawing units (mm)", GH_ParamAccess.item, 2.5);
+        pManager.AddNumberParameter("Font Size", "S", "Font size in mm", GH_ParamAccess.item, 2.5);
         pManager.AddColourParameter("Color", "C", "Text color", GH_ParamAccess.item, Color.Black);
         pManager.AddIntegerParameter("Weight", "W", "Font weight", GH_ParamAccess.item, 0);
         pManager.AddIntegerParameter("Style", "St", "Font style", GH_ParamAccess.item, 0);
         pManager.AddIntegerParameter("Decoration", "D", "Text decoration", GH_ParamAccess.item, 0);
         pManager.AddIntegerParameter("Horizontal Anchor", "HA", "Horizontal text anchor", GH_ParamAccess.item, 0);
         pManager.AddIntegerParameter("Vertical Anchor", "VA", "Vertical text anchor", GH_ParamAccess.item, 2);
-        pManager.AddNumberParameter("Line Height", "LH", "Line height multiplier (1.2 = 120% of font size)", GH_ParamAccess.item, 1.2);
-        pManager.AddNumberParameter("Letter Spacing", "LS", "Letter spacing in drawing units (mm)", GH_ParamAccess.item, 0.0);
+        pManager.AddNumberParameter("Line Height", "LH", "Multiple of the font size", GH_ParamAccess.item, 1.2);
+        pManager.AddNumberParameter("Letter Spacing", "LS", "Letter spacing in mm", GH_ParamAccess.item, 0.0);
 
         for (var i = 0; i < 10; i++) pManager[i].Optional = true;
 
@@ -128,7 +128,7 @@ public class GH_TextStyle : SelvaZuiComponent
         if (!Selva.Drawing.Fonts.FontMetrics.IsBundled(textStyle.FontFamily, textStyle.Weight, textStyle.Style))
         {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Remark,
-                $"\"{textStyle.FontFamily}\" is not a bundled font — text is measured with approximate metrics, so wrapping and cell sizes may not match the rendered output. Bundled: Inter (Regular/Bold).");
+                $"\"{textStyle.FontFamily}\" is not bundled, so text is measured approximately and wrapping or cell sizes may differ in the output. Bundled: Inter.");
         }
 
         DA.SetData(0, new TextStyleGoo(textStyle));

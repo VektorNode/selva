@@ -53,6 +53,9 @@
 			crossOrigin: 'anonymous',
 			integrity: 'sha384-hHv6D3tTUUBpp4tVv6t2Dc3oGuRhphmWOTKUR8jWyN0Pnon1g3iebKCNDNmKmxo8'
 		});
+		// `load` also fires when the script throws while evaluating.
+		// @ts-expect-error — Plotly is loaded dynamically onto window
+		if (!window.Plotly) throw new Error(t.chartRenderFailed);
 		// @ts-expect-error — Plotly is loaded dynamically onto window
 		return window.Plotly;
 	}

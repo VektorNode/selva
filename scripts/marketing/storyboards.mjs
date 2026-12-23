@@ -4,7 +4,7 @@
 // Steps:
 //   ['tab', 'Cabinets']             open a form tab
 //   ['pick', 'Navy']                click an option tile, by its label
-//   ['switch', 'Wall units']        flip a checkbox or switch
+//   ['switch', 'Wall units']        flip a checkbox or switch; ['switch', 'Light on', true] only if off
 //   ['slide', 'Span (m)', 0.7]      drag a slider to that fraction of its track
 //   ['choose', 'Bays', 2]           open a field's dropdown, take an option by index or text
 //   ['dropdown', 6, 'Glazed door']  the open tab's nth dropdown, for rows that repeat one label
@@ -15,10 +15,12 @@
 //   ['wait', 1200]
 //
 // `reset` runs off camera, so a take always starts from the same form. `zoom` is wheel steps
-// into the view. `node scripts/marketing/inventory.mjs` lists a live form's labels.
+// into the view. `app` is the name desktop.mjs exports the definition as, for the Selva app.
+// `node scripts/marketing/inventory.mjs` lists a live form's labels.
 
 export const storyboards = {
 	'kitchen-run': {
+		app: 'Kitchen Planner',
 		reset: [
 			['pick', 'Straight'],
 			['pick', 'Shaker'],
@@ -45,6 +47,35 @@ export const storyboards = {
 			['wait', 1800],
 			['night'],
 			['orbit', 60, 0]
+		]
+	},
+	'studio-task-lamp': {
+		app: 'Task Lamp',
+		reset: [
+			['tab', 'Finish'],
+			['pick', 'Brass'],
+			['tab', 'Light'],
+			['switch', 'Light on', false],
+			['tab', 'Lamp'],
+			['pick', 'Round'],
+			['pick', 'Arc'],
+			['pick', 'Dome']
+		],
+		preview: [
+			['pick', 'Two-Joint'],
+			['slide', 'Reach (mm)', 0.75],
+			['wait', 500],
+			['pick', 'Cone'],
+			['slide', 'Tilt (deg)', 0.3],
+			['orbit', -90, -6],
+			['tab', 'Finish'],
+			['pick', 'Powder Coat'],
+			['pick', 'Ocean'],
+			['wait', 700],
+			['tab', 'Light'],
+			['switch', 'Light on', true],
+			['night'],
+			['orbit', 70, 0]
 		]
 	},
 	'shelving-unit': {

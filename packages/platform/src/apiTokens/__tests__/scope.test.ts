@@ -141,6 +141,18 @@ describe('narrowApiTokenContext', () => {
 		expect(scopeAllows(ctx, 'read')).toBe(false);
 	});
 
+	it('marks a provider token, and leaves a key unmarked', () => {
+		expect(keyed('read:all').apiScope?.source).toBeUndefined();
+		const ctx = narrowApiTokenContext(session(), {
+			id: 'connection-1',
+			orgId: 'org-a',
+			scopes: ['read:all'],
+			expiresAt: EXPIRES,
+			source: 'provider'
+		});
+		expect(ctx.apiScope).toMatchObject({ tokenId: 'connection-1', source: 'provider' });
+	});
+
 	it('refuses a context acting in another org', () => {
 		expect(() =>
 			narrowApiTokenContext(session(), {

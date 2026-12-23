@@ -8,7 +8,7 @@
  */
 
 import { isHttpError, json, type RequestEvent } from '@sveltejs/kit';
-import { publicUrl } from '#lib/server/origin.js';
+import { publicUrl, trustedPublicOrigin } from '#lib/server/origin.js';
 import {
 	ApiError,
 	ApiErrorCode,
@@ -24,6 +24,7 @@ import {
 	type RunHandlerOptions,
 	type SelvaDeps
 } from '@selvajs/server/api';
+import { refuseAllApiTokens } from '@selvajs/server/tokens';
 import {
 	getBranding,
 	getDefinitionService,
@@ -94,7 +95,9 @@ function buildDeps(event: RequestEvent): SelvaDeps {
 				invites: inviteCodec(),
 				apiTokens: apiTokenCodec(),
 				signInMaxAgeMs,
-				resolutionCache: apiTokenResolutions
+				resolutionCache: apiTokenResolutions,
+				// Under a provider that issues API tokens, Selva keys are off.
+				mayHoldApiTokens: event.locals.providers.auth.bearer ? refuseAllApiTokens : undefined
 			},
 			// Passed explicitly — depsFromConfig's defaults would silently ignore
 			// this deployment's MAX_*_FILE_SIZE_BYTES.
@@ -142,6 +145,20 @@ export function mount(
 ) {
 	return (event: RequestEvent): Promise<Response> =>
 		runHandler(handler, toApiRequest(event), { fallback, mapError: mapAppError, ...opts });
+}
+
+/** Mount a handler whose response or notification includes a credential-bearing link. */
+export function mountWithTrustedOrigin(fallback: string, handler: ApiHandler) {
+	return mount(fallback, async (req) => {
+		if (!trustedPublicOrigin(req.url)) {
+			throw new ApiError(
+				503,
+				ApiErrorCode.INTERNAL,
+				'Set ORIGIN to the public URL of this Selva instance.'
+			);
+		}
+		return handler(req);
+	});
 }
 
 /**

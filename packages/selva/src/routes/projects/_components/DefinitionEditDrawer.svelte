@@ -128,13 +128,13 @@
 	const statusItems: FilterableDropdownItem[] = [
 		{
 			id: 'draft',
-			label: 'Draft — work in progress',
+			label: 'Draft: not listed in the library',
 			icon: Circle,
 			iconClass: 'fill-muted-foreground text-muted-foreground'
 		},
 		{
 			id: 'published',
-			label: 'Published — live and visible to runners',
+			label: 'Published: listed in the library',
 			icon: Circle,
 			iconClass: 'fill-success text-success'
 		}
@@ -407,8 +407,8 @@
 			<AlertDialog.Description>
 				<strong>{record.displayName}</strong> will move from
 				<strong>{currentProject?.name ?? '—'}</strong>
-				to <strong>{pendingProject?.name ?? '—'}</strong>. Project members and visibility may change
-				accordingly.{enableSharing ? ' Existing share links keep working.' : ''}
+				to <strong>{pendingProject?.name ?? '—'}</strong>. It takes on that project's members and
+				visibility.{enableSharing ? ' Existing share links keep working.' : ''}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>

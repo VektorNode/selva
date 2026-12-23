@@ -3,6 +3,7 @@ import {
 	AppExportError,
 	createAppExportClient,
 	EXPORT_TIMEOUT_MS,
+	ICON_TIMEOUT_MS,
 	type AppExportSocket
 } from '../app-export-client';
 
@@ -109,5 +110,33 @@ describe('app export client', () => {
 
 		await expect(client(fake).exportApp('Tower', '')).rejects.toBeInstanceOf(AppExportError);
 		expect(fake.sent).toEqual([]);
+	});
+
+	it("reads the icon of the definition's last export", async () => {
+		const fake = fakeSocket();
+		const reading = client(fake).readIcon();
+
+		expect(fake.sent).toEqual([{ type: 'readAppIcon', data: { sessionId: 's', requestId: '1' } }]);
+		fake.reply('appIcon', { requestId: '1', icon: 'iVBOR' });
+		expect(await reading).toBe('iVBOR');
+	});
+
+	// A plugin from before remembered icons never answers readAppIcon.
+	it('reads no icon when the plugin never answers', async () => {
+		vi.useFakeTimers();
+		const reading = client(fakeSocket()).readIcon();
+
+		await vi.advanceTimersByTimeAsync(ICON_TIMEOUT_MS);
+		expect(await reading).toBeNull();
+	});
+
+	it('reads no icon when the socket closes or is down', async () => {
+		const fake = fakeSocket();
+		const reading = client(fake).readIcon();
+		fake.reply('socketClosed', {});
+		expect(await reading).toBeNull();
+
+		fake.socket.connected = false;
+		expect(await client(fake).readIcon()).toBeNull();
 	});
 });

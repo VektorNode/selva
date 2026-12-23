@@ -93,11 +93,7 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<SectionHeader
-		eyebrow={areaLabel('team')}
-		title="Projects"
-		description={`${data.projects.length} project${data.projects.length === 1 ? '' : 's'} in this organization.`}
-	>
+	<SectionHeader eyebrow={areaLabel('team')} title="Projects">
 		{#snippet actions()}
 			{#if data.canCreate}
 				<Button
@@ -117,7 +113,7 @@
 				<div>
 					<p class="text-sm font-medium">New project</p>
 					<p class="text-muted-foreground text-xs">
-						Visibility can be changed later. Public requires the platform flag.
+						Only org owners and admins can make a project public.
 					</p>
 				</div>
 				<div class="grid gap-3 sm:grid-cols-2">
@@ -211,8 +207,7 @@
 			<AlertDialog.Title>Delete this project?</AlertDialog.Title>
 			<AlertDialog.Description>
 				{#if confirmingDelete}
-					<strong>{confirmingDelete.name}</strong> will be removed from view immediately. Permanent deletion
-					happens after the retention window.
+					<strong>{confirmingDelete.name}</strong> and its definitions will be deleted.
 				{/if}
 			</AlertDialog.Description>
 		</AlertDialog.Header>

@@ -29,8 +29,7 @@
 		<Dialog.Header>
 			<Dialog.Title>Selva connection</Dialog.Title>
 			<Dialog.Description>
-				The Selva instance you upload to. The sign-in belongs to this computer and is never saved in
-				the definition.
+				The sign-in stays on this computer. It is never saved in the definition.
 			</Dialog.Description>
 		</Dialog.Header>
 

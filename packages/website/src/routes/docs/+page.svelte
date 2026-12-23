@@ -24,7 +24,7 @@
 	<title>Docs · Selva</title>
 	<meta
 		name="description"
-		content="Guides for installing, configuring, and deploying Selva — sourced directly from the repository."
+		content="Guides for installing, configuring and deploying Selva, and for building on its packages."
 	/>
 </svelte:head>
 

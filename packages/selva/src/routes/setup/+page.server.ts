@@ -1,5 +1,6 @@
 import { redirect, fail } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
+import { passwordPolicyError } from '#lib/server/password-policy.js';
 import { dev } from '$app/env';
 import type { Actions, PageServerLoad } from './$types';
 import {
@@ -63,6 +64,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 		// shows it: a proxy sign-in proves the email, a password form does not.
 		bootstrapEmail: proxyOnly ? (env.BOOTSTRAP_INSTANCE_ADMIN_EMAIL ?? null) : null,
 		oauthProviders,
+		oauthFlow: auth.oauth?.flow ?? 'supabase',
 		setupToken: token,
 		// A dev server is not a deployment: spare the trip to the CLI.
 		devSetupToken: dev && hmacKey && !token ? setupToken(hmacKey) : null
@@ -86,14 +88,15 @@ export const actions = {
 		const hmacKey = env.SELVA_HMAC_KEY;
 		if (!hmacKey || !isSetupToken(data.get('token') as string | null, hmacKey)) {
 			return fail(403, {
-				error: 'Open the setup link that `npx selva setup-url` prints on the server.'
+				error: 'Open the setup link that npx selva setup-url prints on the server.'
 			});
 		}
 
 		const companyName = (data.get('companyName') as string | null)?.trim() ?? '';
 		const displayName = (data.get('displayName') as string | null)?.trim() || undefined;
 		const email = data.get('email') as string | null;
-		const password = data.get('password') as string | null;
+		const passwordField = data.get('password');
+		const password = typeof passwordField === 'string' ? passwordField : '';
 		const confirm = data.get('confirm') as string | null;
 
 		// In single-tenant mode the first user owns the only org, so company
@@ -115,9 +118,8 @@ export const actions = {
 		if (pinnedEmail && email.trim().toLowerCase() !== pinnedEmail) {
 			return fail(403, { error: 'Setup is restricted to the configured admin email.' });
 		}
-		if (!password || password.length < 8) {
-			return fail(400, { error: 'Password must be at least 8 characters' });
-		}
+		const passwordError = passwordPolicyError(password);
+		if (passwordError) return fail(400, { error: passwordError });
 		if (password !== confirm) {
 			return fail(400, { error: 'Passwords do not match' });
 		}

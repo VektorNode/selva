@@ -44,7 +44,7 @@ public class GH_GeometryToFile : GH_TaskCapableComponent<GH_GeometryToFile.Expor
 
     public GH_GeometryToFile()
         : base("Geometry To File", "GTF",
-            "Exports geometry to file format(s) with layer organization. Supports both single file (list input) and multiple files (tree input).",
+            "Exports geometry to files with named layers: one file for a list, one per branch for a tree.",
             "Selva", "IO")
     {
         EnsureConverterInitialized();
@@ -78,25 +78,25 @@ public class GH_GeometryToFile : GH_TaskCapableComponent<GH_GeometryToFile.Expor
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
         pManager.AddGeometryParameter("Geometry", "G",
-            "Geometry to be exported. Use list for single file, tree for multiple files (one per branch)",
+            "A list for one file, a tree for one file per branch",
             GH_ParamAccess.tree);
         pManager.AddTextParameter("Layer Names", "L",
-            "Names of the layers. Use list for single file, tree for multiple files",
+            "Layer per geometry item, matching Geometry's structure",
             GH_ParamAccess.tree);
         pManager.AddColourParameter("Layer Colors", "C",
-            "Colors of the layers. Use list for single file, tree for multiple files",
+            "Layer colour per geometry item, matching Geometry's structure",
             GH_ParamAccess.tree);
         pManager.AddTextParameter("File Names", "F",
-            "Name(s) of the file. Use single value for list input, or tree for multiple files",
+            "One name per output file, matching Geometry's structure",
             GH_ParamAccess.tree);
         pManager.AddTextParameter("File Ending", "E",
-            "File ending of the geometry",
+            "Any format Rhino exports, e.g. .3dm, .stp, .dxf",
             GH_ParamAccess.item, DefaultFileEnding);
         pManager.AddTextParameter("Sub Folder", "Folder",
-            "Optional subfolder for this file. Use :: to nest, like Rhino layers (ROOT::Panels). Files sharing a root land in the same folder; different roots produce separate top-level folders in the download.",
+            "Optional subfolder. Nest with ::, like Rhino layers (ROOT::Panels).",
             GH_ParamAccess.item, "");
         pManager.AddTextParameter("Metadata", "M",
-            "Optional metadata as \"key=value\" lines (e.g. author=felix). Applied to every exported file for downstream tagging/indexing.",
+            "Optional \"key=value\" lines, e.g. material=steel, sent with every exported file.",
             GH_ParamAccess.list);
 
         pManager[1].Optional = true;
@@ -109,7 +109,7 @@ public class GH_GeometryToFile : GH_TaskCapableComponent<GH_GeometryToFile.Expor
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
         pManager.AddGenericParameter("File", "F",
-            "Exported file data. Single item for list input, multiple items for tree input",
+            "One file per output",
             GH_ParamAccess.list);
     }
 
@@ -149,7 +149,7 @@ public class GH_GeometryToFile : GH_TaskCapableComponent<GH_GeometryToFile.Expor
         if (string.IsNullOrWhiteSpace(fileEnding) || !fileEnding.StartsWith("."))
         {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                $"Invalid file ending '{fileEnding}'. Using default {DefaultFileEnding}");
+                $"Invalid file ending '{fileEnding}'; using {DefaultFileEnding}");
             fileEnding = DefaultFileEnding;
         }
 
@@ -182,7 +182,7 @@ public class GH_GeometryToFile : GH_TaskCapableComponent<GH_GeometryToFile.Expor
 
         if (result.Files.Count == 0)
         {
-            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "No files were successfully created");
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "No files created");
             return;
         }
 

@@ -230,7 +230,7 @@ public abstract class SelvaContextualParameter<T> : GH_Param<T>, IGH_ContextualP
     public void EditPromptDialog()
     {
         if (Rhino.UI.Dialogs.ShowEditBox("Contextual prompt",
-                "Specify the prompt message to be displayed while setting these values.", Prompt, false,
+                "Shown in the file or option picker, and as the input's description in the web UI.", Prompt, false,
                 out var text) && !string.Equals(Prompt, text))
         {
             RecordUndoEvent("Prompt");

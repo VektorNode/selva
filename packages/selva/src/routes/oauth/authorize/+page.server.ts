@@ -9,6 +9,7 @@ import {
 import { isApiError } from '@selvajs/server/api';
 import { toApiRequest } from '#lib/server/api/sveltekit.js';
 import { expectRedemption, oauthServer } from '#lib/server/oauth/server.js';
+import { brokerConsentPage, startBrokerRoundTrip } from '#lib/server/oauth/brokerConsent.server.js';
 import { publicUrl } from '#lib/server/origin.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -52,6 +53,19 @@ export const load: PageServerLoad = async (event) => {
 	}
 	await requireRecentSignIn(event);
 
+	const client = {
+		query: authorizeQuery(url),
+		clientName: request.client.name,
+		builtIn: request.client.builtIn,
+		redirectHost: new URL(request.redirectUri).host,
+		loopback: isLoopbackRedirect(request.redirectUri)
+	};
+	if (serverFor(publicUrl(url).origin).brokered) {
+		const brokered = await brokerConsentPage(event, request);
+		if (!brokered.ok) return brokered;
+		return { ...client, ok: true as const, brokered: true, levels: [brokered.level], days: null };
+	}
+
 	const offer = await consentOffer(toApiRequest(event), request.scopes);
 	if (!offer) {
 		return {
@@ -62,12 +76,9 @@ export const load: PageServerLoad = async (event) => {
 	const actingOrgId = locals.ctx?.actingOrgId;
 
 	return {
+		...client,
 		ok: true as const,
-		query: authorizeQuery(url),
-		clientName: request.client.name,
-		builtIn: request.client.builtIn,
-		redirectHost: new URL(request.redirectUri).host,
-		loopback: isLoopbackRedirect(request.redirectUri),
+		brokered: false,
 		levels: offer.levels.map(({ choice, orgs }) => ({
 			access: choice.access,
 			createsProjects: choice.scopes.includes('create_projects'),
@@ -86,6 +97,9 @@ export const actions: Actions = {
 		const { request } = await parse(event.url);
 		if (!request) return fail(400, { error: 'This sign-in request is no longer valid.' });
 		if (!event.locals.ctx) return fail(403, { error: 'Sign in first.' });
+		if (serverFor(publicUrl(event.url).origin).brokered) {
+			return startBrokerRoundTrip(event, request, authorizeQuery(event.url));
+		}
 
 		const api = toApiRequest(event);
 		const offer = await consentOffer(api, request.scopes);

@@ -26,7 +26,10 @@ import {
 	CreateInviteBodySchema,
 	UpdateOrgMemberBodySchema,
 	OrgComputePatchBodySchema,
-	CreateApiTokenBodySchema
+	CreateApiTokenBodySchema,
+	CreateGroupBodySchema,
+	UpdateGroupBodySchema,
+	SetGroupMembersBodySchema
 } from '@selvajs/server/api';
 
 export type { Endpoint, HttpMethod };
@@ -53,7 +56,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 			'The calling identity, its acting org, its effective permissions, and for a token its id, scopes and expiry.',
 		response: 'object',
 		returns:
-			'`apiToken: { id, scopes, expiresAt }` is present only when the caller is an API token. `capabilities.createProjects` says whether `POST /projects` would accept this caller, narrowed to the key; `orgPermissions` is the owner’s and is not.'
+			'`apiToken: { id, scopes, expiresAt }` is present only when the caller is an API token; `apiToken.source` is `provider` for a token the identity provider issued (Microsoft Entra ID), and absent for a Selva key. `capabilities.createProjects` says whether `POST /projects` would accept this caller, narrowed to the key; `orgPermissions` is the owner’s and is not.'
 	},
 	// Every key may call it, whatever its scopes; `read` is the action every key holds.
 	{
@@ -466,6 +469,70 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		summary: 'Remove an org member. The sole owner cannot be removed.',
 		response: 'empty',
 		errors: [403, 404, 409]
+	},
+	// Groups: browser session only, so not part of the published API.
+	{
+		method: 'GET',
+		path: '/orgs/{orgId}/groups',
+		scope: 'read',
+		summary:
+			'List the org’s groups with their grants and member counts. Needs `manage_org_members`.',
+		internal: true,
+		response: 'collection',
+		errors: [403, 404]
+	},
+	{
+		method: 'POST',
+		path: '/orgs/{orgId}/groups',
+		scope: 'write',
+		summary:
+			'Create a group. Its grants need the rights to hand them out directly; a directory link takes the members from the directory.',
+		internal: true,
+		response: 'object',
+		status: 201,
+		requestBody: CreateGroupBodySchema,
+		errors: [400, 403, 404, 409, 422]
+	},
+	{
+		method: 'GET',
+		path: '/orgs/{orgId}/groups/{groupId}',
+		scope: 'read',
+		summary: 'A group with its members’ names.',
+		internal: true,
+		response: 'object',
+		errors: [403, 404]
+	},
+	{
+		method: 'PATCH',
+		path: '/orgs/{orgId}/groups/{groupId}',
+		scope: 'write',
+		summary:
+			'Rename a group, change its grants or its directory link. Grant and link changes need the rights for the grants before and after.',
+		internal: true,
+		response: 'object',
+		requestBody: UpdateGroupBodySchema,
+		errors: [400, 403, 404, 409, 422]
+	},
+	{
+		method: 'DELETE',
+		path: '/orgs/{orgId}/groups/{groupId}',
+		scope: 'write',
+		summary: 'Delete a group. Its members fall back to what else grants them access.',
+		internal: true,
+		response: 'empty',
+		errors: [403, 404]
+	},
+	{
+		method: 'PUT',
+		path: '/orgs/{orgId}/groups/{groupId}/members',
+		scope: 'write',
+		summary:
+			'Replace a manual group’s members; every one must be an org member. A directory group answers 409 `DIRECTORY_GROUP`.',
+		internal: true,
+		response: 'object',
+		returns: '`{ added, removed }`: the user ids that came and went.',
+		requestBody: SetGroupMembersBodySchema,
+		errors: [400, 403, 404, 409]
 	},
 	{
 		method: 'GET',

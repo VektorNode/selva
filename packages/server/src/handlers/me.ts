@@ -27,7 +27,8 @@ export const getMe: ApiHandler = async (req) => {
 				apiToken: {
 					id: ctx.apiScope.tokenId,
 					scopes: ctx.apiScope.scopes.map(formatApiScope),
-					expiresAt: ctx.apiScope.expiresAt
+					expiresAt: ctx.apiScope.expiresAt,
+					...(ctx.apiScope.source && { source: ctx.apiScope.source })
 				}
 			})
 		}

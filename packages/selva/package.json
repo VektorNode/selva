@@ -1,6 +1,6 @@
 {
 	"name": "@selvajs/selva",
-	"version": "4.21.3",
+	"version": "4.22.0-beta.9",
 	"description": "Selva — self-contained Grasshopper-driven web app. Install, configure via .env, deploy.",
 	"license": "MIT",
 	"author": "VektorNode",
@@ -75,6 +75,7 @@
 		"@playwright/test": "catalog:",
 		"@selvajs/compute": "workspace:*",
 		"@selvajs/config": "workspace:*",
+		"@selvajs/entra-provider": "workspace:*",
 		"@selvajs/header-auth-provider": "workspace:*",
 		"@selvajs/local-provider": "workspace:*",
 		"@selvajs/mcp": "workspace:*",

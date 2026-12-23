@@ -150,7 +150,7 @@ export const ENGINE_SETTINGS = composeManifest([
 			[
 				'AUTH',
 				'Sign-in',
-				'Who checks passwords: local (this server), supabase, or header (your SSO proxy).'
+				'Who checks passwords: local (this server), supabase, header (your SSO proxy), or entra (Microsoft Entra ID).'
 			],
 			[
 				'DATA',
@@ -303,6 +303,12 @@ export const ENGINE_SETTINGS = composeManifest([
 		'ALLOW_ORG_COMPUTE_OVERRIDE',
 		'Orgs bring their own compute',
 		'Orgs may configure their own Rhino.Compute server.'
+	),
+	flag(
+		'ALLOW_REMOTE_DEFINITIONS',
+		'Remote definitions',
+		'Signed-in callers may send definitions from external URLs to Rhino.Compute.',
+		'Enable only when every signed-in user may run scripts on Compute.'
 	),
 	flag(
 		'ENABLE_SHARING',

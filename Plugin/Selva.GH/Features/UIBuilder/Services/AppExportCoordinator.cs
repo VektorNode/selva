@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Grasshopper.Kernel;
 using Selva.AppFormat;
@@ -12,7 +13,8 @@ namespace Selva.GH.Features.UIBuilder.Services;
 /// <summary>
 ///     Answers the builder's `exportApp` for one UI Bridge: packs the open document as a Selva app
 ///     file and sends it to the page that asked, which saves it. Every request gets exactly one
-///     reply, or the page's promise never settles. The key is used here once and never kept.
+///     reply, or the page's promise never settles. The key is used here once and never kept; the
+///     icon is kept on the UI Bridge, so the next export of this definition starts from it.
 /// </summary>
 public sealed class AppExportCoordinator : IDisposable
 {
@@ -21,7 +23,9 @@ public sealed class AppExportCoordinator : IDisposable
 
     private GH_Component _component;
     private bool _disposed;
+    private Func<byte[]> _getIcon;
     private Func<UISchema> _getSchema;
+    private Action<byte[]> _setIcon;
 
     public AppExportCoordinator(WebSocketTransport transport, string sessionId)
     {
@@ -38,14 +42,29 @@ public sealed class AppExportCoordinator : IDisposable
 
         _disposed = true;
         _transport.OnExportAppRequested -= HandleExport;
+        _transport.OnReadAppIconRequested -= HandleReadIcon;
     }
 
-    public void Initialize(GH_Component component, Func<UISchema> getSchema)
+    public void Initialize(GH_Component component, Func<UISchema> getSchema, Func<byte[]> getIcon,
+        Action<byte[]> setIcon)
     {
         _component = component ?? throw new ArgumentNullException(nameof(component));
         _getSchema = getSchema ?? throw new ArgumentNullException(nameof(getSchema));
+        _getIcon = getIcon ?? throw new ArgumentNullException(nameof(getIcon));
+        _setIcon = setIcon ?? throw new ArgumentNullException(nameof(setIcon));
 
         _transport.OnExportAppRequested += HandleExport;
+        _transport.OnReadAppIconRequested += HandleReadIcon;
+    }
+
+    private void HandleReadIcon(object sender, WebSocketTransport.ExportAppRequest request)
+    {
+        var icon = _getIcon();
+        request.Reply(OutboundEnvelopes.AppIcon(_sessionId, request.Message.RequestId,
+                icon == null ? null : Convert.ToBase64String(icon)))
+            .ContinueWith(
+                t => Logger.Warn($"[App export] Icon reply failed: {t.Exception?.GetBaseException().GetType().Name}"),
+                TaskContinuationOptions.OnlyOnFaulted);
     }
 
     private void HandleExport(object sender, WebSocketTransport.ExportAppRequest request)
@@ -73,6 +92,7 @@ public sealed class AppExportCoordinator : IDisposable
             }
 
             definition = DefinitionArchive.Serialize(document);
+            RememberIcon(document, request.Message.AppIcon);
         }
         catch (Exception ex)
         {
@@ -101,6 +121,18 @@ public sealed class AppExportCoordinator : IDisposable
             Logger.Warn($"[App export] Packing for {message.RequestId} failed: {ex.GetType().Name}");
             Fail(request, "Could not export the app.");
         }
+    }
+
+    private void RememberIcon(GH_Document document, byte[] icon)
+    {
+        var current = _getIcon();
+        if (icon == current || (icon != null && current != null && icon.SequenceEqual(current)))
+        {
+            return;
+        }
+
+        _setIcon(icon);
+        document.Modified();
     }
 
     private void Fail(WebSocketTransport.ExportAppRequest request, string error)

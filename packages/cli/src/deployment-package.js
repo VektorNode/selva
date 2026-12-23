@@ -81,7 +81,8 @@ export const SUPABASE_DEPENDENCIES = {
 /** True when any provider slot is set to supabase. */
 export function needsSupabaseProvider(env) {
 	return ['SELVA_AUTH_PROVIDER', 'SELVA_DATA_PROVIDER', 'SELVA_STORAGE_PROVIDER'].some(
-		(key) => env?.[key] === 'supabase'
+		// Case-insensitive, as the app and doctor read it.
+		(key) => env?.[key]?.trim().toLowerCase() === 'supabase'
 	);
 }
 
@@ -103,10 +104,15 @@ export const SELVA_PACKAGES = ['@selvajs/cli', '@selvajs/selva'];
 export function isFloatingPin(pin) {
 	if (typeof pin !== 'string') return true;
 	const trimmed = pin.trim();
+	if (isNonRegistrySpec(trimmed)) return false;
 	if (trimmed === '' || trimmed === '*' || trimmed === 'x') return true;
 	// A range still names versions; only a bare tag has no digits at all.
 	return !/\d/.test(trimmed);
 }
+
+// `<5.0.0-0` is the idiom for "below 5.0.0, prereleases of 5 included": a bound, not a prerelease pin.
+const PRERELEASE_VERSION = /\d+\.\d+\.\d+-(?!0(?![0-9A-Za-z.-]))[0-9A-Za-z]/;
+const CHANNEL_TAG = /^(?!latest$|x$)[a-z][a-z-]*$/i;
 
 /**
  * True for a pin on a prerelease line (`^4.8.0-beta.11`).
@@ -117,7 +123,17 @@ export function isFloatingPin(pin) {
  * in the confirmation diff.
  */
 export function isPrereleasePin(pin) {
-	return typeof pin === 'string' && /\d+\.\d+\.\d+-/.test(pin);
+	if (typeof pin !== 'string') return false;
+	return PRERELEASE_VERSION.test(pin);
+}
+
+/**
+ * True for a spec npm does not take from the registry (`file:`, `link:`,
+ * `workspace:`, a git URL, `user/repo`, a path). Registry versions, ranges and
+ * dist-tags never contain `:` or `/`.
+ */
+export function isNonRegistrySpec(pin) {
+	return typeof pin === 'string' && /[:/]/.test(pin);
 }
 
 /**
@@ -181,7 +197,7 @@ export function buildDeploymentPackageJson({
 	// on a deployment that has since moved off supabase.
 	const resolved = { ...base };
 	for (const [pkgName, pin] of Object.entries(dependencies ?? {})) {
-		if (pkgName in base) resolved[pkgName] = pin;
+		if (Object.hasOwn(base, pkgName)) resolved[pkgName] = pin;
 	}
 
 	const pkg = {
@@ -203,10 +219,26 @@ export function buildDeploymentPackageJson({
  * network.
  */
 export function npmDistTagVersion(name, tag) {
-	const out = execSync(`npm view ${name}@${tag} version`, {
-		encoding: 'utf8',
-		stdio: ['ignore', 'pipe', 'pipe']
-	});
+	let out;
+	try {
+		// npm's default fetch retries back off for minutes against an unreachable registry.
+		out = execSync(
+			`npm view ${name}@${tag} version --fetch-retries=1 --fetch-retry-mintimeout=1000 --fetch-retry-maxtimeout=5000`,
+			{
+				encoding: 'utf8',
+				stdio: ['ignore', 'pipe', 'pipe'],
+				timeout: 30_000
+			}
+		);
+	} catch (err) {
+		const detail =
+			err.code === 'ETIMEDOUT'
+				? 'timed out after 30 s'
+				: (String(err.stderr ?? '')
+						.split('\n')
+						.find((line) => line.trim()) ?? err.message);
+		throw new Error(`npm view ${name}@${tag} failed: ${detail.trim()}`, { cause: err });
+	}
 	const version = String(out).trim().split('\n').pop()?.trim();
 	if (!version || !/^\d+\.\d+\.\d+/.test(version)) {
 		throw new Error(`npm view returned no usable version for ${name}@${tag}`);
@@ -237,15 +269,23 @@ export function resolveSelvaPins(currentDeps, resolveVersion, extra = []) {
 	for (const name of [...SELVA_PACKAGES, ...extra]) {
 		const current = currentDeps?.[name];
 
+		if (isNonRegistrySpec(current)) {
+			pins[name] = current;
+			continue;
+		}
+
 		if (isPrereleasePin(current)) {
 			pins[name] = current;
 			notes.push({ name, kind: 'prerelease', pin: current });
 			continue;
 		}
 
+		// A `beta` or `next` pin resolves on its own channel: through `latest` it would move to stable.
+		const tag =
+			typeof current === 'string' && CHANNEL_TAG.test(current.trim()) ? current.trim() : 'latest';
 		let resolved = null;
 		try {
-			resolved = resolveVersion(name, 'latest');
+			resolved = resolveVersion(name, tag);
 		} catch (err) {
 			notes.push({ name, kind: 'unresolved', pin: current, reason: err?.message ?? String(err) });
 		}
@@ -257,7 +297,7 @@ export function resolveSelvaPins(currentDeps, resolveVersion, extra = []) {
 
 		// Nothing resolvable and nothing worth keeping — fall back to the tag so
 		// the install still succeeds. Rare: offline *and* a floating pin.
-		if (isFloatingPin(current)) {
+		if (isFloatingPin(current) && tag === 'latest') {
 			pins[name] = DEPENDENCIES[name] ?? SUPABASE_DEPENDENCIES[name];
 			if (!notes.some((n) => n.name === name)) {
 				notes.push({ name, kind: 'unresolved', pin: current, reason: 'no version returned' });

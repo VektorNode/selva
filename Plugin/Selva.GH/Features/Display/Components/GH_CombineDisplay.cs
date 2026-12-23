@@ -27,7 +27,7 @@ public class GH_CombineDisplay : GH_Component
 {
     public GH_CombineDisplay()
         : base("Combine Display", "CoDisplay",
-            "Merges each branch of a Web Display tree into a single payload, deduplicating materials.",
+            "Merges each branch of a Web Display tree into one payload, deduplicating materials.",
             "Selva", "Display")
     {
     }
@@ -39,7 +39,7 @@ public class GH_CombineDisplay : GH_Component
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
         pManager.AddParameter(new Param_WebDisplay("Web Display", "WD",
-            "Web Display payloads to merge. Every branch collapses to one payload on its own path.",
+            "Payloads to merge, per branch",
             "Selva", "Display", GH_ParamAccess.tree));
     }
 
@@ -89,7 +89,7 @@ public class GH_CombineDisplay : GH_Component
             }
             catch (Exception ex)
             {
-                AddRuntimeMessage(GH_RuntimeMessageLevel.Error, $"{path}: failed to combine — {ex.Message}");
+                AddRuntimeMessage(GH_RuntimeMessageLevel.Error, $"{path}: failed to combine: {ex.Message}");
                 continue;
             }
 
@@ -101,7 +101,7 @@ public class GH_CombineDisplay : GH_Component
 
             foreach (var failure in combined.Failures)
             {
-                AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, $"{path}: skipped an unreadable payload — {failure}");
+                AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, $"{path}: skipped an unreadable payload: {failure}");
             }
 
             var docUnits = DisplayUnits.ActiveDocModelUnits();

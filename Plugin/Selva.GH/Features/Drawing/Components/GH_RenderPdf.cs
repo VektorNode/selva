@@ -21,9 +21,7 @@ public class GH_RenderPdf : GH_Component, ISelvaFileOutput
 {
     public GH_RenderPdf()
         : base("Render PDF", "PDF",
-            "Renders drawing content to a PDF file (downloadable via the Selva UI). " +
-            "Input a Document for paginated multi-page output, or wire drawings / drawing views " +
-            "directly for a single-page PDF.",
+            "Renders a Document or drawing elements to a PDF file",
             "Selva", "Drawing")
     {
     }
@@ -39,10 +37,10 @@ public class GH_RenderPdf : GH_Component, ISelvaFileOutput
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddGenericParameter("Document", "Doc", "A Document for paginated multi-page output. You can also wire pages, drawing views, or loose drawings directly — they're wrapped into a single page.", GH_ParamAccess.list);
+        pManager.AddGenericParameter("Document", "Doc", "A Document, or drawing elements for a single page", GH_ParamAccess.list);
         pManager.AddTextParameter("Name", "N", "Output file name without extension", GH_ParamAccess.item, "drawing");
-        pManager.AddBooleanParameter("Auto Fit", "AF", "Auto-fit page to content with a 10mm margin. When false, the document's page size is used.", GH_ParamAccess.item, false);
-        pManager.AddTextParameter("Sub Folder", "Folder", "Optional subfolder for this file. Use :: to nest, like Rhino layers (ROOT::Panels). Files sharing a root land in the same folder; different roots produce separate top-level folders in the download.", GH_ParamAccess.item, "");
+        pManager.AddBooleanParameter("Auto Fit", "AF", "Sizes the page to the content with a 10 mm margin. Off uses the Document's paper size.", GH_ParamAccess.item, false);
+        pManager.AddTextParameter("Sub Folder", "Folder", "Subfolder in the download. Use :: to nest, e.g. Root::Panels.", GH_ParamAccess.item, "");
 
         pManager[1].Optional = true;
         pManager[2].Optional = true;
@@ -51,7 +49,7 @@ public class GH_RenderPdf : GH_Component, ISelvaFileOutput
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddGenericParameter("File", "F", "PDF file data for download via the Selva UI", GH_ParamAccess.item);
+        pManager.AddGenericParameter("File", "F", "PDF file", GH_ParamAccess.item);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)

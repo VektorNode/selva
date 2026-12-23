@@ -31,7 +31,7 @@ public class GH_CreateImage : GH_Component
 
     public GH_CreateImage()
         : base("Draw Image", "DImg",
-            "Places an image into the drawing at a position and size (document units)",
+            "Places a raster or SVG image in the drawing",
             "Selva", "Drawing")
     {
     }
@@ -55,10 +55,10 @@ public class GH_CreateImage : GH_Component
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddGenericParameter("Image", "I", "Image from a Get Image input, or a path / URL / base64 string", GH_ParamAccess.item);
-        pManager.AddPointParameter("Position", "P", "Bottom-left corner in world XY space (document units). Defaults to the origin; layout containers or downstream placement may override it.", GH_ParamAccess.item, Point3d.Origin);
-        pManager.AddNumberParameter("Width", "W", "Image width in document units. Leave empty to size from Height (aspect-preserved) or from the image's intrinsic size.", GH_ParamAccess.item);
-        pManager.AddNumberParameter("Height", "H", "Image height in document units. Leave empty to size from Width (aspect-preserved) or from the image's intrinsic size.", GH_ParamAccess.item);
+        pManager.AddGenericParameter("Image", "I", "From a Get Image input, or a file path", GH_ParamAccess.item);
+        pManager.AddPointParameter("Position", "P", "Bottom-left corner in world XY", GH_ParamAccess.item, Point3d.Origin);
+        pManager.AddNumberParameter("Width", "W", "Width in model units. Empty keeps the aspect ratio from Height, or uses the image's own size.", GH_ParamAccess.item);
+        pManager.AddNumberParameter("Height", "H", "Height in model units. Empty keeps the aspect ratio from Width, or uses the image's own size.", GH_ParamAccess.item);
 
         pManager[1].Optional = true;
         pManager[2].Optional = true;
@@ -136,7 +136,7 @@ public class GH_CreateImage : GH_Component
         if (format == ImageFormat.Webp)
         {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                "WebP can't be embedded in PDF output and is skipped there; SVG output keeps it. Use PNG or JPEG for PDF.");
+                "WebP is skipped in PDF output. Use PNG or JPEG for PDF.");
         }
         else
         {
@@ -147,7 +147,7 @@ public class GH_CreateImage : GH_Component
                     break;
                 case SanitizeResult.PlatformUnsupported:
                     AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                        "Images can't be validated on this platform (System.Drawing is unavailable), so this image is skipped in PDF output; SVG output keeps it.");
+                        "Images can't be validated on this platform, so this one is skipped in PDF output.");
                     svgOnly = true;
                     break;
                 default:

@@ -1,0 +1,1472 @@
+{
+	"_comment": "The sandbox company. Fictional people on .example domains: never put a real person or customer here. `pnpm sandbox` seeds it into every provider.",
+	"password": "sandbox-kestrel-2026",
+	"tenant": {
+		"id": "7a1f0c2e-3b4d-4c5e-8f60-718293a4b5c6",
+		"client": "0c9b8a7d-6e5f-4a3b-9c2d-1e0f2a3b4c5d",
+		"guestDomain": "kestrel.onmicrosoft.example"
+	},
+	"orgs": [
+		{
+			"key": "kestrel",
+			"name": "Kestrel Architects",
+			"slug": "kestrel",
+			"owner": "ada"
+		},
+		{
+			"key": "brightline",
+			"name": "Brightline Engineering",
+			"slug": "brightline",
+			"owner": "hana"
+		},
+		{
+			"key": "northfold",
+			"name": "Northfold Fabrication",
+			"slug": "northfold",
+			"owner": "ole"
+		}
+	],
+	"people": [
+		{
+			"key": "ada",
+			"name": "Ada Lindqvist",
+			"email": "ada.lindqvist@kestrel.example",
+			"org": "kestrel",
+			"dept": "it",
+			"title": "Head of IT",
+			"oid": "9dbbd4fb-a99b-571a-b76e-1c335ade169f",
+			"orgRole": "owner",
+			"platform": "all"
+		},
+		{
+			"key": "marcus",
+			"name": "Marcus Oyelaran",
+			"email": "marcus.oyelaran@kestrel.example",
+			"org": "kestrel",
+			"dept": "leadership",
+			"title": "Managing Partner",
+			"oid": "bee18cde-926a-543e-94a3-8111c659eacf",
+			"orgRole": "admin"
+		},
+		{
+			"key": "ingrid",
+			"name": "Ingrid Halvorsen",
+			"email": "ingrid.halvorsen@kestrel.example",
+			"org": "kestrel",
+			"dept": "leadership",
+			"title": "Design Partner",
+			"oid": "dc46e4eb-348f-582e-b291-b7edec85dba1",
+			"orgRole": "admin"
+		},
+		{
+			"key": "rafael",
+			"name": "Rafael Duarte",
+			"email": "rafael.duarte@kestrel.example",
+			"org": "kestrel",
+			"dept": "leadership",
+			"title": "Technical Director",
+			"oid": "07aec0af-08e0-507b-9e99-fc012c7565f3",
+			"upn": "r.duarte@kestrel.onmicrosoft.example",
+			"orgRole": "admin"
+		},
+		{
+			"key": "sofia",
+			"name": "Sofia Marchetti",
+			"email": "sofia.marchetti@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Associate Director",
+			"oid": "1b18ba71-e11b-5018-bca7-c5f672b1c6c8",
+			"orgRole": "member",
+			"orgPermissions": ["manage_projects", "manage_definitions"]
+		},
+		{
+			"key": "jonas",
+			"name": "Jonas Weber",
+			"email": "jonas.weber@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Project Architect",
+			"oid": "c8f5214f-78e1-5cd8-9510-534371a24e76",
+			"orgRole": "member",
+			"orgPermissions": ["manage_projects"]
+		},
+		{
+			"key": "amara",
+			"name": "Amara Nwosu",
+			"email": "amara.nwosu@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Project Architect",
+			"oid": "95becd77-68ad-5e71-b419-5b5d7827876d",
+			"orgRole": "member",
+			"orgPermissions": ["manage_projects"]
+		},
+		{
+			"key": "liam",
+			"name": "Liam O'Connell",
+			"email": "liam.o.connell@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Architect",
+			"oid": "b8cae70a-278c-5b12-ba8e-1395479e7b66",
+			"orgRole": "member"
+		},
+		{
+			"key": "mei",
+			"name": "Mei Tanaka",
+			"email": "mei.tanaka@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Architect",
+			"oid": "2047d83d-a32f-57dd-bf9a-bc1f320c1368",
+			"orgRole": "member"
+		},
+		{
+			"key": "elias",
+			"name": "Elias Bergström",
+			"email": "elias.bergstrom@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Architect",
+			"oid": "cb82ae18-f5db-5a01-bf6e-7bb1638e0f36",
+			"orgRole": "member"
+		},
+		{
+			"key": "priya",
+			"name": "Priya Raman",
+			"email": "priya.raman@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Architect",
+			"oid": "41db19f5-5e1b-534a-b975-9dba1f514e96",
+			"upn": "priya.r@kestrel.onmicrosoft.example",
+			"orgRole": "member"
+		},
+		{
+			"key": "noah",
+			"name": "Noah Fischer",
+			"email": "noah.fischer@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Architectural Assistant",
+			"oid": "b6e4dfa6-806c-5766-ab50-e34046d67db8",
+			"orgRole": "member"
+		},
+		{
+			"key": "chloe",
+			"name": "Chloé Lambert",
+			"email": "chloe.lambert@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Architectural Assistant",
+			"oid": "35798fc7-f179-54c2-9ab6-b9fc9bd62ee0",
+			"orgRole": "member"
+		},
+		{
+			"key": "mateo",
+			"name": "Mateo García",
+			"email": "mateo.garcia@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Architect",
+			"oid": "add4e4c7-7a49-5609-bebf-097f7052d5d9",
+			"orgRole": "member"
+		},
+		{
+			"key": "hannah",
+			"name": "Hannah Schmidt",
+			"email": "hannah.schmidt@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Senior Architect",
+			"oid": "9997c05d-7759-5031-98e5-1663b30f280c",
+			"orgRole": "member"
+		},
+		{
+			"key": "yusuf",
+			"name": "Yusuf Demir",
+			"email": "yusuf.demir@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Architect",
+			"oid": "98b17bee-5d1e-5e88-8e3f-05ca50015c59",
+			"orgRole": "member"
+		},
+		{
+			"key": "freya",
+			"name": "Freya Andersen",
+			"email": "freya.andersen@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Landscape Architect",
+			"oid": "8f11d81d-228c-5b61-be48-b8b86676ec4c",
+			"orgRole": "member"
+		},
+		{
+			"key": "oliver",
+			"name": "Oliver Grant",
+			"email": "oliver.grant@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Architect",
+			"oid": "59e69a45-1a3b-54ab-a435-20d759b4c6ec",
+			"orgRole": "member",
+			"disabled": true
+		},
+		{
+			"key": "zara",
+			"name": "Zara Ahmed",
+			"email": "zara.ahmed@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Interior Designer",
+			"oid": "7b39041a-6674-5829-af41-b392db40072a",
+			"orgRole": "member"
+		},
+		{
+			"key": "tobias",
+			"name": "Tobias Keller",
+			"email": "tobias.keller@kestrel.example",
+			"org": "kestrel",
+			"dept": "design",
+			"title": "Architect",
+			"oid": "b676a713-7610-5875-869b-2b0cb0bab12c",
+			"orgRole": "member"
+		},
+		{
+			"key": "lena",
+			"name": "Lena Novak",
+			"email": "lena.novak@kestrel.example",
+			"org": "kestrel",
+			"dept": "computational",
+			"title": "Head of Computational Design",
+			"oid": "c730649f-cea9-5cf0-a525-26024331d2db",
+			"orgRole": "member",
+			"orgPermissions": ["manage_projects", "manage_definitions"],
+			"platform": ["use_mcp", "use_grasshopper"]
+		},
+		{
+			"key": "kai",
+			"name": "Kai Morgenstern",
+			"email": "kai.morgenstern@kestrel.example",
+			"org": "kestrel",
+			"dept": "computational",
+			"title": "Computational Designer",
+			"oid": "a04ae8cf-8766-5e10-abca-ba6bbffaebc7",
+			"orgRole": "member",
+			"orgPermissions": ["manage_definitions"],
+			"platform": ["use_grasshopper"]
+		},
+		{
+			"key": "aisha",
+			"name": "Aisha Bello",
+			"email": "aisha.bello@kestrel.example",
+			"org": "kestrel",
+			"dept": "computational",
+			"title": "Computational Designer",
+			"oid": "34770a01-fa31-5dc2-990f-e20b1fdf1a50",
+			"orgRole": "member",
+			"orgPermissions": ["manage_definitions"],
+			"platform": ["use_grasshopper"]
+		},
+		{
+			"key": "daniel",
+			"name": "Daniel Kowalski",
+			"email": "daniel.kowalski@kestrel.example",
+			"org": "kestrel",
+			"dept": "computational",
+			"title": "Design Technologist",
+			"oid": "3bd4e77a-1638-5948-8f52-666163244db4",
+			"orgRole": "member",
+			"platform": ["use_grasshopper", "use_mcp"]
+		},
+		{
+			"key": "sara",
+			"name": "Sara Lindgren",
+			"email": "sara.lindgren@kestrel.example",
+			"org": "kestrel",
+			"dept": "computational",
+			"title": "Computational Designer",
+			"oid": "6904a004-6466-5574-8089-f57520b47ba7",
+			"orgRole": "member",
+			"platform": ["use_grasshopper"]
+		},
+		{
+			"key": "hugo",
+			"name": "Hugo Laurent",
+			"email": "hugo.laurent@kestrel.example",
+			"org": "kestrel",
+			"dept": "computational",
+			"title": "Software Developer",
+			"oid": "aa5f1a94-3269-5d9c-9d78-715d79c01e72",
+			"orgRole": "member",
+			"platform": ["use_mcp", "manage_api_tokens"]
+		},
+		{
+			"key": "nadia",
+			"name": "Nadia Petrova",
+			"email": "nadia.petrova@kestrel.example",
+			"org": "kestrel",
+			"dept": "computational",
+			"title": "Computational Designer",
+			"oid": "3444d3ac-6f39-5a78-a7d3-087daff8c209",
+			"orgRole": "member"
+		},
+		{
+			"key": "felipe",
+			"name": "Felipe Rojas",
+			"email": "felipe.rojas@kestrel.example",
+			"org": "kestrel",
+			"dept": "computational",
+			"title": "Research Assistant",
+			"oid": "230e16b1-a26f-571f-a563-b13ac97e94a9",
+			"orgRole": "member"
+		},
+		{
+			"key": "emma",
+			"name": "Emma Laine",
+			"email": "emma.laine@kestrel.example",
+			"org": "kestrel",
+			"dept": "visualisation",
+			"title": "Visualisation Lead",
+			"oid": "ad4d8a02-42e0-51ad-81b8-8e65dd07e5a4",
+			"orgRole": "member",
+			"orgPermissions": ["manage_definitions"]
+		},
+		{
+			"key": "ravi",
+			"name": "Ravi Menon",
+			"email": "ravi.menon@kestrel.example",
+			"org": "kestrel",
+			"dept": "visualisation",
+			"title": "3D Artist",
+			"oid": "f5359fcb-595d-5740-9bb6-7f087b1b1e45",
+			"orgRole": "member"
+		},
+		{
+			"key": "julia",
+			"name": "Julia Novak",
+			"email": "julia.novak@kestrel.example",
+			"org": "kestrel",
+			"dept": "visualisation",
+			"title": "3D Artist",
+			"oid": "eacf68a9-d46c-5e3f-b7f4-125e18faf6b2",
+			"orgRole": "member"
+		},
+		{
+			"key": "sam",
+			"name": "Sam Whitfield",
+			"email": "sam.whitfield@kestrel.example",
+			"org": "kestrel",
+			"dept": "visualisation",
+			"title": "Motion Designer",
+			"oid": "62443580-47db-552d-a479-2ed430179b9d",
+			"orgRole": "member"
+		},
+		{
+			"key": "ines",
+			"name": "Ines Carvalho",
+			"email": "ines.carvalho@kestrel.example",
+			"org": "kestrel",
+			"dept": "visualisation",
+			"title": "3D Artist",
+			"oid": "eafe1856-fc87-5198-bc9b-93a75861037b",
+			"orgRole": "member"
+		},
+		{
+			"key": "george",
+			"name": "George Abara",
+			"email": "george.abara@kestrel.example",
+			"org": "kestrel",
+			"dept": "sales",
+			"title": "Head of Business Development",
+			"oid": "b9342b31-58fb-5e36-a230-54c86fa75844",
+			"orgRole": "member",
+			"orgPermissions": ["manage_projects"]
+		},
+		{
+			"key": "charlotte",
+			"name": "Charlotte Dubois",
+			"email": "charlotte.dubois@kestrel.example",
+			"org": "kestrel",
+			"dept": "sales",
+			"title": "Client Manager",
+			"oid": "a77bfb68-a70a-5afa-97ba-ec4cc8108b62",
+			"orgRole": "member"
+		},
+		{
+			"key": "victor",
+			"name": "Victor Hansen",
+			"email": "victor.hansen@kestrel.example",
+			"org": "kestrel",
+			"dept": "sales",
+			"title": "Client Manager",
+			"oid": "07710aa2-1fca-5ecd-a0ed-92d29e8e10c1",
+			"orgRole": "member"
+		},
+		{
+			"key": "lucia",
+			"name": "Lucia Romano",
+			"email": "lucia.romano@kestrel.example",
+			"org": "kestrel",
+			"dept": "sales",
+			"title": "Bid Coordinator",
+			"oid": "413798b9-8673-5630-90dc-a603f8ad1b4e",
+			"orgRole": "member"
+		},
+		{
+			"key": "peter",
+			"name": "Peter Lindholm",
+			"email": "peter.lindholm@kestrel.example",
+			"org": "kestrel",
+			"dept": "sales",
+			"title": "Product Specialist",
+			"oid": "2dcb5ac1-cac1-51bb-8ddb-1e83adaaa09c",
+			"orgRole": "member"
+		},
+		{
+			"key": "mira",
+			"name": "Mira Szabo",
+			"email": "mira.szabo@kestrel.example",
+			"org": "kestrel",
+			"dept": "sales",
+			"title": "Marketing Coordinator",
+			"oid": "36fee792-f672-5e70-99c9-ffa8dfab283b",
+			"orgRole": "member",
+			"disabled": true
+		},
+		{
+			"key": "tomas",
+			"name": "Tomás Silva",
+			"email": "tomas.silva@kestrel.example",
+			"org": "kestrel",
+			"dept": "it",
+			"title": "Systems Administrator",
+			"oid": "eab6475f-d5fd-5964-ad22-08c006d11952",
+			"orgRole": "admin",
+			"platform": ["instance_admin"]
+		},
+		{
+			"key": "grace",
+			"name": "Grace Mbeki",
+			"email": "grace.mbeki@kestrel.example",
+			"org": "kestrel",
+			"dept": "it",
+			"title": "IT Support",
+			"oid": "26b239b2-0e2a-525a-affb-e0ca7d628725",
+			"orgRole": "member",
+			"platform": ["manage_compute", "manage_updates"]
+		},
+		{
+			"key": "owen",
+			"name": "Owen Price",
+			"email": "owen.price@kestrel.example",
+			"org": "kestrel",
+			"dept": "it",
+			"title": "IT Support",
+			"oid": "d45f63c6-bc7a-5eee-9b87-e5648b4545b2",
+			"orgRole": "member",
+			"platform": ["manage_instance_users"]
+		},
+		{
+			"key": "lea",
+			"name": "Lea Hoffmann",
+			"email": "lea.hoffmann@kestrel.example",
+			"org": "kestrel",
+			"dept": "interns",
+			"title": "Intern",
+			"oid": "86820896-d6bf-5a00-a768-835eccd4e168",
+			"orgRole": "member"
+		},
+		{
+			"key": "arjun",
+			"name": "Arjun Patel",
+			"email": "arjun.patel@kestrel.example",
+			"org": "kestrel",
+			"dept": "interns",
+			"title": "Intern",
+			"oid": "944e16d5-b643-56e1-8cb8-ca7f7b2ba015",
+			"orgRole": "member"
+		},
+		{
+			"key": "maja",
+			"name": "Maja Kovač",
+			"email": "maja.kovac@kestrel.example",
+			"org": "kestrel",
+			"dept": "interns",
+			"title": "Intern",
+			"oid": "af07c576-e4b0-5d60-a6fc-851c81029999",
+			"orgRole": "member"
+		},
+		{
+			"key": "ben",
+			"name": "Ben Carter",
+			"email": "ben.carter@kestrel.example",
+			"org": "kestrel",
+			"dept": "interns",
+			"title": "Intern",
+			"oid": "93e13e5e-44b2-59d8-9e8b-e65083045d4b",
+			"orgRole": "member"
+		},
+		{
+			"key": "elena",
+			"name": "Elena Vasquez",
+			"email": "elena@sonora-acoustics.example",
+			"org": "kestrel",
+			"dept": "partners",
+			"title": "Acoustic Consultant (Sonora Acoustics)",
+			"oid": "218bb0a4-c80e-54a7-921d-2ced7c65b678",
+			"guest": true,
+			"orgRole": "member"
+		},
+		{
+			"key": "thomas",
+			"name": "Thomas Brandt",
+			"email": "t.brandt@brandt-facades.example",
+			"org": "kestrel",
+			"dept": "partners",
+			"title": "Facade Consultant (Brandt Facades)",
+			"oid": "fd5ced08-1a89-5712-ad31-1b0e566254cb",
+			"guest": true,
+			"orgRole": "member"
+		},
+		{
+			"key": "yara",
+			"name": "Yara Haddad",
+			"email": "yara.haddad@harbour-trust.example",
+			"org": "kestrel",
+			"dept": "partners",
+			"title": "Client Representative (Harbour Trust)",
+			"oid": "6ed2dad0-deba-5277-bb92-e1e875c076c7",
+			"guest": true,
+			"orgRole": "member"
+		},
+		{
+			"key": "kenji",
+			"name": "Kenji Sato",
+			"email": "kenji@lumen-studio.example",
+			"org": "kestrel",
+			"dept": "partners",
+			"title": "Lighting Designer (Lumen Studio)",
+			"oid": "beb629a0-32e7-5e17-b9a4-cfb1c56ececb",
+			"guest": true,
+			"orgRole": "member"
+		},
+		{
+			"key": "hana",
+			"name": "Hana Kobayashi",
+			"email": "hana.kobayashi@brightline.example",
+			"org": "brightline",
+			"dept": "structures",
+			"title": "Director",
+			"oid": "7b31c6ad-a1b1-5168-b5a1-88d3387dc941",
+			"orgRole": "owner"
+		},
+		{
+			"key": "david",
+			"name": "David Okoro",
+			"email": "david.okoro@brightline.example",
+			"org": "brightline",
+			"dept": "structures",
+			"title": "Associate",
+			"oid": "a9ecce87-a6e9-5fb7-b324-b290399218b3",
+			"orgRole": "admin"
+		},
+		{
+			"key": "clara",
+			"name": "Clara Jensen",
+			"email": "clara.jensen@brightline.example",
+			"org": "brightline",
+			"dept": "structures",
+			"title": "Structural Engineer",
+			"oid": "56944fde-60f6-55d6-bdae-b07d329f046b",
+			"orgRole": "member",
+			"orgPermissions": ["manage_projects", "manage_definitions"]
+		},
+		{
+			"key": "mohammed",
+			"name": "Mohammed Al-Rashid",
+			"email": "mohammed.al.rashid@brightline.example",
+			"org": "brightline",
+			"dept": "structures",
+			"title": "Structural Engineer",
+			"oid": "7ad1b34e-987a-53ae-9b26-7f89d94b96d0",
+			"orgRole": "member"
+		},
+		{
+			"key": "sophie",
+			"name": "Sophie Turner",
+			"email": "sophie.turner@brightline.example",
+			"org": "brightline",
+			"dept": "structures",
+			"title": "Structural Engineer",
+			"oid": "15919eee-589a-535b-9c18-d099ae25af64",
+			"orgRole": "member"
+		},
+		{
+			"key": "lukas",
+			"name": "Lukas Brenner",
+			"email": "lukas.brenner@brightline.example",
+			"org": "brightline",
+			"dept": "structures",
+			"title": "Graduate Engineer",
+			"oid": "2cb3cc3a-8d80-5984-b830-3c3090d06e20",
+			"orgRole": "member"
+		},
+		{
+			"key": "anya",
+			"name": "Anya Volkova",
+			"email": "anya.volkova@brightline.example",
+			"org": "brightline",
+			"dept": "structures",
+			"title": "Graduate Engineer",
+			"oid": "94f11e7c-4b92-549f-bdf3-9d4d2bbedafd",
+			"orgRole": "member"
+		},
+		{
+			"key": "patrick",
+			"name": "Patrick Doyle",
+			"email": "patrick.doyle@brightline.example",
+			"org": "brightline",
+			"dept": "bridges",
+			"title": "Bridge Engineer",
+			"oid": "4f240eee-1857-54d3-9604-4aef0fbf4b15",
+			"orgRole": "member",
+			"orgPermissions": ["manage_projects"]
+		},
+		{
+			"key": "fatima",
+			"name": "Fatima Zahra",
+			"email": "fatima.zahra@brightline.example",
+			"org": "brightline",
+			"dept": "bridges",
+			"title": "Bridge Engineer",
+			"oid": "31e1aa6a-1573-5209-b10d-c5ba2cfbf9eb",
+			"orgRole": "member"
+		},
+		{
+			"key": "erik",
+			"name": "Erik Nilsson",
+			"email": "erik.nilsson@brightline.example",
+			"org": "brightline",
+			"dept": "bridges",
+			"title": "Senior Engineer",
+			"oid": "21c46306-0299-506f-82b8-7c90de49f5df",
+			"orgRole": "member"
+		},
+		{
+			"key": "rosa",
+			"name": "Rosa Méndez",
+			"email": "rosa.mendez@brightline.example",
+			"org": "brightline",
+			"dept": "bridges",
+			"title": "CAD Technician",
+			"oid": "4ec07066-b98a-5b53-a322-37b8c3e49717",
+			"orgRole": "member"
+		},
+		{
+			"key": "will",
+			"name": "Will Harper",
+			"email": "will.harper@brightline.example",
+			"org": "brightline",
+			"dept": "bridges",
+			"title": "CAD Technician",
+			"oid": "b2fd1e8c-be87-5be2-a92b-bb867400b603",
+			"orgRole": "member"
+		},
+		{
+			"key": "ole",
+			"name": "Ole Sørensen",
+			"email": "ole.srensen@northfold.example",
+			"org": "northfold",
+			"dept": "production",
+			"title": "Workshop Director",
+			"oid": "7f3f0200-c3f8-5e27-908e-61b16bf125f3",
+			"orgRole": "owner"
+		},
+		{
+			"key": "bianca",
+			"name": "Bianca Ferreira",
+			"email": "bianca.ferreira@northfold.example",
+			"org": "northfold",
+			"dept": "production",
+			"title": "Production Manager",
+			"oid": "533d0e33-95ec-587a-b955-0c60ebb923d0",
+			"orgRole": "admin"
+		},
+		{
+			"key": "jakub",
+			"name": "Jakub Nowak",
+			"email": "jakub.nowak@northfold.example",
+			"org": "northfold",
+			"dept": "cnc",
+			"title": "CNC Programmer",
+			"oid": "1ba1ebe4-e6d8-5270-856a-e1252513e6b2",
+			"orgRole": "member",
+			"orgPermissions": ["manage_projects", "manage_definitions"]
+		},
+		{
+			"key": "leila",
+			"name": "Leila Karimi",
+			"email": "leila.karimi@northfold.example",
+			"org": "northfold",
+			"dept": "cnc",
+			"title": "CNC Programmer",
+			"oid": "0384bcd8-0736-5860-9d5f-f8bc849a33bb",
+			"orgRole": "member"
+		},
+		{
+			"key": "sean",
+			"name": "Sean Murphy",
+			"email": "sean.murphy@northfold.example",
+			"org": "northfold",
+			"dept": "cnc",
+			"title": "Machine Operator",
+			"oid": "77f89333-c811-5067-aecf-3ae407b4881b",
+			"orgRole": "member"
+		},
+		{
+			"key": "astrid",
+			"name": "Astrid Holm",
+			"email": "astrid.holm@northfold.example",
+			"org": "northfold",
+			"dept": "production",
+			"title": "Joiner",
+			"oid": "94c284f0-4af3-5c79-b2dc-e786df5e4d9a",
+			"orgRole": "member"
+		},
+		{
+			"key": "ivan",
+			"name": "Ivan Petrov",
+			"email": "ivan.petrov@northfold.example",
+			"org": "northfold",
+			"dept": "production",
+			"title": "Joiner",
+			"oid": "f45be74f-910a-5875-9090-59b8afcb886e",
+			"orgRole": "member"
+		},
+		{
+			"key": "nora",
+			"name": "Nora Lehmann",
+			"email": "nora.lehmann@northfold.example",
+			"org": "northfold",
+			"dept": "production",
+			"title": "Quality Inspector",
+			"oid": "37923842-ffdd-59cf-bb84-e8520a0074e2",
+			"orgRole": "member"
+		}
+	],
+	"groups": [
+		{
+			"key": "all-kestrel",
+			"org": "kestrel",
+			"name": "All Staff",
+			"match": {
+				"org": "kestrel",
+				"guest": false
+			},
+			"grants": {
+				"orgRole": "member",
+				"projects": []
+			},
+			"directoryId": "68a91702-971c-5537-a85b-d2ba006229b5"
+		},
+		{
+			"key": "design",
+			"org": "kestrel",
+			"name": "Design Studio",
+			"match": {
+				"dept": "design"
+			},
+			"grants": {
+				"orgRole": null,
+				"projects": [
+					{
+						"project": "harbour",
+						"role": "editor"
+					},
+					{
+						"project": "riverside",
+						"role": "editor"
+					},
+					{
+						"project": "catalogue",
+						"role": "viewer"
+					}
+				]
+			},
+			"directoryId": "b6317704-3820-5196-9df8-beeb20db9d0f"
+		},
+		{
+			"key": "computational",
+			"org": "kestrel",
+			"name": "Computational Design",
+			"match": {
+				"dept": "computational"
+			},
+			"grants": {
+				"orgRole": null,
+				"projects": [
+					{
+						"project": "facade",
+						"role": "editor"
+					},
+					{
+						"project": "workshop",
+						"role": "editor"
+					},
+					{
+						"project": "harbour",
+						"role": "editor"
+					},
+					{
+						"project": "riverside",
+						"role": "editor"
+					}
+				]
+			},
+			"directoryId": "96557ed9-a6a1-591a-ae06-e479853e49ab"
+		},
+		{
+			"key": "visualisation",
+			"org": "kestrel",
+			"name": "Visualisation",
+			"match": {
+				"dept": "visualisation"
+			},
+			"grants": {
+				"orgRole": null,
+				"projects": [
+					{
+						"project": "harbour",
+						"role": "viewer"
+					},
+					{
+						"project": "catalogue",
+						"role": "editor"
+					}
+				]
+			},
+			"directoryId": "2424b75c-a2a7-5c98-af16-0d51f94af8c9"
+		},
+		{
+			"key": "sales",
+			"org": "kestrel",
+			"name": "Business Development",
+			"match": {
+				"dept": "sales"
+			},
+			"grants": {
+				"orgRole": null,
+				"projects": [
+					{
+						"project": "catalogue",
+						"role": "viewer"
+					}
+				]
+			},
+			"directoryId": "0e6a274e-6588-54ee-83bc-453b29830345"
+		},
+		{
+			"key": "it",
+			"org": "kestrel",
+			"name": "IT",
+			"match": {
+				"dept": "it"
+			},
+			"grants": {
+				"orgRole": "admin",
+				"projects": []
+			},
+			"directoryId": "d790920f-9b7b-5d6b-8cb8-cae460cd56a9"
+		},
+		{
+			"key": "interns",
+			"org": "kestrel",
+			"name": "Interns",
+			"match": {
+				"dept": "interns"
+			},
+			"grants": {
+				"orgRole": null,
+				"projects": [
+					{
+						"project": "workshop",
+						"role": "viewer"
+					}
+				]
+			},
+			"directoryId": "4ef4eda1-91d2-5db2-940a-1dd62dd85eee"
+		},
+		{
+			"key": "partners",
+			"org": "kestrel",
+			"name": "External Partners",
+			"match": {
+				"dept": "partners"
+			},
+			"grants": {
+				"orgRole": "member",
+				"projects": []
+			},
+			"directoryId": "017f93f2-3df0-5978-953d-72c9292809d6"
+		},
+		{
+			"key": "structures",
+			"org": "brightline",
+			"name": "Structures",
+			"match": {
+				"org": "brightline"
+			},
+			"grants": {
+				"orgRole": "member",
+				"projects": [
+					{
+						"project": "structural",
+						"role": "editor"
+					}
+				]
+			},
+			"directoryId": "4520f194-b832-592d-8e55-2bc406024eb0"
+		},
+		{
+			"key": "shopfloor",
+			"org": "northfold",
+			"name": "Shop Floor",
+			"match": {
+				"org": "northfold"
+			},
+			"grants": {
+				"orgRole": "member",
+				"projects": [
+					{
+						"project": "nesting",
+						"role": "viewer"
+					},
+					{
+						"project": "panels",
+						"role": "viewer"
+					}
+				]
+			},
+			"directoryId": "6b520900-3ee9-507c-b5fe-7fccda07e9f4"
+		}
+	],
+	"projects": [
+		{
+			"key": "harbour",
+			"org": "kestrel",
+			"name": "Harbour Library",
+			"description": "Public library on the harbour front, stage 3.",
+			"visibility": "org",
+			"owner": "sofia",
+			"members": {
+				"yara": "viewer",
+				"thomas": "viewer",
+				"elena": "viewer"
+			}
+		},
+		{
+			"key": "riverside",
+			"org": "kestrel",
+			"name": "Riverside Housing",
+			"description": "120 homes in four blocks around a shared courtyard.",
+			"visibility": "org",
+			"owner": "jonas",
+			"members": {
+				"freya": "editor"
+			}
+		},
+		{
+			"key": "pavilion",
+			"org": "kestrel",
+			"name": "Timber Pavilion Competition",
+			"description": "Competition entry. Team only until submission.",
+			"visibility": "private",
+			"owner": "amara",
+			"members": {
+				"lena": "editor",
+				"kai": "editor",
+				"mei": "editor",
+				"ingrid": "viewer"
+			}
+		},
+		{
+			"key": "facade",
+			"org": "kestrel",
+			"name": "Facade Systems R&D",
+			"description": "Parametric facade components shared across projects.",
+			"visibility": "org",
+			"owner": "lena",
+			"members": {
+				"thomas": "viewer"
+			}
+		},
+		{
+			"key": "catalogue",
+			"org": "kestrel",
+			"name": "Product Catalogue",
+			"description": "Configurators shown to clients and on the website.",
+			"visibility": "public",
+			"owner": "george",
+			"members": {
+				"lena": "editor",
+				"emma": "editor"
+			}
+		},
+		{
+			"key": "workshop",
+			"org": "kestrel",
+			"name": "Workshop Tools",
+			"description": "Internal utilities: exports, smoke tests, helpers.",
+			"visibility": "org",
+			"owner": "lena",
+			"members": {}
+		},
+		{
+			"key": "templates",
+			"org": "kestrel",
+			"name": "Shared Templates",
+			"description": "Starter definitions every team may copy.",
+			"visibility": "platform",
+			"owner": "ada",
+			"members": {},
+			"platformGrants": [
+				{
+					"org": "kestrel",
+					"canSolve": true
+				},
+				{
+					"org": "brightline",
+					"canSolve": true
+				},
+				{
+					"org": "northfold",
+					"canSolve": false
+				}
+			]
+		},
+		{
+			"key": "hotel",
+			"org": "kestrel",
+			"name": "Confidential: Hotel Bid",
+			"description": "Bid under NDA. Do not share outside the bid team.",
+			"visibility": "private",
+			"owner": "sofia",
+			"members": {
+				"marcus": "viewer",
+				"lucia": "viewer",
+				"hannah": "editor"
+			}
+		},
+		{
+			"key": "structural",
+			"org": "brightline",
+			"name": "Structural Checks",
+			"description": "Quick structural previews for architect partners.",
+			"visibility": "org",
+			"owner": "clara",
+			"members": {
+				"hana": "owner"
+			}
+		},
+		{
+			"key": "bridges",
+			"org": "brightline",
+			"name": "Bridge Studies",
+			"description": "Footbridge options for the river crossing.",
+			"visibility": "private",
+			"owner": "patrick",
+			"members": {
+				"erik": "editor",
+				"fatima": "editor",
+				"hana": "viewer"
+			}
+		},
+		{
+			"key": "nesting",
+			"org": "northfold",
+			"name": "CNC Nesting",
+			"description": "Part generation and sheet exports for the router.",
+			"visibility": "org",
+			"owner": "jakub",
+			"members": {
+				"ole": "owner",
+				"leila": "editor"
+			}
+		},
+		{
+			"key": "panels",
+			"org": "northfold",
+			"name": "Panel Production",
+			"description": "Perforated and attractor panels in production.",
+			"visibility": "org",
+			"owner": "jakub",
+			"members": {
+				"ole": "owner",
+				"bianca": "viewer",
+				"leila": "editor"
+			}
+		}
+	],
+	"definitions": [
+		{
+			"project": "harbour",
+			"file": "canopy-example.gh",
+			"name": "Reading Room Canopy",
+			"description": "Roof canopy over the reading room, driven by the structural grid.",
+			"uploader": "sofia",
+			"extraVersions": 2,
+			"solves": ["jonas", "mei", "yara"],
+			"stars": ["sofia", "ingrid"],
+			"shareLinks": ["Client review"]
+		},
+		{
+			"project": "harbour",
+			"file": "block-massing-studio.gh",
+			"name": "Massing Options",
+			"description": "Early massing options for planning pre-app.",
+			"uploader": "jonas",
+			"solves": ["ingrid"]
+		},
+		{
+			"project": "harbour",
+			"file": "perforated-facade.gh",
+			"name": "Atrium Facade Perforation",
+			"description": "Perforation density follows daylight targets.",
+			"uploader": "amara",
+			"extraVersions": 1,
+			"openDraft": true,
+			"solves": ["thomas"]
+		},
+		{
+			"project": "harbour",
+			"file": "shelving-unit.gh",
+			"name": "Shelving System",
+			"description": "Book stack modules for the main hall.",
+			"uploader": "liam",
+			"stars": ["zara"]
+		},
+		{
+			"project": "riverside",
+			"file": "block-massing-studio.gh",
+			"name": "Block Massing",
+			"description": "Four blocks, heights driven by daylight to the courtyard.",
+			"uploader": "jonas",
+			"extraVersions": 3,
+			"solves": ["marcus", "freya"],
+			"stars": ["jonas"]
+		},
+		{
+			"project": "riverside",
+			"file": "garden-sketch.gh",
+			"name": "Courtyard Garden Layout",
+			"description": "Planting and paths in the shared courtyard.",
+			"uploader": "freya",
+			"solves": ["freya"],
+			"shareLinks": ["Resident consultation"]
+		},
+		{
+			"project": "riverside",
+			"file": "kitchen-run.gh",
+			"name": "Kitchen Run Configurator",
+			"description": "Standard kitchen runs for the flat types.",
+			"uploader": "zara",
+			"extraVersions": 1
+		},
+		{
+			"project": "riverside",
+			"file": "perforated-facade.gh",
+			"name": "Balcony Screens",
+			"description": "Screens for the south balconies.",
+			"uploader": "mateo",
+			"openDraft": true
+		},
+		{
+			"project": "pavilion",
+			"file": "timber-gridshell-pavilion.gh",
+			"name": "Gridshell Form-Finding",
+			"description": "Main competition scheme.",
+			"uploader": "kai",
+			"extraVersions": 4,
+			"openDraft": true,
+			"solves": ["amara", "lena"],
+			"stars": ["amara", "kai", "lena"]
+		},
+		{
+			"project": "pavilion",
+			"file": "canopy-example.gh",
+			"name": "Pavilion Canopy",
+			"description": "Alternative canopy scheme.",
+			"uploader": "mei"
+		},
+		{
+			"project": "pavilion",
+			"file": "point-attractor.gh",
+			"name": "Attractor Study",
+			"description": "Cladding density study.",
+			"uploader": "lena",
+			"solves": ["mei"]
+		},
+		{
+			"project": "facade",
+			"file": "perforated-facade.gh",
+			"name": "Perforation Pattern Generator",
+			"description": "Shared perforation generator, used on three projects.",
+			"uploader": "lena",
+			"extraVersions": 2,
+			"solves": ["aisha", "daniel"],
+			"stars": ["aisha"]
+		},
+		{
+			"project": "facade",
+			"file": "point-attractor.gh",
+			"name": "Attractor Panels",
+			"description": "Panel rotation driven by attractor points.",
+			"uploader": "aisha",
+			"extraVersions": 1
+		},
+		{
+			"project": "facade",
+			"file": "display-example.gh",
+			"name": "Panel Display Test",
+			"description": "Checks how panels render in the viewer.",
+			"uploader": "daniel"
+		},
+		{
+			"project": "facade",
+			"file": "dynamic-value-list.gh",
+			"name": "Option Lists Prototype",
+			"description": "Value lists that depend on earlier choices.",
+			"uploader": "hugo",
+			"openDraft": true
+		},
+		{
+			"project": "facade",
+			"file": "dependent-forms-tutorial.gh",
+			"name": "Dependent Forms Prototype",
+			"description": "Form fields that appear based on earlier answers.",
+			"uploader": "hugo"
+		},
+		{
+			"project": "catalogue",
+			"file": "studio-task-lamp.gh",
+			"name": "Task Lamp",
+			"description": "Configurable desk lamp shown on the website.",
+			"uploader": "emma",
+			"extraVersions": 2,
+			"solves": ["charlotte", "victor", "peter"],
+			"stars": ["george", "peter"],
+			"shareLinks": ["Website embed", "Trade fair kiosk"]
+		},
+		{
+			"project": "catalogue",
+			"file": "shelving-unit.gh",
+			"name": "Modular Shelf",
+			"description": "Shelf configurator for retail clients.",
+			"uploader": "lena",
+			"solves": ["peter"],
+			"shareLinks": ["Retail partner"]
+		},
+		{
+			"project": "catalogue",
+			"file": "kitchen-run.gh",
+			"name": "Kitchen Planner",
+			"description": "Kitchen layout planner for the showroom.",
+			"uploader": "emma"
+		},
+		{
+			"project": "catalogue",
+			"file": "garden-sketch.gh",
+			"name": "Planter Configurator",
+			"description": "Planter sizes and layouts.",
+			"uploader": "george",
+			"openDraft": true
+		},
+		{
+			"project": "workshop",
+			"file": "file-example.gh",
+			"name": "File Export Utility",
+			"description": "Exports drawings and data files.",
+			"uploader": "daniel",
+			"solves": ["daniel"]
+		},
+		{
+			"project": "workshop",
+			"file": "display-example.gh",
+			"name": "Display Smoke Test",
+			"description": "Checks that display outputs reach the viewer.",
+			"uploader": "hugo"
+		},
+		{
+			"project": "workshop",
+			"file": "dynamic-value-list.gh",
+			"name": "Value List Helper",
+			"description": "Reusable value list setup.",
+			"uploader": "sara"
+		},
+		{
+			"project": "workshop",
+			"file": "garden-sketch.gh",
+			"name": "Garden Sketch Demo",
+			"description": "Demo of drawn curve inputs.",
+			"uploader": "sara",
+			"stars": ["lea"]
+		},
+		{
+			"project": "templates",
+			"file": "dependent-forms-tutorial.gh",
+			"name": "Starter: Dependent Forms",
+			"description": "Copy this to start a form with dependent fields.",
+			"uploader": "ada",
+			"stars": ["arjun", "maja"]
+		},
+		{
+			"project": "templates",
+			"file": "point-attractor.gh",
+			"name": "Starter: Point Attractor",
+			"description": "The classic attractor setup.",
+			"uploader": "ada",
+			"solves": ["lea", "ben"]
+		},
+		{
+			"project": "templates",
+			"file": "file-example.gh",
+			"name": "Starter: File Outputs",
+			"description": "How to return files from a definition.",
+			"uploader": "ada"
+		},
+		{
+			"project": "hotel",
+			"file": "block-massing-studio.gh",
+			"name": "Tower Massing",
+			"description": "Tower options for the bid.",
+			"uploader": "sofia",
+			"extraVersions": 2,
+			"solves": ["marcus"]
+		},
+		{
+			"project": "hotel",
+			"file": "canopy-example.gh",
+			"name": "Lobby Canopy",
+			"description": "Entrance canopy for the bid images.",
+			"uploader": "hannah",
+			"openDraft": true
+		},
+		{
+			"project": "structural",
+			"file": "timber-gridshell-pavilion.gh",
+			"name": "Gridshell Check",
+			"description": "Quick check of gridshell member sizes.",
+			"uploader": "clara",
+			"extraVersions": 1,
+			"solves": ["mohammed", "sophie"]
+		},
+		{
+			"project": "structural",
+			"file": "canopy-example.gh",
+			"name": "Canopy Deflection Preview",
+			"description": "Deflection preview for canopy schemes.",
+			"uploader": "clara",
+			"stars": ["david"]
+		},
+		{
+			"project": "structural",
+			"file": "file-example.gh",
+			"name": "Member Schedule Export",
+			"description": "Exports member schedules for the client.",
+			"uploader": "sophie"
+		},
+		{
+			"project": "bridges",
+			"file": "block-massing-studio.gh",
+			"name": "Footbridge Massing",
+			"description": "Footbridge options for the river crossing.",
+			"uploader": "patrick",
+			"extraVersions": 2,
+			"openDraft": true,
+			"solves": ["erik"]
+		},
+		{
+			"project": "bridges",
+			"file": "perforated-facade.gh",
+			"name": "Deck Perforation",
+			"description": "Perforated deck panels.",
+			"uploader": "fatima"
+		},
+		{
+			"project": "nesting",
+			"file": "shelving-unit.gh",
+			"name": "Shelf Parts",
+			"description": "Cut parts for the modular shelf.",
+			"uploader": "jakub",
+			"solves": ["leila"]
+		},
+		{
+			"project": "nesting",
+			"file": "studio-task-lamp.gh",
+			"name": "Lamp Parts",
+			"description": "Cut parts for the task lamp.",
+			"uploader": "leila"
+		},
+		{
+			"project": "nesting",
+			"file": "file-example.gh",
+			"name": "Sheet Export",
+			"description": "Exports nested sheets for the router.",
+			"uploader": "jakub",
+			"extraVersions": 1,
+			"solves": ["sean"]
+		},
+		{
+			"project": "panels",
+			"file": "perforated-facade.gh",
+			"name": "Perforated Panels",
+			"description": "Production run of perforated panels.",
+			"uploader": "jakub",
+			"stars": ["bianca"]
+		},
+		{
+			"project": "panels",
+			"file": "point-attractor.gh",
+			"name": "Attractor Panels Batch",
+			"description": "Batch of attractor panels.",
+			"uploader": "leila",
+			"openDraft": true
+		},
+		{
+			"project": "panels",
+			"file": "kitchen-run.gh",
+			"name": "Kitchen Carcass Run",
+			"description": "Carcass parts for kitchen runs.",
+			"uploader": "jakub"
+		}
+	],
+	"invites": [
+		{
+			"org": "kestrel",
+			"email": "new.starter@kestrel.example",
+			"orgRole": "member",
+			"invitedBy": "ada"
+		},
+		{
+			"org": "kestrel",
+			"email": "m.costa@kestrel.example",
+			"orgRole": "member",
+			"invitedBy": "tomas"
+		},
+		{
+			"org": "kestrel",
+			"email": "contractor@site-ops.example",
+			"orgRole": "member",
+			"invitedBy": "marcus"
+		},
+		{
+			"org": "brightline",
+			"email": "new.graduate@brightline.example",
+			"orgRole": "member",
+			"invitedBy": "hana"
+		}
+	]
+}

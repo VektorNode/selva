@@ -21,7 +21,7 @@ public class Param_WebDisplay : GH_PersistentGeometryParam<WebDisplayGoo>, IGH_P
     public Param_WebDisplay()
         : base(new GH_InstanceDescription(
             "Param Web Display", "PWD",
-            "Geometry data for web display (meshes, curves, points) produced by the Display component",
+            "Meshes, curves and points from the Display component",
             "Params", "Selva"))
     {
     }

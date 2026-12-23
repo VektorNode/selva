@@ -16,7 +16,7 @@ public class GH_FileFromPath : GH_Component, ISelvaFileOutput
 {
     public GH_FileFromPath()
         : base("File From Path", "FilePath",
-            "Reads a file from disk and outputs it as file data.",
+            "Reads a file from disk as file data.",
             "Selva", "IO")
     {
     }
@@ -32,20 +32,20 @@ public class GH_FileFromPath : GH_Component, ISelvaFileOutput
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddTextParameter("Path", "P", "Absolute path to the file on disk", GH_ParamAccess.item);
-        pManager.AddTextParameter("Name", "N", "Override file name (leave empty to use the file's actual name)",
+        pManager.AddTextParameter("Path", "P", "Absolute file path", GH_ParamAccess.item);
+        pManager.AddTextParameter("Name", "N", "New file name; the original extension is kept. Leave empty to keep the name.",
             GH_ParamAccess.item, "");
-        pManager.AddTextParameter("Sub Folder", "Folder", "Optional subfolder for this file. Use :: to nest, like Rhino layers (ROOT::Panels). Files sharing a root land in the same folder; different roots produce separate top-level folders in the download.", GH_ParamAccess.item,
+        pManager.AddTextParameter("Sub Folder", "Folder", "Optional subfolder. Nest with ::, like Rhino layers (ROOT::Panels).", GH_ParamAccess.item,
             "");
         pManager.AddTextParameter("Metadata", "M",
-            "Optional metadata as \"key=value\" lines (e.g. author=felix). Rides along with the file for downstream tagging/indexing.",
+            "Optional \"key=value\" lines, e.g. material=steel, sent with the file.",
             GH_ParamAccess.list);
         pManager[3].Optional = true;
     }
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddGenericParameter("File", "F", "File data for download via the Selva UI", GH_ParamAccess.item);
+        pManager.AddGenericParameter("File", "F", "File for download in the Selva UI", GH_ParamAccess.item);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)

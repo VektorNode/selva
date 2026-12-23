@@ -69,7 +69,7 @@ export function validateSavedState(
 		issues.push({
 			paramId: '__document__',
 			severity: 'error',
-			message: 'Document ID mismatch - this state was saved for a different document',
+			message: 'Saved for a different definition',
 			details: { expected: currentSchema.documentId ?? '', actual: savedState.documentId }
 		});
 	}
@@ -78,7 +78,7 @@ export function validateSavedState(
 		issues.push({
 			paramId: '__schema__',
 			severity: 'warning',
-			message: 'Schema has changed since this state was saved',
+			message: 'The form has changed since these inputs were saved',
 			details: { expected: currentSchema.id, actual: savedState.schemaId }
 		});
 	}
@@ -90,7 +90,7 @@ export function validateSavedState(
 			issues.push({
 				paramId: paramState.paramId,
 				severity: 'error',
-				message: `Parameter "${paramState.nickname}" no longer exists in the schema`
+				message: `Input "${paramState.nickname}" no longer exists`
 			});
 			continue;
 		}
@@ -99,7 +99,7 @@ export function validateSavedState(
 			issues.push({
 				paramId: paramState.paramId,
 				severity: 'warning',
-				message: 'Parameter nickname changed',
+				message: 'Input renamed',
 				details: { expected: paramState.nickname, actual: inputDef.nickname }
 			});
 		}

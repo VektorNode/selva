@@ -2,7 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { apiError, ApiErrorCode } from '#lib/server/api-errors.js';
 import { getAuthProvider } from '#lib/server/providers.server.js';
-import { publicUrl } from '#lib/server/origin.js';
+import { trustedPublicOrigin } from '#lib/server/origin.js';
 import { issueOAuthState } from '#lib/server/auth/oauthState.server.js';
 
 const ALLOWED_PROVIDERS = ['google', 'github', 'azure', 'gitlab'] as const;
@@ -47,7 +47,14 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 	const redirectTo = url.searchParams.get('redirectTo') ?? '/library';
 	// Forward `redirectTo` through the OAuth callback so the post-login redirect
 	// survives the IdP round trip.
-	const callbackUrl = new URL('/auth/supabase/callback', publicUrl(url).origin);
+	const origin = trustedPublicOrigin(url);
+	if (!origin)
+		apiError(
+			503,
+			ApiErrorCode.INTERNAL,
+			'OAuth sign-in requires a configured public URL (ORIGIN).'
+		);
+	const callbackUrl = new URL('/auth/supabase/callback', origin);
 	if (redirectTo.startsWith('/')) {
 		callbackUrl.searchParams.set('redirectTo', redirectTo);
 	}

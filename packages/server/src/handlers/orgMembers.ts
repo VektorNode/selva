@@ -33,6 +33,7 @@ import {
 } from '@selvajs/platform';
 import { requireManageOrgMembers, requireActingOrg } from '../access/index.js';
 import { revokeUserApiTokens } from './apiTokens.js';
+import { applyHandEdit, reconcileDepsOf, refuseManagedMembership } from '../provisioning/index.js';
 import { orgHasAnotherOwner, serializeOwnerChanges } from './ownerChanges.js';
 
 const ROSTER_PAGE_LIMIT = 200;
@@ -157,7 +158,17 @@ export const updateOrgMember: ApiHandler = async (req) => {
 
 		// Writes only after every check, so a refused permission set can't leave a
 		// role change behind.
-		if (roleChange) await orgs.updateOrgMemberRole(ctx, orgId, userId, patch.role as OrgRole);
+		if (roleChange) {
+			const outcome = await applyHandEdit(
+				reconcileDepsOf(req.deps, req.log),
+				userId,
+				{ kind: 'set_role', target: { kind: 'org', orgId }, role: patch.role as OrgRole },
+				ctx
+			);
+			if (outcome.kind === 'unmanaged') {
+				await orgs.updateOrgMemberRole(ctx, orgId, userId, patch.role as OrgRole);
+			}
+		}
 		if (patch.permissions !== undefined) {
 			await orgs.updateOrgMemberPermissions(ctx, orgId, userId, patch.permissions);
 		}
@@ -202,10 +213,21 @@ export const removeOrgMember: ApiHandler = async (req) => {
 			);
 		}
 
+		const deps = reconcileDepsOf(req.deps, req.log);
+		const outcome = await applyHandEdit(
+			deps,
+			userId,
+			{ kind: 'remove', target: { kind: 'org', orgId } },
+			ctx
+		);
+		if (outcome.kind === 'managed') await refuseManagedMembership(deps, outcome.sources);
+
 		// Must run before the removal: the cascade soft-deletes the very rows this
 		// reads. Reported, not blocked — see the docblock on `findProjectsLosingSoleOwner`.
 		const losing = await findProjectsLosingSoleOwner(req, orgId, userId);
 		await orgs.removeOrgMember(ctx, orgId, userId);
+		// A manual group must not keep a non-member, or it re-adds them on its next grant.
+		await req.deps.data.groups?.removeUserFromOrgManualGroups(SYSTEM_CONTEXT, orgId, userId);
 		return losing;
 	});
 

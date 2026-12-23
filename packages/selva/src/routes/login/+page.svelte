@@ -25,6 +25,7 @@
 		// forwards while deployments are still being wired. Null otherwise.
 		requestHeaders: Array<{ name: string; value: string }> | null;
 		oauthProviders: string[];
+		oauthFlow: 'supabase' | 'oidc';
 	}
 
 	interface Props {
@@ -52,7 +53,7 @@
 		const qs = `provider=${encodeURIComponent(provider)}${
 			redirectTo ? `&redirectTo=${encodeURIComponent(redirectTo)}` : ''
 		}`;
-		return `/auth/supabase/start?${qs}`;
+		return `/auth/${data.oauthFlow === 'oidc' ? 'oauth' : 'supabase'}/start?${qs}`;
 	}
 
 	function providerLabel(p: string): string {
@@ -64,6 +65,14 @@
 		};
 		return labels[p] ?? p;
 	}
+
+	// Set by the OIDC callback, which can't render a form error itself.
+	const SIGN_IN_ERRORS: Record<string, string> = {
+		signin_refused: 'The sign-in was cancelled or refused. Try again.',
+		signin_failed: 'The sign-in could not be completed. Try again, or ask an admin.',
+		account_disabled: 'This account is disabled. Ask an admin to enable it.'
+	};
+	const signInError = $derived(SIGN_IN_ERRORS[page.url.searchParams.get('error') ?? ''] ?? null);
 
 	const noAuthMethods = $derived(
 		!data.hasPasswordAuth && !data.hasEmailLink && data.oauthProviders.length === 0
@@ -96,11 +105,14 @@
 	<div class="w-full max-w-sm space-y-6">
 		<div class="space-y-1 text-center">
 			<h2 class="text-foreground text-2xl font-bold tracking-tight">Sign in</h2>
-			<p class="text-muted-foreground text-sm">Sign in to your account</p>
 		</div>
 
 		{#if page.url.searchParams.get('reauth') === '1' && !form?.error}
 			<Callout tone="info">Your sign-in is too old for this. Sign in again to continue.</Callout>
+		{/if}
+
+		{#if signInError && !form?.error}
+			<Callout tone="danger" aria-live="assertive">{signInError}</Callout>
 		{/if}
 
 		{#if form?.error}
@@ -202,9 +214,8 @@
 		{#if noAuthMethods && data.hasProxyAuth && data.proxyHeadersMissing}
 			<div class="space-y-3">
 				<p class="text-muted-foreground text-sm">
-					This deployment uses forward-auth — sign-in happens upstream at your identity provider,
-					not on this page. If you're seeing this page, your proxy didn't forward the identity
-					headers. Check that:
+					Sign-in happens at your identity provider, in front of this app. The proxy didn't forward
+					your identity. Check that:
 				</p>
 				<ul class="text-muted-foreground list-disc space-y-1 pl-5 text-xs">
 					<li>You're reaching the app through the proxy, not directly</li>
@@ -225,8 +236,7 @@
 					to this deployment yet.
 				</p>
 				<p class="text-muted-foreground text-xs">
-					Ask an administrator to add you to the allowlist. Once added, reload this page — no second
-					sign-in is needed.
+					Ask an administrator to add you, then reload this page.
 				</p>
 				{#if data.requestHeaders}
 					{@render requestHeaderDump(data.requestHeaders)}

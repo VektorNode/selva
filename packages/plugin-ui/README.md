@@ -17,7 +17,7 @@ Every route needs a `session` query param; the root page refuses to proceed with
 ## Development
 
 ```bash
-pnpm dev:plugin         # http://localhost:5173, connects to a running Rhino
+pnpm dev:plugin         # http://127.0.0.1:5173, connects to a running Rhino
 pnpm dev:plugin:mock    # same, plus a fake Grasshopper: no Rhino needed
 ```
 

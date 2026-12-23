@@ -548,7 +548,7 @@
 									{:else}
 										<FilterableDropdown
 											items={[
-												{ id: '', label: '— Select an input —' },
+												{ id: '', label: 'Select an input' },
 												...dynamicValueListInputs.map((input) => ({
 													id: input.id,
 													label: input.nickname
@@ -792,7 +792,7 @@
 										{#if sourceKind === 'client'}
 											Filled in the browser before the form runs.
 										{:else}
-											Looked up on the server when solving.
+											For a host app to fill on its server. Selva solves it with its default.
 										{/if}
 									</span>
 

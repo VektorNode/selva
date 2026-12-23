@@ -18,7 +18,8 @@ const COMMANDS = {
 	'setup-proxy': () => import('./commands/proxy.js').then((m) => m.runSetupProxy),
 	'setup-url': () => import('./commands/setup-url.js').then((m) => m.runSetupUrl),
 	keys: () => import('./commands/keys.js').then((m) => keysDispatch(m)),
-	config: () => import('./commands/config.js').then((m) => m.runConfig)
+	config: () => import('./commands/config.js').then((m) => m.runConfig),
+	entra: () => import('./commands/entra.js').then((m) => m.runEntra)
 };
 
 // `selva doctor --help` used to run the full doctor: commands own their argv,
@@ -46,9 +47,10 @@ const USAGE = {
 	},
 	logs: { usage: 'selva logs', blurb: "pm2 logs for this install's app" },
 	update: {
-		usage: 'selva update',
+		usage: 'selva update [--channel beta|stable]',
 		blurb:
-			'npm update @selvajs/cli + @selvajs/selva, then restart. Rolls the\ndependency tree back if the install fails.'
+			"npm install @selvajs/cli + @selvajs/selva at the release channel's tag (the\nchannel the admin UI sets), then restart. Rolls the dependency tree back if\nthe install fails.",
+		flags: [['--channel', 'Switch to beta or stable first, as the admin page does.']]
 	},
 	migrate: {
 		usage: 'selva migrate [--dry-run | --undo]',
@@ -62,7 +64,7 @@ const USAGE = {
 	'setup-proxy': {
 		usage: 'selva setup-proxy [--domain <fqdn>] [--acme-email <addr>]',
 		blurb:
-			"Put Caddy in front of the app with a Let's Encrypt certificate. Installs\nCaddy if missing, writes /etc/caddy/Caddyfile, validates, and reloads.\nNeeds sudo; prints the config to apply by hand when it can't escalate.",
+			"Put Caddy in front of the app with a Let's Encrypt certificate. Installs\nCaddy if missing, writes /etc/caddy/Caddyfile, validates, and restarts Caddy.\nNeeds sudo; prints the config to apply by hand when it can't escalate.",
 		flags: [
 			['--domain', 'Domain to serve. Prompts (defaulting to ORIGIN) when omitted.'],
 			['--acme-email', "Address Let's Encrypt sends expiry notices to."]
@@ -78,6 +80,13 @@ const USAGE = {
 		blurb:
 			'Show what .env sets, what is default and what is wrong; set or unset one\nkey after checking it. Edits only that line and keeps a backup.',
 		flags: [['--all', 'show: list every setting, defaults included.']]
+	},
+	entra: {
+		usage:
+			'selva entra import-header-auth\n       selva entra add-password-admin <email> [--org <id>]',
+		blurb:
+			'Prepare the switch from header to entra. Run both with the instance stopped,\nbefore SELVA_AUTH_PROVIDER changes. import-header-auth copies the header-auth\nusers under their ids; add-password-admin creates the password admin who owns\nthe org, the way in when the Entra settings are wrong. Asks for the password twice.',
+		flags: [['--org', 'add-password-admin: the org to own. Needed when there are several.']]
 	},
 	keys: {
 		usage: 'selva keys rotate <hmac|at-rest> [--finish | --leaked]',
@@ -113,6 +122,10 @@ function keysDispatch(m) {
 
 export async function runSelva(argv) {
 	const [command, ...rest] = argv;
+	if (command === 'help' && Object.hasOwn(USAGE, rest[0] ?? '')) {
+		printCommandHelp(rest[0]);
+		return;
+	}
 	if (!command || command === 'help' || command === '--help' || command === '-h') {
 		printHelp();
 		return;
@@ -128,7 +141,7 @@ export async function runSelva(argv) {
 		return;
 	}
 
-	const loader = COMMANDS[command];
+	const loader = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
 	if (!loader) {
 		console.error(`${pc.red('✗')} Unknown command: ${command}\n`);
 		printHelp();
@@ -140,8 +153,27 @@ export async function runSelva(argv) {
 		return;
 	}
 
+	// A misspelt flag must not run the command without it: `migrate --dry` would
+	// migrate for real, `keys rotate --leak` would keep a leaked key valid.
+	const unknown = unknownFlag(command, rest);
+	if (unknown) {
+		console.error(`${pc.red('✗')} Unknown flag for ${command}: ${unknown}
+`);
+		printCommandHelp(command);
+		process.exit(1);
+	}
+
 	const run = await loader();
 	await run(rest);
+}
+
+// `logs` hands its arguments to pm2, which owns their meaning.
+const PASSTHROUGH = new Set(['logs']);
+
+function unknownFlag(command, args) {
+	if (PASSTHROUGH.has(command)) return null;
+	const known = new Set((USAGE[command].flags ?? []).map(([flag]) => flag));
+	return args.find((a) => a.startsWith('-') && !known.has(a.split('=')[0])) ?? null;
 }
 
 function printHelp() {
@@ -158,12 +190,13 @@ function printHelp() {
 			'  stop                    pm2 stop',
 			'  restart                 pm2 restart --update-env',
 			'  logs                    pm2 logs',
-			'  update                  npm update @selvajs/cli + @selvajs/selva, then restart',
+			'  update                  install @selvajs/cli + @selvajs/selva at the channel tag, then restart',
 			'  migrate                 Bring package.json onto the current layout',
 			'  setup-proxy             Install + configure Caddy with TLS for this deployment',
 			'  setup-url               Print the link that creates the first admin',
 			'  config show|set|unset   What .env sets; change one key safely',
 			'  keys rotate <hmac|at-rest>   Rotate a secret; the old one keeps working',
+			'  entra import-header-auth|add-password-admin   Prepare the switch to Entra',
 			'',
 			pc.dim('`npx selva <command> --help` explains one command.'),
 			'',

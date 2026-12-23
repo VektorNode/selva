@@ -35,6 +35,21 @@ describe('isCrossSiteFormSubmission', () => {
 		).toBe(false);
 	});
 
+	it('allows a provider token only when the host names it a credential', () => {
+		const multipart = { 'Content-Type': 'multipart/form-data; boundary=x' };
+		const request = () =>
+			post('/api/v1/definitions', { ...multipart, Authorization: 'Bearer a.b.c' });
+		const isCredentialBearer = (b: string) => b === 'a.b.c';
+		expect(isCrossSiteFormSubmission(request(), { isCredentialBearer })).toBe(false);
+		expect(isCrossSiteFormSubmission(request())).toBe(true);
+		expect(
+			isCrossSiteFormSubmission(
+				post('/api/v1/definitions', { ...multipart, Authorization: 'Bearer other.x.y' }),
+				{ isCredentialBearer }
+			)
+		).toBe(true);
+	});
+
 	it('allows the exempt paths, and only those', () => {
 		const opts = { exemptPaths: ['/oauth/token'] };
 		expect(isCrossSiteFormSubmission(post('/oauth/token', form), opts)).toBe(false);

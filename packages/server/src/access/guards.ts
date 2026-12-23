@@ -694,3 +694,41 @@ export async function requireCanEditDefinition(
 		apiError(403, ApiErrorCode.FORBIDDEN, 'You do not have permission to edit this definition.');
 	return user;
 }
+
+/**
+ * A group must never hand out access its editor couldn't hand out directly: an org admin could
+ * otherwise put themselves in a group with `editor` on a private project and skip Reclaim, the
+ * audited way in. Pass the grants before and after a change, so taking away an `admin` grant is
+ * owner-only too.
+ *
+ * Each project: `requireCanManage(…, 'members')`, and it must sit in the group's org (422).
+ * An `admin` org grant: the actor must be allowed to hand out `admin` (an org owner).
+ */
+export async function requireCanGrant(
+	locals: ScopedLocals,
+	orgId: string,
+	...grantSets: { orgRole: OrgRole | null; projects: { projectId: string }[] }[]
+): Promise<void> {
+	const { ctx } = requireAuthed(locals);
+	const projectIds = new Set(grantSets.flatMap((g) => g.projects.map((p) => p.projectId)));
+	for (const projectId of projectIds) {
+		await requireCanManage(locals, projectId, 'members');
+		const project = await projectsOf(locals).getProject(SYSTEM_CONTEXT, projectId);
+		if (project?.orgId !== orgId) {
+			apiError(
+				422,
+				ApiErrorCode.UNPROCESSABLE,
+				'A group can only grant projects of its own organization.'
+			);
+		}
+	}
+	if (grantSets.some((g) => g.orgRole === 'admin')) {
+		if (!(await canActorChangeOrgRole(ctx, orgId, 'admin', locals))) {
+			apiError(
+				403,
+				ApiErrorCode.FORBIDDEN,
+				'Only an org owner can change a group that grants admin.'
+			);
+		}
+	}
+}

@@ -3,10 +3,11 @@
 Measures where a solve's time goes, from Grasshopper to the first frame in the browser. Why and
 what it decides: [solve-transport-bench](../../../plans/research/solve-transport-bench.md).
 
-Run from the repo root, against `dev:local` with sharing on (the share-link baseline needs it):
+Run from the repo root, against an empty local sandbox with sharing on (the share-link baseline
+needs it; `setup` claims the instance itself):
 
 ```bash
-SELVA_FLAG_ENABLE_SHARING=true SELVA_FLAG_COMPUTE_DEBUG=on pnpm dev:local
+SELVA_FLAG_ENABLE_SHARING=true SELVA_FLAG_COMPUTE_DEBUG=on pnpm sandbox reset local --empty
 node scripts/develop/solve-bench/capture.mjs                    # proxy :6600 → compute :6500
 node scripts/develop/solve-bench/run.mjs setup --compute http://localhost:6600
 node scripts/develop/solve-bench/run.mjs alternate --profile facade

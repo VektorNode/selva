@@ -1,6 +1,6 @@
 {
 	"name": "@selvajs/server",
-	"version": "3.0.0",
+	"version": "3.1.0-beta.2",
 	"description": "Transport-agnostic server building blocks for apps built on the Selva engine (limits, rate limiting, SSRF guard, remote-definition fetch, definition service + render loader); the solve core lives in @selvajs/solve/server",
 	"license": "MIT",
 	"author": "VektorNode",
@@ -96,6 +96,16 @@
 			"types": "./dist/projects/index.d.ts",
 			"import": "./dist/projects/index.js"
 		},
+		"./provisioning": {
+			"selva-source": "./src/provisioning/index.ts",
+			"types": "./dist/provisioning/index.d.ts",
+			"import": "./dist/provisioning/index.js"
+		},
+		"./users": {
+			"selva-source": "./src/users/index.ts",
+			"types": "./dist/users/index.d.ts",
+			"import": "./dist/users/index.js"
+		},
 		"./organizations": {
 			"selva-source": "./src/organizations/index.ts",
 			"types": "./dist/organizations/index.d.ts",
@@ -133,6 +143,7 @@
 		"@selvajs/notifications": "workspace:^",
 		"@selvajs/platform": "workspace:^",
 		"@selvajs/schemas": "workspace:^",
+		"undici": "catalog:",
 		"zod": "catalog:"
 	},
 	"peerDependencies": {

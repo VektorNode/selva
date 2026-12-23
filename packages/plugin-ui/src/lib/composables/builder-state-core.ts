@@ -537,10 +537,10 @@ export function handleParametersAdded(
 
 	if (updated) {
 		state.syncNeeded = true;
-		deps.notify.info('New items detected - click Sync to add them to your schema');
+		deps.notify.info('New parameters on the canvas. Click Sync Parameters to add them.');
 	} else {
 		deps.source.requestInitialData(deps.sessionId);
-		deps.notify.info('New items detected - refreshing...');
+		deps.notify.info('New parameters on the canvas. Refreshing...');
 	}
 }
 

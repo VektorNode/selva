@@ -12,8 +12,6 @@ namespace Selva.RhinoPanel;
 ///     file type and a Start menu entry, so this is how a new install gets them.
 /// </summary>
 [Guid("5D2A9C41-7E63-4B0F-8C1D-3F6A0B9E2D74")]
-// Hidden while the app is for development installs only: a released install must not offer it.
-[CommandStyle(Style.Hidden)]
 public class SelvaAppCommand : Command
 {
     public override string EnglishName => "SelvaApp";
@@ -28,7 +26,9 @@ public class SelvaAppCommand : Command
 
         if (!HostUtils.RunningOnWindows)
         {
-            RhinoApp.WriteLine("The Selva app is available on Windows only. Use the Selva panel instead.");
+            // The Mac app starts its own Rhino, and Rhino for Mac refuses to run beside another one.
+            RhinoApp.WriteLine("On a Mac the Selva app runs its own Rhino, so it can't start from this one. " +
+                               "Quit Rhino, then open Selva from Applications.");
             return Result.Nothing;
         }
 

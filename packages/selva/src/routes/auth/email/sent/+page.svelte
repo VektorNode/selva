@@ -17,13 +17,10 @@
 		</div>
 		<div class="space-y-2">
 			<h2 class="text-foreground text-2xl font-bold tracking-tight">Check your email</h2>
-			<p class="text-muted-foreground text-sm">
-				We sent you a sign-in link. Click the link in the email to continue.
-			</p>
+			<p class="text-muted-foreground text-sm">Open the sign-in link we sent you.</p>
 		</div>
 		<Callout tone="info">
-			The link expires in a few minutes. If it doesn't arrive, check your spam folder or request a
-			new one from the sign-in page.
+			If it doesn't arrive, check your spam folder or request a new one from the sign-in page.
 		</Callout>
 		<a class="text-muted-foreground hover:text-foreground text-sm underline" href="/login">
 			Back to sign in

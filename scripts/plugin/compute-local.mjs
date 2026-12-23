@@ -304,9 +304,8 @@ function up() {
 	console.log(`
   Selva's Compute, local: http://localhost:${PORT}   key: ${key}
 
-  Add it at /admin/compute:
-    pnpm dev:selva          http://localhost:${PORT}
-    pnpm run stage <provider>   http://host.docker.internal:${PORT}
+  pnpm sandbox registers it itself. For pnpm dev:selva, add it at /admin/compute:
+    http://localhost:${PORT}   (from Docker: http://host.docker.internal:${PORT})
 
   pnpm compute:local status | logs | down
 `);

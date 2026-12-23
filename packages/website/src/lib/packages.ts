@@ -1,10 +1,8 @@
-// Overview of the @selvajs/* workspace packages, surfaced on /packages and
-// previewed on the landing page. Kept as plain data so the packages page and
-// the home teaser stay in sync. STRUCTURE.md is authoritative for what each
-// package is; keep these descriptions consistent with it when a role changes.
+// The @selvajs/* workspace packages shown on /packages. STRUCTURE.md is
+// authoritative for what each package is; keep these descriptions consistent with it.
 
 // Descriptions are written for someone evaluating Selva, not for someone who
-// already works on it — say what the piece does, not which framework it uses.
+// already works on it: say what the piece does, not which framework it uses.
 
 export interface PackageInfo {
 	/** Package name shown on the card. */
@@ -52,7 +50,7 @@ export const packages: PackageInfo[] = [
 		published: true,
 		tagline: 'The web app you deploy',
 		description:
-			'Where your definition actually runs. It loads the schema you saved in the .gh file, draws the controls from it, and solves through Rhino.Compute.',
+			'Loads the form layout saved in the .gh file, draws the controls from it, and solves through Rhino.Compute.',
 		category: 'App & UI',
 		badge: 'Web app',
 		featured: true
@@ -60,9 +58,9 @@ export const packages: PackageInfo[] = [
 	{
 		name: '@selvajs/plugin-ui',
 		dir: 'packages/plugin-ui',
-		tagline: 'Where you design the interface',
+		tagline: 'Where you design the form',
 		description:
-			'Opens inside the Grasshopper plugin. Drag a definition parameter onto the page to turn it into a slider, dropdown, or colour picker; the layout is saved as a schema inside the .gh file itself. The preview updates live as you edit.',
+			'Opens from the Grasshopper plugin, in a Rhino panel or the browser. Drag parameters into tabs and groups, then try the form against the live definition. The layout is saved in the .gh file.',
 		category: 'App & UI',
 		badge: 'Part of the plugin',
 		featured: true
@@ -85,7 +83,7 @@ export const packages: PackageInfo[] = [
 		published: true,
 		tagline: 'Type-safe Rhino.Compute client',
 		description:
-			'Sends inputs to a Rhino.Compute server and unpacks the results, data trees included. Both sides are typed in TypeScript, so mismatches surface while you write the code rather than at runtime. Data only; it never draws anything.',
+			'Sends inputs to a Rhino.Compute server and unpacks the results, data trees included. Data only; it never draws anything.',
 		category: 'Core libraries',
 		badge: 'TypeScript',
 		featured: true,
@@ -129,7 +127,7 @@ export const packages: PackageInfo[] = [
 		published: true,
 		tagline: 'Bring your own backend',
 		description:
-			'The interfaces Selva is written against for auth, data, storage, and permissions — definitions only, no implementations. Write one against your own infrastructure and run the included conformance tests to check it behaves the way Selva expects.',
+			'The interfaces Selva is written against for auth, data, storage and permissions, plus the logic every adapter shares. Write an adapter for your own infrastructure and check it with the included conformance tests.',
 		category: 'Core libraries',
 		badge: 'Interfaces'
 	},
@@ -139,7 +137,7 @@ export const packages: PackageInfo[] = [
 		published: true,
 		tagline: 'Keeps both halves in step',
 		description:
-			'Defines what a schema can contain — the format both halves read. One source file generates the TypeScript types the web app uses and the C# types the plugin uses, so the two stacks cannot drift apart.',
+			'Defines the schema format both halves read. One source file generates the TypeScript types for the web app and the C# types for the plugin.',
 		category: 'Core libraries',
 		badge: 'Code generation'
 	},
@@ -149,7 +147,7 @@ export const packages: PackageInfo[] = [
 		published: true,
 		tagline: 'What outbound mail says',
 		description:
-			'Renders the invite and account emails Selva sends — pure templates, no transport. The transport interfaces a self-hoster would build against live in @selvajs/platform instead.',
+			'Renders the invite and account emails Selva sends. Templates only; the transport interface lives in @selvajs/platform.',
 		category: 'Core libraries',
 		badge: 'Templates'
 	},
@@ -161,7 +159,7 @@ export const packages: PackageInfo[] = [
 		published: true,
 		tagline: 'Everything on one machine',
 		description:
-			'Keeps accounts, files, and settings on the server’s own disk as plain JSON. No external service to sign up for — the default for getting started or running on a single box. Take all three roles or just one.',
+			'Keeps accounts, data and files on the server’s own disk. No external service; the default for a single server.',
 		category: 'Providers',
 		badge: 'Default'
 	},
@@ -171,16 +169,16 @@ export const packages: PackageInfo[] = [
 		published: true,
 		tagline: 'Hosted database & logins',
 		description:
-			'Puts accounts, data, and uploaded files in Supabase rather than on the server itself, with the SQL migrations to set it up. Needed when you run more than one copy of Selva at once. Usable for all three roles or only the ones you want hosted.',
+			'Puts accounts, data and uploaded files in Supabase, with the SQL migrations to set it up. Use it when you run more than one Selva instance.',
 		category: 'Providers',
 		badge: 'Hosted'
 	},
 	{
 		name: '@selvajs/header-auth-provider',
 		dir: 'packages/providers/header-auth',
-		tagline: 'Use your company login',
+		tagline: 'Sign-in through your proxy',
 		description:
-			'Hands sign-in to corporate SSO such as Entra, sitting behind a reverse proxy that vouches for the user. Sign-in only — it stores nothing, so it always pairs with one of the two above.',
+			'Trusts the identity headers a reverse proxy sets after it signs the user in (oauth2-proxy, Authelia, Caddy forward_auth). Sign-in only; pair it with the local provider.',
 		category: 'Providers',
 		badge: 'Single sign-on'
 	},
@@ -201,8 +199,7 @@ export const packages: PackageInfo[] = [
 		name: '@selvajs/config',
 		dir: 'packages/config',
 		tagline: 'Shared build settings',
-		description:
-			'The build and formatting settings every other package reuses. Purely internal plumbing — listed only so the map is complete.',
+		description: 'The build and formatting settings every other package reuses.',
 		category: 'Tooling',
 		badge: 'Internal'
 	}

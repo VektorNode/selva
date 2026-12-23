@@ -35,36 +35,48 @@ export interface AuthUsersFile {
 // ============================================================================
 // PBKDF2 password hashing
 // ============================================================================
-const PBKDF2_ITERATIONS = 100_000;
+const PBKDF2_ITERATIONS = 600_000;
 const PBKDF2_KEYLEN = 32;
 const PBKDF2_DIGEST = 'sha256';
+const dummySalt = crypto.randomBytes(16).toString('base64url');
 
-export async function hashPassword(password: string): Promise<string> {
-	const salt = crypto.randomBytes(16).toString('base64url');
-	const hash = await new Promise<Buffer>((resolve, reject) =>
-		crypto.pbkdf2(password, salt, PBKDF2_ITERATIONS, PBKDF2_KEYLEN, PBKDF2_DIGEST, (err, key) =>
-			err ? reject(err) : resolve(key)
-		)
-	);
-	return `pbkdf2:${PBKDF2_DIGEST}:${PBKDF2_ITERATIONS}:${salt}:${hash.toString('base64url')}`;
-}
-
-export async function verifyPasswordHash(password: string, storedHash: string): Promise<boolean> {
-	const parts = storedHash.split(':');
-	if (parts.length !== 5 || parts[0] !== 'pbkdf2') return false;
-	const [, digest, iterStr, salt, expectedHashB64] = parts;
-	const iterations = parseInt(iterStr, 10);
-	if (!Number.isFinite(iterations) || iterations <= 0) return false;
-
-	const expected = Buffer.from(expectedHashB64, 'base64url');
-	const actual = await new Promise<Buffer>((resolve, reject) =>
+function derivePasswordKey(password: string, salt: string, iterations: number, digest: string) {
+	return new Promise<Buffer>((resolve, reject) =>
 		crypto.pbkdf2(password, salt, iterations, PBKDF2_KEYLEN, digest, (err, key) =>
 			err ? reject(err) : resolve(key)
 		)
 	);
+}
 
-	if (actual.length !== expected.length) return false;
-	return crypto.timingSafeEqual(actual, expected);
+export async function hashPassword(password: string): Promise<string> {
+	const salt = crypto.randomBytes(16).toString('base64url');
+	const hash = await derivePasswordKey(password, salt, PBKDF2_ITERATIONS, PBKDF2_DIGEST);
+	return `pbkdf2:${PBKDF2_DIGEST}:${PBKDF2_ITERATIONS}:${salt}:${hash.toString('base64url')}`;
+}
+
+export async function verifyPasswordHash(password: string, storedHash?: string): Promise<boolean> {
+	const [format, digest, iterStr, salt, encoded, ...extra] = storedHash?.split(':') ?? [];
+	const iterations = Number(iterStr);
+	if (
+		format !== 'pbkdf2' ||
+		!digest ||
+		!salt ||
+		!encoded ||
+		extra.length ||
+		!Number.isSafeInteger(iterations) ||
+		iterations <= 0
+	) {
+		await derivePasswordKey(password, dummySalt, PBKDF2_ITERATIONS, PBKDF2_DIGEST);
+		return false;
+	}
+
+	const expected = Buffer.from(encoded, 'base64url');
+	const actual = await derivePasswordKey(password, salt, iterations, digest);
+	const matches = actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+	if (!matches && iterations < PBKDF2_ITERATIONS) {
+		await derivePasswordKey(password, dummySalt, PBKDF2_ITERATIONS - iterations, PBKDF2_DIGEST);
+	}
+	return matches;
 }
 
 // ============================================================================
@@ -81,8 +93,22 @@ export interface LocalAuthUserStore {
 	listUsers(): Promise<Omit<StoredAuthUser, 'passwordHash'>[]>;
 	/** password null = OAuth allowlist entry (no password stored) */
 	createUser(email: string, password: string | null): Promise<StoredAuthUser>;
+	/**
+	 * Inserts a user with a given id and no password, for an import that must keep the id every
+	 * other row points at. 409 when the id or the email exists: it never overwrites.
+	 */
+	importUser(user: {
+		id: string;
+		email: string;
+		createdAt: string;
+		lastLoginAt?: string;
+		disabled?: boolean;
+	}): Promise<StoredAuthUser>;
+	/** Changes a user's address. 404 for an unknown id; 409 when another user holds it. */
+	setEmail(id: string, email: string): Promise<void>;
 	setDisabled(id: string, disabled: boolean): Promise<void>;
 	touchLastLogin(id: string): Promise<void>;
+	upgradePasswordHash(id: string, previous: string, password: string): Promise<void>;
 	deleteUser(id: string): Promise<void>;
 }
 
@@ -99,6 +125,15 @@ export function createLocalAuthUserStore(usersFilePath: string): LocalAuthUserSt
 	const persist = (file: AuthUsersFile) => store.write(file);
 
 	return {
+		async upgradePasswordHash(id, previous, password) {
+			if (Number(previous.split(':')[2]) >= PBKDF2_ITERATIONS) return;
+			const hash = await hashPassword(password);
+			const file = await load();
+			const user = file.users.find((candidate) => candidate.id === id);
+			if (user?.passwordHash !== previous) return;
+			user.passwordHash = hash;
+			await persist(file);
+		},
 		async findByEmail(email) {
 			const { users } = await load();
 			return users.find((u) => u.email.toLowerCase() === email.toLowerCase()) ?? null;
@@ -131,6 +166,40 @@ export function createLocalAuthUserStore(usersFilePath: string): LocalAuthUserSt
 			file.users.push(user);
 			await persist(file);
 			return user;
+		},
+
+		async importUser({ id, email, createdAt, lastLoginAt, disabled }) {
+			const file = await load();
+			if (file.users.some((u) => u.id === id)) {
+				throw new ProviderError(`User "${id}" already exists`, 409);
+			}
+			if (file.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
+				throw new ProviderError(`User with email "${email}" already exists`, 409);
+			}
+			const user: StoredAuthUser = {
+				id,
+				email,
+				passwordHash: null,
+				createdAt,
+				...(lastLoginAt ? { lastLoginAt } : {}),
+				...(disabled ? { disabled: true } : {})
+			};
+			file.users.push(user);
+			await persist(file);
+			return user;
+		},
+
+		async setEmail(id, email) {
+			const file = await load();
+			const user = file.users.find((u) => u.id === id);
+			if (!user) throw new ProviderError(`User "${id}" not found`, 404);
+			if (user.email === email) return;
+			const taken = file.users.some(
+				(u) => u.id !== id && u.email.toLowerCase() === email.toLowerCase()
+			);
+			if (taken) throw new ProviderError(`User with email "${email}" already exists`, 409);
+			user.email = email;
+			await persist(file);
 		},
 
 		async setDisabled(id, disabled) {

@@ -15,7 +15,7 @@ public class GH_AngularDimension : SelvaZuiComponent
 {
     public GH_AngularDimension()
         : base("Angular Dimension", "ADim",
-            "Angular dimension at a vertex measuring the angle between vertex→A and vertex→B",
+            "Dimensions the angle at Vertex between Point A and Point B",
             "Selva", "Drawing")
     {
     }
@@ -33,12 +33,12 @@ public class GH_AngularDimension : SelvaZuiComponent
         pManager.AddPointParameter("Vertex", "V", "Vertex where the two arms meet", GH_ParamAccess.item);
         pManager.AddPointParameter("Point A", "A", "Point on first arm", GH_ParamAccess.item);
         pManager.AddPointParameter("Point B", "B", "Point on second arm", GH_ParamAccess.item);
-        pManager.AddTextParameter("Label", "L", "Override label (default: degrees with ° suffix)", GH_ParamAccess.item, "");
-        pManager.AddNumberParameter("Text Size", "TS", "Text height in drawing units", GH_ParamAccess.item, 2.5);
+        pManager.AddTextParameter("Label", "L", "Replaces the measured angle", GH_ParamAccess.item, "");
+        pManager.AddNumberParameter("Text Size", "TS", "Text height in mm on the sheet", GH_ParamAccess.item, 2.5);
         pManager.AddColourParameter("Color", "C", "Dimension color", GH_ParamAccess.item, Color.Black);
-        pManager.AddNumberParameter("Stroke Width", "SW", "Line stroke width in mm (paper space). 0 = no dimension lines (the label still draws)", GH_ParamAccess.item, 0.5);
+        pManager.AddNumberParameter("Stroke Width", "SW", "Line width in mm on the sheet. 0 hides the lines but keeps the label.", GH_ParamAccess.item, 0.5);
         pManager.AddIntegerParameter("Tick Style", "TK", "Tick mark style at arc endpoints", GH_ParamAccess.item, 0);
-        pManager.AddNumberParameter("Tick Size", "TZ", "Tick/arrow size in drawing units (mm), independent of Text Size", GH_ParamAccess.item, 4.0);
+        pManager.AddNumberParameter("Tick Size", "TZ", "Tick or arrow size in mm on the sheet", GH_ParamAccess.item, 4.0);
         pManager.AddBooleanParameter("Reflex", "X", "Measure the outer (reflex) angle instead of the inner angle", GH_ParamAccess.item, false);
 
 
@@ -94,7 +94,7 @@ public class GH_AngularDimension : SelvaZuiComponent
         var element = AngularDimensionBuilder.Build(v.X, v.Y, a.X, a.Y, b.X, b.Y, label, style, reflex);
         if (element == null)
         {
-            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "Invalid angular dimension (collinear arms)");
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "Arms have zero length or zero angle");
             return;
         }
 

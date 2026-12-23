@@ -126,6 +126,8 @@ test('a missing ORIGIN warns but does not fail', () => {
 test('a malformed ORIGIN is a failure', () => {
 	assert.equal(checkOrigin({ ORIGIN: 'not a url' }).severity, 'red');
 	assert.equal(checkOrigin({ ORIGIN: 'example.com' }).severity, 'red');
+	// Parses as a URL with `host:` as its scheme; adapter-node refuses it at boot.
+	assert.equal(checkOrigin({ ORIGIN: 'selva.example.com:3000' }).severity, 'red');
 });
 
 test('a well-formed ORIGIN passes', () => {

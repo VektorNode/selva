@@ -38,6 +38,11 @@ export {
 	type ResolveApiTokenDeps,
 	type ResolveApiTokenOptions
 } from './api-token.js';
+export {
+	resolveProviderBearer,
+	type ProviderBearerResolution,
+	type ResolveProviderBearerDeps
+} from './provider-bearer.js';
 export { createRequestMemo, type RequestMemo } from './request-memo.js';
 export {
 	createRequestTiming,

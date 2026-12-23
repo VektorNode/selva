@@ -22,6 +22,10 @@ export interface AppExportState {
 	keyShown: boolean;
 	/** The app's window icon as a base64 PNG; null uses Selva's. Kept between openings. */
 	icon: string | null;
+	/** The author picked or removed an icon, so the remembered one must not replace it. */
+	iconChosen: boolean;
+	/** The plugin was asked for the icon of the definition's last export. */
+	iconRequested: boolean;
 	exporting: boolean;
 	/** Why the last export produced no file. */
 	error: string | null;
@@ -32,6 +36,8 @@ export interface AppExportDeps {
 		readonly connected: boolean;
 		/** Rejects with an Error whose message is for the user. */
 		exportApp(name: string, key: string, icon: string | null): Promise<Blob>;
+		/** Never rejects: null when there is none or no answer. */
+		readIcon(): Promise<string | null>;
 	};
 	/** Resolves false when the user cancelled the save. */
 	save: (blob: Blob, fileName: string) => Promise<boolean>;
@@ -47,6 +53,8 @@ export function createInitialAppExportState(): AppExportState {
 		key: '',
 		keyShown: false,
 		icon: null,
+		iconChosen: false,
+		iconRequested: false,
 		exporting: false,
 		error: null
 	};
@@ -83,6 +91,22 @@ export function openDialog(state: AppExportState, defaultName: string): void {
 	state.name = defaultName;
 	state.key = '';
 	state.error = null;
+}
+
+/** The plugin keeps the icon of the definition's last export; asked once per page. */
+export async function loadRememberedIcon(
+	state: AppExportState,
+	deps: Pick<AppExportDeps, 'exporter'>
+): Promise<void> {
+	if (state.iconRequested) return;
+	state.iconRequested = true;
+	const icon = await deps.exporter.readIcon();
+	if (icon && !state.iconChosen) state.icon = icon;
+}
+
+export function chooseIcon(state: AppExportState, icon: string | null): void {
+	state.icon = icon;
+	state.iconChosen = true;
 }
 
 /** An export keeps running with the dialog closed; a failure then arrives as a toast. */

@@ -13,7 +13,7 @@
 	<p class="text-muted-foreground font-mono text-sm">404</p>
 	<h1 class="mt-3 text-4xl font-bold tracking-tight">Page not found</h1>
 	<p class="text-muted-foreground mt-4 max-w-xl text-lg text-pretty">
-		That page doesn't exist — it may have moved or been renamed.
+		That page doesn't exist. It may have moved.
 	</p>
 	<div class="mt-8 flex flex-wrap gap-4 text-sm">
 		<a href="/" class="text-primary font-medium hover:underline">Back home →</a>

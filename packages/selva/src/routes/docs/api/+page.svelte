@@ -18,7 +18,7 @@
 
 <svelte:head>
 	<title>API reference</title>
-	<meta name="description" content="The Selva HTTP API — endpoints, pagination, and errors." />
+	<meta name="description" content="The Selva HTTP API: endpoints, pagination and errors." />
 </svelte:head>
 
 <PageContent>
@@ -48,7 +48,7 @@
 				<p class="text-muted-foreground mt-2 text-sm leading-relaxed">
 					Lists take <code>limit</code> and <code>cursor</code> and return
 					<code>{'{ items, nextCursor? }'}</code>. <code>nextCursor</code> is absent on the last
-					page. Cursors are opaque — pass one back, never construct one. Default limit
+					page. Cursors are opaque: pass one back, never construct one. Default limit
 					{data.pagination.defaultLimit}, maximum {data.pagination.maxLimit}; out-of-range values
 					clamp rather than fail.
 				</p>
@@ -104,7 +104,7 @@
 									</span>
 								{/if}
 								{#each ep.query as q (q.name)}
-									<span><code>?{q.name}</code> — {q.description}</span>
+									<span><code>?{q.name}</code>: {q.description}</span>
 								{/each}
 								<span>Errors: {ep.errors.join(', ')}</span>
 							</div>

@@ -24,7 +24,7 @@ public class GetValueListParameter : SelvaContextualParameter<GH_ValueListDataGo
     private List<(string Name, string Expression)> _storedItems = new List<(string Name, string Expression)>();
 
     public GetValueListParameter()
-        : base("Get Value List", "Get VL", "Get from ValueList", GH_ParamAccess.item)
+        : base("Get Value List", "Get VL", "Offers the options of the Value List wired into it as a web UI picker", GH_ParamAccess.item)
     {
     }
 

@@ -13,8 +13,12 @@ import { buildRequestContext } from '../http/request-context.js';
 import { listUserMemberships } from '../organizations/user-memberships.js';
 import {
 	apiScopesFor,
+	CLIENT_KIND_SCOPES,
+	clientKind,
 	consentChoices,
+	type ClientKind,
 	type ConsentChoice,
+	type OAuthClient,
 	type OAuthScope
 } from '../oauth/index.js';
 import {
@@ -101,6 +105,34 @@ export async function consentOffer(
 		.filter((_, i) => allowed[i])
 		.map((choice) => ({ choice, orgs: [acting.org] }));
 	return levels.length ? { levels } : null;
+}
+
+export type BrokerConsentOffer =
+	| { ok: true; kind: ClientKind; org: ConsentOrg; scopes: readonly OAuthScope[] }
+	| { ok: false; reason: 'no_org' | 'not_linked' };
+
+/**
+ * What a consent page offers under a broker: one level, all the client kind may do. The
+ * client's requested scopes are not narrowed: the token the IdP issues can't carry a narrower
+ * grant. Never mints.
+ *
+ * The option (`use_mcp`, `use_grasshopper`) is not checked here: an app role that grants it
+ * reaches Selva only with the next IdP token, which the round trip this page starts brings.
+ * The callback checks it once the token's roles are recorded.
+ */
+export async function brokerConsentOffer(
+	req: ApiRequest,
+	client: OAuthClient
+): Promise<BrokerConsentOffer> {
+	const acting = await actingOrg(req);
+	if (!acting) return { ok: false, reason: 'no_org' };
+	// A password-only account has no IdP identity to issue a token to; it would fail only
+	// after the round trip, with nothing to explain why.
+	if (!(await req.deps.auth.directory?.getLink(acting.ctx.userId))) {
+		return { ok: false, reason: 'not_linked' };
+	}
+	const kind = clientKind(client.clientId);
+	return { ok: true, kind, org: acting.org, scopes: CLIENT_KIND_SCOPES[kind] };
 }
 
 /**

@@ -29,6 +29,12 @@ On every provider:
 - Solve telemetry (`solve_metrics`), keyed by `actor_id`. It is deliberately **not** FK-cascaded, so
   it survives deletion of the definition or user it refers to.
 
+**Local only**, because no other data provider implements groups yet:
+
+- Group members (`groups.json`)
+- Which group or identity-provider role granted each org, project and platform access
+  (`provenance.json`)
+
 Login IPs go through the rate limiter but stay in memory, expire within the rate-limit window, and are
 never persisted.
 
@@ -45,6 +51,13 @@ was down then. Erasure does not track them.
   hashes and last sign-in time on the deployment's own disk (`packages/providers/local/src/auth/users.ts`).
 - **Header auth**: `header-allowlist.json` holds each user's UPN, email, display name and last sign-in
   time. Credentials stay with your SSO.
+- **Entra**: identities sit in local's `auth-users.json`. `entra-links.json` maps each Entra account
+  to a Selva user and holds the sign-in names of imported users not yet signed in;
+  `entra-config.json` holds the user ids of whoever linked a group or ran the last refresh. Deleting a
+  user removes their link and pending entry and writes `deleted` over their id. Entra tokens are
+  never written to disk. The tokens handed to MCP clients and the Grasshopper plugin stay with the
+  client; Selva keeps their ids, client ids and user ids in memory for about an hour. Connecting a
+  client emits `oauth.client_authorized` with ids and the client kind only.
 
 See [providers](../providers/overview.md) for the trust boundary.
 
@@ -69,8 +82,9 @@ cascade, so it removes the rows itself:
 - removes their org and project memberships
 - deletes invites they sent or that were addressed to their email, share links they minted, and their
   platform-project grants
-- sets `deleted` on the owner, creator, updater and uploader fields of orgs, projects, definitions and
-  versions
+- removes them from every group and deletes their provenance records
+- sets `deleted` on the owner, creator, updater and uploader fields of orgs, projects, definitions,
+  versions and groups
 
 Erasure removes the person, not what they made. Orgs, projects, definitions and versions stay with
 `deleted` in place of the person (on Supabase their `owner_id` or `uploaded_by` goes null, which the

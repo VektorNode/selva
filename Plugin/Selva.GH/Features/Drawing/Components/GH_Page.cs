@@ -35,7 +35,7 @@ public class GH_Page : GH_Component
 
     public GH_Page()
         : base("Page", "Page",
-            "Wraps drawing elements into a page that flows into a Document. Use a Layout Override for per-page paper / chrome.",
+            "Places drawing elements on one or more pages of a Document",
             "Selva", "Drawing")
     {
     }
@@ -57,12 +57,12 @@ public class GH_Page : GH_Component
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddGenericParameter("Drawings", "Dwg", "Drawing elements to place on the page(s). Each tree branch is one unit kept together (e.g. a drawing + its dimension); branches are arranged relative to each other per the Arrange mode.", GH_ParamAccess.tree);
-        pManager.AddTextParameter("Title", "T", "Page title — surfaces via the {section} token in chrome and is stamped on each output page", GH_ParamAccess.item, string.Empty);
-        pManager.AddGenericParameter("Override", "O", "Optional per-page overrides (paper, margins, chrome) from a Layout Override component. Leave unconnected to inherit everything from the Document.", GH_ParamAccess.item);
-        pManager.AddBooleanParameter("Keep Together", "KT", "When true, the entire section is forced onto a single page even if its content overflows.", GH_ParamAccess.item, false);
-        pManager.AddIntegerParameter("Arrange", "Ar", "How to place the input. Auto = flow branches centred down the page (painless default). Grid = pack into a fit-to-page grid. Manual = keep raw Rhino world coordinates.", GH_ParamAccess.item, 0);
-        pManager.AddNumberParameter("Spacing", "Sp", "Gap between arranged branches, in mm (Auto / Grid modes).", GH_ParamAccess.item, 5.0);
+        pManager.AddGenericParameter("Drawings", "Dwg", "Drawing elements. Each branch stays together, e.g. a drawing and its dimensions.", GH_ParamAccess.tree);
+        pManager.AddTextParameter("Title", "T", "Fills the {section} token and titles the output pages", GH_ParamAccess.item, string.Empty);
+        pManager.AddGenericParameter("Override", "O", "From Layout Override. Empty inherits the Document's layout.", GH_ParamAccess.item);
+        pManager.AddBooleanParameter("Keep Together", "KT", "Keeps all content on one page even if it overflows", GH_ParamAccess.item, false);
+        pManager.AddIntegerParameter("Arrange", "Ar", "Auto: branches flow centred down the page. Grid: branches pack into a grid that fits the page. Manual: keeps Rhino world coordinates.", GH_ParamAccess.item, 0);
+        pManager.AddNumberParameter("Spacing", "Sp", "Gap between branches in mm (Auto and Grid)", GH_ParamAccess.item, 5.0);
 
         pManager[1].Optional = true;
         pManager[2].Optional = true;
@@ -80,7 +80,7 @@ public class GH_Page : GH_Component
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddGenericParameter("Page", "P", "Page to plug into a Document", GH_ParamAccess.item);
+        pManager.AddGenericParameter("Page", "P", "Wire into a Document's Pages", GH_ParamAccess.item);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)
@@ -102,7 +102,7 @@ public class GH_Page : GH_Component
         if (overrideGoo != null && overrides == null)
         {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                "Override input must be a Layout Override value — ignoring.");
+                "Override is not a Layout Override and is ignored.");
         }
 
         WarnIfChromeHasOrigin(overrides?.Header, "Header");
@@ -294,7 +294,7 @@ public class GH_Page : GH_Component
         var y = (double)value.GetType().GetProperty("Y").GetValue(value);
         if (Math.Abs(x) < 1e-9 && Math.Abs(y) < 1e-9) return;
         AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-            $"{slot} element's Origin ({x:0.##}, {y:0.##}) is ignored — chrome is anchored to the page band. Use {slot} Align to control horizontal placement.");
+            $"{slot} element's Origin ({x:0.##}, {y:0.##}) is ignored: it is placed in the {slot} band. Use {slot} Align to position it.");
     }
 
     // Multiple elements wired directly into Page become one Group at their raw world
@@ -324,7 +324,7 @@ public class GH_Page : GH_Component
         if (overlaps > 0)
         {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                $"{children.Count} elements connected directly — {overlaps} overlapping pair(s) detected. Children keep world positions; use a Stack or Grid to flow them.");
+                $"{children.Count} elements keep their world positions and {overlaps} pair(s) overlap. Use Arrange Auto or Grid, or a Stack.");
         }
 
         var outside = 0;
@@ -342,7 +342,7 @@ public class GH_Page : GH_Component
                     $"{outside} element(s) extend outside the page's margin box and will be clipped. Use a Stack to flow content across pages.");
             else
                 AddRuntimeMessage(GH_RuntimeMessageLevel.Remark,
-                    $"{outside} element(s) extend outside an assumed A4 margin box — actual paper size is set by the Document downstream.");
+                    $"{outside} element(s) extend outside an A4 margin box. The Document sets the actual paper size.");
         }
     }
 

@@ -75,6 +75,7 @@ describe('platform-scope permissions are not delegable', () => {
 		const locals = await actAs(tp, owner.id);
 
 		const res = await call(MINT_INVITE, {
+			url: 'http://localhost/',
 			locals,
 			params: { orgId: acme.id },
 			body: {
@@ -95,6 +96,7 @@ describe('platform-scope permissions are not delegable', () => {
 		const locals = await actAs(tp, owner.id);
 
 		const res = await call(MINT_INVITE, {
+			url: 'http://localhost/',
 			locals,
 			params: { orgId: acme.id },
 			body: {

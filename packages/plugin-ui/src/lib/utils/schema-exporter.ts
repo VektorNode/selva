@@ -29,8 +29,7 @@ export function validateImportedSchema(
 		issues.push({
 			paramId: '__document__',
 			severity: 'warning',
-			message:
-				'Imported schema has no document ID. This may be from an older version or different workflow.'
+			message: 'Imported schema has no document ID.'
 		});
 	}
 	// Warning only - schema can still be imported if inputs are compatible.
@@ -38,8 +37,7 @@ export function validateImportedSchema(
 		issues.push({
 			paramId: '__document__',
 			severity: 'warning',
-			message:
-				'Document ID mismatch - this schema was created for a different Grasshopper document',
+			message: 'Made for a different Grasshopper document. Parameters are matched by nickname.',
 			details: {
 				expected: currentDocumentId,
 				actual: importedSchema.documentId,

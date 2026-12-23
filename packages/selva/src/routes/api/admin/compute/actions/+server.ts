@@ -21,6 +21,7 @@ import {
  *
  *   action: 'purge'    → best-effort fleet-wide cache purge (purgeAllChildren)
  *   action: 'shutdown' → graceful shutdown of all child processes (shutdownChildren)
+ *   action: 'launch'   → start children up to the server's baseline (launchChildren)
  *
  * Process-wide, no `serverId` — these clear Selva's own in-memory caches, the
  * layer in front of Rhino.Compute that `purge` never reaches:
@@ -32,9 +33,15 @@ import {
  * wake/drain real processes or throw away work already paid for.
  */
 
-type Action = 'purge' | 'shutdown' | 'clear-solve-cache' | 'clear-definition-cache';
+type Action = 'purge' | 'shutdown' | 'launch' | 'clear-solve-cache' | 'clear-definition-cache';
 
-const ACTIONS: Action[] = ['purge', 'shutdown', 'clear-solve-cache', 'clear-definition-cache'];
+const ACTIONS: Action[] = [
+	'purge',
+	'shutdown',
+	'launch',
+	'clear-solve-cache',
+	'clear-definition-cache'
+];
 
 interface ActionBody {
 	serverId?: string;
@@ -87,6 +94,18 @@ export const POST: RequestHandler = apiRoute(
 				const result = await stats.purgeAllChildren();
 				if (result === null)
 					apiError(502, ApiErrorCode.INTERNAL, 'Could not reach the server to purge its cache');
+				return json({ action, ...result });
+			}
+
+			if (action === 'launch') {
+				const result = await stats.launchChildren();
+				// A cold start can outlast the request: children may still be starting.
+				if (result === null)
+					apiError(
+						502,
+						ApiErrorCode.INTERNAL,
+						'The server did not confirm the children started. They may still be loading: check again in a minute.'
+					);
 				return json({ action, ...result });
 			}
 

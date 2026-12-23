@@ -7,6 +7,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SANDBOX_KEYS } from '../sandbox/mix.mjs';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, '..', '..', '..');
@@ -16,15 +17,9 @@ export const DEFAULT_OUT = path.join(HERE, 'out');
 // Session ids
 // ============================================================================
 
-/** The HMAC key Selva derives session ids with: env first, else the dev-local file. */
+/** The HMAC key Selva derives session ids with: env first, else the sandbox's. */
 export function hmacKey(env = process.env) {
-	if (env.SELVA_HMAC_KEY) return env.SELVA_HMAC_KEY;
-	const file = path.join(ROOT, 'packages', 'selva', '.env.dev-local');
-	const line = readFileSync(file, 'utf8')
-		.split(/\r?\n/)
-		.find((l) => l.startsWith('SELVA_HMAC_KEY='));
-	if (!line) throw new Error(`SELVA_HMAC_KEY is not set and ${file} has none`);
-	return line.slice('SELVA_HMAC_KEY='.length).replace(/^"|"$/g, '');
+	return env.SELVA_HMAC_KEY || SANDBOX_KEYS.SELVA_HMAC_KEY;
 }
 
 /** Must match `computeSessionId` in packages/selva/src/lib/server/compute/sessionId.server.ts. */

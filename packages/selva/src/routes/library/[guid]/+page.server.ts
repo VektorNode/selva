@@ -46,7 +46,7 @@ export const load = (async ({ params, locals, request, url, depends }) => {
 		if (sharedAccess) {
 			shareToken = url.searchParams.get('token');
 		} else if (!locals.ctx || !locals.user) {
-			throw error(401, 'Unauthorized: You must be logged in to access definitions');
+			throw error(401, 'Sign in to open this definition.');
 		}
 
 		const ctx: RequestContext = sharedAccess?.ctx ?? locals.ctx!;

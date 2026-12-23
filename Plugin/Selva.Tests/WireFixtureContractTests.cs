@@ -205,7 +205,8 @@ public class WireFixtureContractTests
                     ExpiresAt = "2026-02-14T12:00:00Z",
                     ExtraScopes = new List<string>(),
                     Storage = "keychain",
-                    Verified = true
+                    Verified = true,
+                    ApiKeys = true
                 })),
 
             ["selva-targets.json"] = ("SelvaTargets",
@@ -268,6 +269,9 @@ public class WireFixtureContractTests
 
             ["exported-app.json"] = ("ExportedApp",
                 OutboundEnvelopes.ExportedApp(Session, "5")),
+
+            ["app-icon.json"] = ("AppIcon",
+                OutboundEnvelopes.AppIcon(Session, "6", "iVBORw0KGgo=")),
 
             ["export-app-failed.json"] = ("ExportAppFailed",
                 OutboundEnvelopes.ExportAppFailed(Session, "5", "Save a schema in the builder first: the app shows it.")),

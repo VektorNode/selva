@@ -8,16 +8,11 @@ a file that opens like a document, in a window that is only that tool. Rhino sti
 installed and licensed on the machine: the app explains that when it's missing, but can't
 remove it.
 
-## Development installs only
+## Release switch
 
-The app is off in a released install. `DevInstall.HasSelvaApp` in the plug-in is the one switch:
-without it the builder shows no Export as app and the bridge refuses the export, an app file
-doesn't open, and `SelvaApp` and `SelvaAppHost` refuse. A release build leaves `SelvaApp.exe`
-and `SelvaSetup.exe` out; `pnpm install:plugin:dev` builds them in (`--with-app` in
-`scripts/plugin/build-production.js`) and drops the marker that turns the switch on.
-
-To release the app: return true from `HasSelvaApp`, pass `--with-app` in `build:plugin`, take
-`Style.Hidden` off `SelvaApp`, and add the changelog entries.
+`DevInstall.HasSelvaApp` in the plug-in turns on Export as app, opening an app file, and the
+`SelvaApp` and `SelvaAppHost` commands. `build:plugin` passes `--with-app`, which ships
+`SelvaApp.exe` and builds `SelvaSetup.exe`. Change both together.
 
 ## The decision
 
@@ -133,6 +128,9 @@ icon, and optionally a key.
 - **Exported from the builder.** The bridge serializes the open document the way an upload to
   Selva does, and the page saves the reply with `saveBlob`, so it works from the panel and from
   a browser tab.
+- **The icon is remembered on the UI Bridge**, saved in the `.gh`, and the export dialog reads
+  it back with `readAppIcon`. Browser storage can't carry it: the page's origin changes with
+  the session's port.
 
 ### What the key does
 
@@ -187,20 +185,17 @@ of itself as the uninstaller.
 
 ## Not built (unfiled)
 
-- **Shipping the Mac app.** `Selva.app` is built locally and signed ad hoc. It needs a Developer
-  ID signature, notarization and an installer (`.dmg` or `.pkg`), a macOS job in the release
-  workflow, and a place to live: beside the plug-in like `SelvaApp.exe`, or in `/Applications`.
-  Until then `SelvaApp` in Rhino for Mac still says the app is Windows only. An ad hoc signature
-  changes with every build, so the keychain asks before a new build may read a stored key.
+- **Apple credentials for the Mac app.** The `mac-app` job in `plugin-release.yml` signs with
+  Developer ID, notarizes and attaches `Selva-<version>.dmg` to the release, but skips until the
+  Apple secrets it lists exist. The app goes to `/Applications` and the plug-in comes from the
+  package manager, so the two can be different versions: a change to the pipe protocol must
+  stay readable by the other side.
 - **Rhino's Dock icon on a Mac.** Making Rhino an accessory app from the plug-in removes it, but
   that change also unhides Rhino. Hiding it again straight away held on Rhino 8 and failed about
   one start in four on Rhino 9, where Rhino's main window then stayed on screen.
 - **Stray dialogs on a Mac during an open.** A dialog Grasshopper raises while it reads the
   definition (components from a missing plug-in) is hidden with Rhino. The open times out, the
   app stops that Rhino and starts a new one on the next try, but can't say which dialog it was.
-- **Remembering the icon.** The export dialog keeps a picked icon until the page reloads. The
-  page's origin changes with the session's port, so browser storage can't carry it further; the
-  definition could.
 - **A signed installer.** Unsigned, Windows SmartScreen warns before it runs. That needs a
   code-signing certificate in the release workflow.
 - **One Rhino per window.** On Windows two apps open at once are two Rhinos. On a Mac there is

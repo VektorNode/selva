@@ -259,7 +259,6 @@
 	<Dialog.Content class="max-w-xl">
 		<Dialog.Header>
 			<Dialog.Title>Add New Definition</Dialog.Title>
-			<Dialog.Description>Upload a Grasshopper file and fill in the metadata.</Dialog.Description>
 		</Dialog.Header>
 
 		<div class="space-y-4">
@@ -339,9 +338,6 @@
 					<div class="border-destructive/40 bg-destructive/5 rounded-md border p-3">
 						<p class="text-destructive text-xs font-medium">Validation failed</p>
 						<p class="text-destructive/80 mt-0.5 text-xs">{validationError}</p>
-						<p class="text-destructive/60 mt-1 text-xs">
-							This definition can't be uploaded until it validates against an online compute server.
-						</p>
 					</div>
 				{:else if validationSchema}
 					{@const inputCount = validationSchema.inputs?.length ?? 0}

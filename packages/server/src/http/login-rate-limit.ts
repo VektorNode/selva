@@ -19,10 +19,9 @@
  * account bucket and the calling address's — a *different* address that failed
  * against the same account keeps its own penalty.
  *
- * The flow counts failures rather than attempts: `check` gates without spending
- * budget, `recordFailure` spends, and `clear` forgives. A successful login
- * therefore costs nothing, so an ordinary user typing one wrong password never
- * walks toward a lockout.
+ * Password verification reserves capacity until it finishes. Failed attempts
+ * consume budget, and a success forgives prior failures without releasing
+ * capacity reserved by other requests.
  */
 
 import { createComputeRateLimiter } from '../compute/rate-limit.js';
@@ -55,6 +54,12 @@ export interface LoginRateLimiter {
 	 * bucket applies.
 	 */
 	check(address: string, email?: string): RateLimitResult;
+	reserve(
+		address: string,
+		email?: string
+	):
+		| { allowed: false; retryAfter?: number }
+		| { allowed: true; finish(outcome: 'failed' | 'success' | 'aborted'): void };
 	/** Charge a failed attempt to both buckets. */
 	recordFailure(address: string, email?: string): void;
 	/** Forgive on success. */
@@ -78,12 +83,43 @@ export function createLoginRateLimiter(config: LoginRateLimiterConfig = {}): Log
 		windowMs,
 		maxPerWindow: config.maxPerAccount ?? 20
 	});
+	let pending = new Map<string, number>();
 
-	return {
+	function changePending(key: string, delta: number): void {
+		const count = (pending.get(key) ?? 0) + delta;
+		if (count > 0) pending.set(key, count);
+		else pending.delete(key);
+	}
+
+	const limiter: LoginRateLimiter = {
 		check(address, email) {
 			const address_ = byAddress.peek(address);
 			if (!address_.allowed || !email) return address_;
 			return byAccount.peek(accountKey(email));
+		},
+		reserve(address, email) {
+			const account = email ? accountKey(email) : undefined;
+			const reservations = pending;
+			const buckets = [{ key: address, pendingKey: `address:${address}`, limiter: byAddress }];
+			if (account) buckets.push({ key: account, pendingKey: account, limiter: byAccount });
+			for (const bucket of buckets) {
+				const verdict = bucket.limiter.peek(bucket.key);
+				if (!verdict.allowed) return { ...verdict, allowed: false };
+				const used = bucket.limiter.count(bucket.key) + (reservations.get(bucket.pendingKey) ?? 0);
+				if (used >= bucket.limiter.config.maxPerWindow) return { allowed: false, retryAfter: 1 };
+			}
+			for (const { pendingKey } of buckets) changePending(pendingKey, 1);
+			let finished = false;
+			return {
+				allowed: true,
+				finish(outcome) {
+					if (finished || reservations !== pending) return;
+					finished = true;
+					for (const { pendingKey } of buckets) changePending(pendingKey, -1);
+					if (outcome === 'failed') limiter.recordFailure(address, email);
+					if (outcome === 'success') limiter.clear(address, email);
+				}
+			};
 		},
 		recordFailure(address, email) {
 			byAddress.check(address);
@@ -96,8 +132,10 @@ export function createLoginRateLimiter(config: LoginRateLimiterConfig = {}): Log
 		reset() {
 			byAddress.reset();
 			byAccount.reset();
+			pending = new Map();
 		}
 	};
+	return limiter;
 }
 
 /**

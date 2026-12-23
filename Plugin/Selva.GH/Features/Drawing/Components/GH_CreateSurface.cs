@@ -19,7 +19,7 @@ public class GH_CreateSurface : GH_Component
 
     public GH_CreateSurface()
         : base("Draw Surface", "DSrf",
-            "Converts a Brep to a filled drawing surface (with hole support)",
+            "Converts a Brep to a filled drawing element, holes included",
             "Selva", "Drawing")
     {
     }
@@ -50,7 +50,7 @@ public class GH_CreateSurface : GH_Component
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
         pManager.AddBrepParameter("Brep", "B", "Input Brep", GH_ParamAccess.item);
-        pManager.AddParameter(new Param_PathStyle("Style", "S", "Path style (use Path Style component)", "Selva", "Elements", GH_ParamAccess.item));
+        pManager.AddParameter(new Param_PathStyle("Style", "S", "From Path Style.", "Selva", "Elements", GH_ParamAccess.item));
 
         pManager[1].Optional = true;
     }

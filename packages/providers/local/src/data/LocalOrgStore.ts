@@ -6,6 +6,8 @@ import type {
 	IComputeServerStore,
 	IDefinitionStore,
 	IPlatformProjectGrantStore,
+	IGroupStore,
+	IProvenanceStore,
 	IEventSink,
 	Organization,
 	OrgRole,
@@ -32,6 +34,8 @@ import { LocalInviteStore } from './LocalInviteStore.js';
 import { LocalApiTokenStore } from './LocalApiTokenStore.js';
 import { LocalComputeServerStore } from './LocalComputeServerStore.js';
 import { LocalPlatformProjectGrantStore } from './LocalPlatformProjectGrantStore.js';
+import { LocalGroupStore } from './LocalGroupStore.js';
+import { LocalProvenanceStore } from './LocalProvenanceStore.js';
 
 /** Shape of the on-disk local-org.json file. */
 export interface LocalOrgStoreData {
@@ -85,6 +89,9 @@ export interface LocalOrgStoreOptions {
 	apiTokens: IApiTokenStore;
 	computeServer: IComputeServerStore;
 	grants: IPlatformProjectGrantStore;
+	/** Optional because a store built without them has no groups to leak. */
+	groups?: IGroupStore;
+	provenance?: IProvenanceStore;
 	events?: IEventSink;
 }
 
@@ -96,6 +103,8 @@ export class LocalOrgStore implements IOrgStore {
 	private readonly apiTokens: IApiTokenStore;
 	private readonly computeServer: IComputeServerStore;
 	private readonly grants: IPlatformProjectGrantStore;
+	private readonly groups?: IGroupStore;
+	private readonly provenance?: IProvenanceStore;
 
 	static fromEnv(env: Record<string, string | undefined>): LocalOrgStore {
 		if (!env.DATA_PATH) throw new Error('Missing required env var: DATA_PATH');
@@ -104,7 +113,9 @@ export class LocalOrgStore implements IOrgStore {
 			invites: LocalInviteStore.fromEnv(env),
 			apiTokens: LocalApiTokenStore.fromEnv(env),
 			computeServer: LocalComputeServerStore.fromEnv(env),
-			grants: LocalPlatformProjectGrantStore.fromEnv(env)
+			grants: LocalPlatformProjectGrantStore.fromEnv(env),
+			groups: LocalGroupStore.fromEnv(env),
+			provenance: LocalProvenanceStore.fromEnv(env)
 		});
 	}
 
@@ -114,6 +125,8 @@ export class LocalOrgStore implements IOrgStore {
 		this.apiTokens = opts.apiTokens;
 		this.computeServer = opts.computeServer;
 		this.grants = opts.grants;
+		this.groups = opts.groups;
+		this.provenance = opts.provenance;
 		this.events = opts.events ?? new NoopEventSink();
 	}
 
@@ -237,6 +250,8 @@ export class LocalOrgStore implements IOrgStore {
 			await this.grants.deleteByProject(ctx, projectId);
 		}
 		await this.grants.deleteByGranteeOrg(ctx, id);
+		await this.groups?.deleteForOrg(ctx, id);
+		await this.provenance?.deleteForOrg(ctx, id);
 		await this.events.emit({ type: 'org.deleted', orgId: id, ...actorOf(ctx) });
 	}
 

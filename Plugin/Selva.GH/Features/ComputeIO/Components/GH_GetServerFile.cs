@@ -143,7 +143,7 @@ public class GetServerFileParameter : SelvaContextualParameter<IGH_GeometricGoo>
         {
             if (string.IsNullOrWhiteSpace(relativePath))
             {
-                AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "No relative file path set");
+                AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "No relative path. Wire one in, e.g. geometry/bracket.3dm");
                 return none;
             }
 
@@ -189,13 +189,13 @@ public class GetServerFileParameter : SelvaContextualParameter<IGH_GeometricGoo>
 
         if (string.IsNullOrWhiteSpace(relativePath))
         {
-            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "No relative file path set");
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "No relative path. Wire one in, e.g. geometry/bracket.3dm");
             return none;
         }
 
         AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-            "No server data path provided. Solve over Selva to resolve relative to the server's data " +
-            "directory, or right-click → \"Pick local file…\" to test on this machine.");
+            "No server data path: it only arrives when Selva solves the definition. To test here, " +
+            "right-click → \"Pick local file…\".");
         return none;
     }
 

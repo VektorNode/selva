@@ -21,6 +21,7 @@
 		update: {
 			latest: string | null;
 			updateAvailable: boolean;
+			downgrade: boolean;
 			nodeCompatibility: { compatible: boolean | null; required: string | null; running: string };
 			dataCompatibility: { compatible: boolean | null; installed: number; target: number | null };
 		};
@@ -35,6 +36,7 @@
 			ALLOW_CROSS_ORG_PUBLIC: boolean;
 			ALLOW_ORG_COMPUTE_OVERRIDE: boolean;
 			ALLOW_ORG_CREATION: boolean;
+			ALLOW_REMOTE_DEFINITIONS: boolean;
 			ENABLE_PLATFORM_PROJECTS: boolean;
 			ENABLE_SHARING: boolean;
 		};
@@ -112,7 +114,7 @@
 			label: 'Compute rate limit',
 			env: 'COMPUTE_RATE_LIMIT_MAX',
 			value: (l) => `${l.RATE_LIMIT_MAX_REQUESTS} / ${formatMs(l.RATE_LIMIT_WINDOW_MS)}`,
-			note: 'Counted per key — a user or a share link.'
+			note: 'Counted per user or share link.'
 		},
 		{
 			key: 'MAX_DEFINITION_FILE_SIZE',
@@ -141,7 +143,7 @@
 			label: 'Remote definition fetch cap',
 			env: 'MAX_DEFINITION_FILE_SIZE_BYTES',
 			value: (l) => formatBytes(l.REMOTE_DEFINITION_MAX_BYTES),
-			note: 'Shares the upload cap above — one var sets both.'
+			note: 'Set by the same var as the upload cap.'
 		},
 		{
 			key: 'REMOTE_DEFINITION_FETCH_TIMEOUT_MS',
@@ -152,7 +154,7 @@
 			key: 'REMOTE_DEFINITION_CACHE_TTL_MS',
 			label: 'Remote definition cache TTL',
 			value: (l) => formatMs(l.REMOTE_DEFINITION_CACHE_TTL_MS),
-			note: 'Remote fetches only — uploads are keyed on an immutable version and never go stale.'
+			note: 'Remote fetches only: uploaded versions never go stale.'
 		},
 		{
 			key: 'COMPUTE_DEFINITION_CACHE_BYTES',
@@ -166,15 +168,14 @@
 			label: 'Solve cache',
 			env: 'COMPUTE_SOLVE_CACHE_MB',
 			value: (l) => formatBytes(l.COMPUTE_SOLVE_CACHE_BYTES),
-			note: 'Per compute server, up to 16 kept warm — worst case is 16× this. 0 disables.'
+			note: 'Per compute server, up to 16 kept warm, so worst case is 16× this. 0 disables.'
 		}
 	];
 
 	// Only flags whose resolved value misleads on its own. What each flag *does* is
 	// documented in .env.example — repeating it here just gives it somewhere to drift.
 	const flagNotes: Partial<Record<keyof PageData['flags'], string>> = {
-		ALLOW_ORG_CREATION:
-			'Not wired up yet — no route consults this flag, so flipping it does nothing.'
+		ALLOW_ORG_CREATION: 'Selva itself ignores this flag; only host apps read it.'
 	};
 
 	const enabledFlagCount = $derived(Object.values(data.flags).filter(Boolean).length);
@@ -372,11 +373,7 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<SectionHeader
-		eyebrow={areaLabel('admin')}
-		title="System settings"
-		description="Updates, health checks, and the instance's env-driven configuration."
-	/>
+	<SectionHeader eyebrow={areaLabel('admin')} title="System settings" />
 
 	<Tabs.Root value={activeTab} onValueChange={selectTab} class="gap-6">
 		<Tabs.List variant="line" class="border-border border-b px-0">
@@ -391,6 +388,7 @@
 					currentVersion={data.version}
 					latestVersion={data.update.latest}
 					updateAvailable={data.update.updateAvailable}
+					downgrade={data.update.downgrade}
 					channel={data.channel}
 					isRunning={updateRunning}
 					isRestarting={updateRestarting}
@@ -418,7 +416,7 @@
 				<Card.Header>
 					<Card.Title class="text-base font-semibold">Configuration</Card.Title>
 					<Card.Description>
-						What this server runs on, and anything that needs fixing. To change a value, run
+						To change a value, run
 						<code class="font-mono text-xs">npx selva config set KEY=VALUE</code> on the server,
 						then
 						<code class="font-mono text-xs">npx selva restart</code>.

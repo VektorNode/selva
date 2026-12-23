@@ -55,6 +55,11 @@ public class SelvaPanelPlugIn : PlugIn
         Panels.RegisterPanel(this, typeof(SelvaPanel), "Selva", typeof(SelvaPanelPlugIn).Assembly,
             "Selva.Panel.Icon.png", PanelType.System);
         RhinoApp.Closing += (_, _) => Host.BeginShutdown();
+        if (DevInstall.HasSelvaApp)
+        {
+            AppRegistration.Refresh();
+        }
+
         return LoadReturnCode.Success;
     }
 

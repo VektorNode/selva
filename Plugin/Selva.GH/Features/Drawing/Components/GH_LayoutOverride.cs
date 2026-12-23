@@ -22,7 +22,7 @@ public class GH_LayoutOverride : SelvaZuiComponent
 {
     public GH_LayoutOverride()
         : base("Layout Override", "LOver",
-            "Optional layout overrides for paper, margins, and chrome. Wire into a Document or Page Override input.",
+            "Paper, margin, header and footer settings. Wire into a Document or Page Override input.",
             "Selva", "Drawing")
     {
     }
@@ -36,20 +36,20 @@ public class GH_LayoutOverride : SelvaZuiComponent
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddIntegerParameter("Paper Size", "PS", "Paper size for this section. -1 inherits the document's paper size.", GH_ParamAccess.item, -1);
-        pManager.AddBooleanParameter("Landscape", "L", "Rotate the overridden paper to landscape. Ignored when Paper Size is set to Inherit.", GH_ParamAccess.item, false);
-        pManager.AddNumberParameter("Margin", "M", "Uniform page margin in millimetres. -1 inherits the document's margin.", GH_ParamAccess.item, -1.0);
-        pManager.AddGenericParameter("Header", "H", "Optional override of the document header for this section's pages.", GH_ParamAccess.item);
-        pManager.AddGenericParameter("Footer", "F", "Optional override of the document footer for this section's pages.", GH_ParamAccess.item);
-        pManager.AddNumberParameter("Header Height", "HH", "Reserved header height in mm. -1 = Auto. 0 = no reservation.", GH_ParamAccess.item, -1.0);
-        pManager.AddNumberParameter("Footer Height", "FH", "Reserved footer height in mm. -1 = Auto. 0 = no reservation.", GH_ParamAccess.item, -1.0);
-        pManager.AddIntegerParameter("Header Align", "HA", "Horizontal alignment of the header within its band. -1 inherits the document's value.", GH_ParamAccess.item, -1);
-        pManager.AddIntegerParameter("Footer Align", "FA", "Horizontal alignment of the footer within its band. -1 inherits the document's value.", GH_ParamAccess.item, -1);
-        pManager.AddIntegerParameter("Header Placement", "HP", "Where the header band lives. -1 inherits.", GH_ParamAccess.item, -1);
-        pManager.AddIntegerParameter("Footer Placement", "FP", "Where the footer band lives. -1 inherits.", GH_ParamAccess.item, -1);
-        pManager.AddNumberParameter("Header Edge Offset", "HEO", "Distance in mm from the top of the paper to the top of the header band when Header Placement is Edge. -1 inherits.", GH_ParamAccess.item, -1.0);
-        pManager.AddNumberParameter("Footer Edge Offset", "FEO", "Distance from the bottom of the paper to the bottom of the footer band when Footer Placement is Edge, in document units. -1 inherits.", GH_ParamAccess.item, -1.0);
-        pManager.AddIntegerParameter("Units", "U", "Unit that Margin and the Header/Footer height + offset inputs are authored in. Auto = the active Rhino document's unit. Paper sizes are physical and fixed regardless.", GH_ParamAccess.item, DrawingUnits.Auto);
+        pManager.AddIntegerParameter("Paper Size", "PS", "Inherit keeps the paper size from the Document", GH_ParamAccess.item, -1);
+        pManager.AddBooleanParameter("Landscape", "L", "Ignored when Paper Size is Inherit", GH_ParamAccess.item, false);
+        pManager.AddNumberParameter("Margin", "M", "Page margin, in Units. -1 inherits.", GH_ParamAccess.item, -1.0);
+        pManager.AddGenericParameter("Header", "H", "Header drawing element. Empty inherits.", GH_ParamAccess.item);
+        pManager.AddGenericParameter("Footer", "F", "Footer drawing element, e.g. a Title Block. Empty inherits.", GH_ParamAccess.item);
+        pManager.AddNumberParameter("Header Height", "HH", "Space reserved for the header, in Units. -1 measures the header. 0 reserves none.", GH_ParamAccess.item, -1.0);
+        pManager.AddNumberParameter("Footer Height", "FH", "Space reserved for the footer, in Units. -1 measures the footer. 0 reserves none.", GH_ParamAccess.item, -1.0);
+        pManager.AddIntegerParameter("Header Align", "HA", "Horizontal alignment of the header in its band", GH_ParamAccess.item, -1);
+        pManager.AddIntegerParameter("Footer Align", "FA", "Horizontal alignment of the footer in its band", GH_ParamAccess.item, -1);
+        pManager.AddIntegerParameter("Header Placement", "HP", "Where the header band sits", GH_ParamAccess.item, -1);
+        pManager.AddIntegerParameter("Footer Placement", "FP", "Where the footer band sits", GH_ParamAccess.item, -1);
+        pManager.AddNumberParameter("Header Edge Offset", "HEO", "Distance from the paper's top edge to the header, in Units, when Header Placement is Edge. -1 inherits.", GH_ParamAccess.item, -1.0);
+        pManager.AddNumberParameter("Footer Edge Offset", "FEO", "Distance from the paper's bottom edge to the footer, in Units, when Footer Placement is Edge. -1 inherits.", GH_ParamAccess.item, -1.0);
+        pManager.AddIntegerParameter("Units", "U", "Unit for Margin and the header and footer heights and offsets. Auto uses the Rhino document's unit.", GH_ParamAccess.item, DrawingUnits.Auto);
 
         for (var i = 0; i < 14; i++) pManager[i].Optional = true;
 
@@ -110,7 +110,7 @@ public class GH_LayoutOverride : SelvaZuiComponent
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddGenericParameter("Override", "O", "Layout override to plug into a Document or Page", GH_ParamAccess.item);
+        pManager.AddGenericParameter("Override", "O", "Wire into a Document or Page Override input", GH_ParamAccess.item);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)
@@ -152,14 +152,14 @@ public class GH_LayoutOverride : SelvaZuiComponent
         {
             if (paperIndex > 18)
                 AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                    $"Paper Size {paperIndex} is out of range (0=A0 … 18=ARCH E) — falling back to A4");
+                    $"Paper Size {paperIndex} is out of range (0 to 18). Using A4.");
             var p = ResolvePaper(paperIndex);
             paperOverride = landscape ? p.Landscape() : p;
         }
         else if (landscape)
         {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Remark,
-                "Landscape is ignored while Paper Size is Inherit — set a paper size to apply it");
+                "Landscape is ignored while Paper Size is Inherit");
         }
 
         var ov = new LayoutOverride

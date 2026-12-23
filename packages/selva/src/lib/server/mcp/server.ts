@@ -4,7 +4,7 @@ import { env } from '#lib/server/env.js';
 import { resourceMetadataUrl } from '@selvajs/server/oauth';
 import { oauthServer } from '#lib/server/oauth/server.js';
 import { buildOpenApiDocument } from '#lib/server/api/v1/openapi.js';
-import { getLogger } from '#lib/server/providers.server.js';
+import { getAuthProvider, getLogger } from '#lib/server/providers.server.js';
 import { INSTRUCTIONS, selvaTools } from './tools';
 import { selvaViews } from './views';
 import { mcpStash } from './stash-instance';
@@ -23,6 +23,13 @@ export async function grantedActions(api: UntypedApi): Promise<ScopeAction[]> {
 	return [...actions];
 }
 
+// Under a provider that issues API tokens, only its tokens: a `selva_` key gets the 401
+// challenge, and the client signs in through the broker.
+function acceptsBearer(bearer: string): boolean {
+	const providerBearer = getAuthProvider().bearer;
+	return providerBearer ? providerBearer.claims(bearer) : bearer.startsWith('selva_');
+}
+
 function mcpAllowedOrigins(): string[] {
 	return (env.MCP_ALLOWED_ORIGINS ?? '')
 		.split(',')
@@ -38,7 +45,7 @@ function trustedOrigins(): Set<string> {
 }
 
 // Only when OAuth can run: a challenge pointing at a 503 sends clients nowhere.
-function challengeFor(origin: string) {
+export function challengeFor(origin: string) {
 	const oauth = oauthServer(origin);
 	return oauth
 		? { resourceMetadataUrl: resourceMetadataUrl(origin), scopes: [...oauth.registeredScopes] }
@@ -46,19 +53,23 @@ function challengeFor(origin: string) {
 }
 
 // Building a server indexes the OpenAPI document and resolves every tool, so
-// `handleMcp` refuses an anonymous request before it gets here. The origin
-// comes from the Host header unless ORIGIN is set, so the cache is a small LRU:
-// a caller alternating hosts can't grow it, and an occasional rebuild reuses
-// the origin-free document.
+// `handleMcp` refuses an anonymous request before it gets here. Cache by both
+// origins so a server never reuses another request's API origin or public links.
 const MAX_CACHED_ORIGINS = 4;
 const servers = new Map<string, ReturnType<typeof createMcpServer>>();
 let openapi: ReturnType<typeof buildOpenApiDocument> | undefined;
 
-function serverFor(origin: string): ReturnType<typeof createMcpServer> {
-	const hit = servers.get(origin);
+interface McpOrigins {
+	apiOrigin: string;
+	publicOrigin: string;
+}
+
+function serverFor({ apiOrigin, publicOrigin }: McpOrigins): ReturnType<typeof createMcpServer> {
+	const cacheKey = JSON.stringify([apiOrigin, publicOrigin]);
+	const hit = servers.get(cacheKey);
 	if (hit) {
-		servers.delete(origin);
-		servers.set(origin, hit);
+		servers.delete(cacheKey);
+		servers.set(cacheKey, hit);
 		return hit;
 	}
 	openapi ??= buildOpenApiDocument();
@@ -66,19 +77,20 @@ function serverFor(origin: string): ReturnType<typeof createMcpServer> {
 		name: 'selva',
 		version: '1.0.0',
 		instructions: INSTRUCTIONS,
-		baseUrl: origin,
+		baseUrl: apiOrigin,
 		openapi,
-		tools: selvaTools(origin, { stash: mcpStash(), previewBrowser: env.MCP_PREVIEW_BROWSER }),
+		tools: selvaTools(publicOrigin, { stash: mcpStash(), previewBrowser: env.MCP_PREVIEW_BROWSER }),
 		resources: selvaViews(),
 		grantedActions,
-		allowedOrigins: mcpAllowedOrigins(),
-		challenge: challengeFor(origin),
+		allowedOrigins: [publicOrigin, ...mcpAllowedOrigins()],
+		challenge: challengeFor(publicOrigin),
+		acceptsBearer,
 		// One `[mcp]` record per tool call: argument names and sizes, never values.
 		onToolCall: (call) =>
 			getLogger().info(`[mcp] ${call.tool} ${call.outcome} ${call.durationMs}ms`, { mcp: call })
 	});
 	if (servers.size >= MAX_CACHED_ORIGINS) servers.delete(servers.keys().next().value!);
-	servers.set(origin, server);
+	servers.set(cacheKey, server);
 	return server;
 }
 
@@ -90,10 +102,11 @@ function serverFor(origin: string): ReturnType<typeof createMcpServer> {
  * `fetch` is SvelteKit's `event.fetch`: same-origin calls run in-process
  * instead of going back out through the proxy.
  */
-export function handleMcp(request: Request, origin: string, fetch: typeof globalThis.fetch) {
+export function handleMcp(request: Request, origins: McpOrigins, fetch: typeof globalThis.fetch) {
 	const refused = refuseEarly(request, {
 		trustedOrigins: trustedOrigins(),
-		challenge: challengeFor(origin)
+		challenge: challengeFor(origins.publicOrigin),
+		acceptsBearer
 	});
-	return refused ?? serverFor(origin).handle(request, { fetch });
+	return refused ?? serverFor(origins).handle(request, { fetch });
 }

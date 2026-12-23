@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using Selva.GH.Features.UIBuilder.Services.Communication;
 using Selva.Slva;
@@ -30,7 +31,45 @@ public static class TextureAssetStore
         new ConcurrentDictionary<string, Asset>(StringComparer.Ordinal);
 
     private static readonly object ServerLock = new object();
+    private static readonly Dictionary<string, int> UiOrigins = new(StringComparer.Ordinal);
     private static LocalWebServer _server;
+
+    internal static void AddUiOrigin(string origin)
+    {
+        lock (ServerLock)
+        {
+            UiOrigins.TryGetValue(origin, out var count);
+            UiOrigins[origin] = count + 1;
+        }
+    }
+
+    internal static void RemoveUiOrigin(string origin)
+    {
+        lock (ServerLock)
+        {
+            if (!UiOrigins.TryGetValue(origin, out var count))
+            {
+                return;
+            }
+
+            if (count == 1)
+            {
+                UiOrigins.Remove(origin);
+            }
+            else
+            {
+                UiOrigins[origin] = count - 1;
+            }
+        }
+    }
+
+    internal static bool IsUiOrigin(string origin)
+    {
+        lock (ServerLock)
+        {
+            return UiOrigins.ContainsKey(origin);
+        }
+    }
 
     /// <summary>Registers texture bytes, starting the asset server on first use, and returns the asset URL.</summary>
     public static string Register(byte[] bytes, string mime)

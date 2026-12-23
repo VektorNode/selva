@@ -7,6 +7,12 @@ import { requireManageCompute } from '#lib/server/access.server.js';
 import { apiRoute } from '#lib/server/api/http.js';
 import { classifyProbeFailure } from '@selvajs/compute/core';
 import { openServerStats } from '#lib/server/compute/serverStats.server.js';
+import {
+	isCurrentInventory,
+	lastInventory,
+	rememberInventory,
+	type ServerInventory
+} from '#lib/server/compute/serverInventory.server.js';
 
 /** The response for a server that can't be read, whatever stopped it. */
 function unreachable(failure: {
@@ -18,17 +24,34 @@ function unreachable(failure: {
 		reachable: false,
 		ready: false,
 		...failure,
-		rhinoVersion: null,
-		computeVersion: null,
-		selvaInstalled: false,
-		selvaVersion: null,
-		plugins: {},
+		...inventoryFields(null, false),
 		activeChildren: null,
+		asleep: false,
 		idleSpanSeconds: null,
 		limits: null
 	});
 }
 
+function inventoryFields(inventory: ServerInventory | null, current: boolean) {
+	const plugins = inventory?.plugins ?? {};
+	const selvaVersion: string | null = plugins['Selva'] ?? null;
+	return {
+		rhinoVersion: inventory?.version?.rhino ?? null,
+		computeVersion: inventory?.version?.compute ?? null,
+		selvaInstalled: selvaVersion !== null,
+		selvaVersion,
+		plugins,
+		inventoryReadAt: inventory ? new Date(inventory.readAt).toISOString() : null,
+		inventoryCurrent: current
+	};
+}
+
+/**
+ * A server's state for the admin page. `?passive=1` reads only routes the rhino.compute proxy
+ * answers itself, which neither start a child nor reset the idle clock, so it is safe to poll.
+ * Without it (the operator's Check), the version and plugin inventory are read too, but only while
+ * children already run: those routes reach a child, and on a sleeping server would start one.
+ */
 export const GET: RequestHandler = apiRoute(
 	'Failed to read compute server status',
 	async ({ url, locals }) => {
@@ -36,6 +59,7 @@ export const GET: RequestHandler = apiRoute(
 
 		const serverId = url.searchParams.get('serverId');
 		if (!serverId) apiError(400, ApiErrorCode.VALIDATION_FAILED, 'serverId required');
+		const passive = url.searchParams.get('passive') === '1';
 
 		// Admin route — read the full config; admin can probe any server. Only the
 		// probed server's key is decrypted.
@@ -57,7 +81,6 @@ export const GET: RequestHandler = apiRoute(
 			});
 		}
 		try {
-			// Probe liveness first; only fan out to version/plugins when reachable.
 			const probe = await stats.probeServer();
 			if (!probe.online) {
 				const failure = classifyProbeFailure(probe);
@@ -72,47 +95,43 @@ export const GET: RequestHandler = apiRoute(
 				});
 			}
 
-			// `initialize: false` keeps this a passive read — never spawn children just
-			// to count them, or the status probe would wake (and bill) an idle server.
-			const [version, plugins, activeChildren, idleSpanSeconds, limits] = await Promise.all([
-				stats.getVersion(),
-				stats.getInstalledPlugins('gh'),
+			const [activeChildren, idleSpanSeconds, limits] = await Promise.all([
 				stats.getActiveChildren({ initialize: false }),
 				stats.getIdleSpan(),
 				stats.getLimits()
 			]);
+			const deploymentId = limits?.deploymentId ?? null;
 
-			// The proxy answers `/` (reachable) well before a child finishes loading
-			// Grasshopper add-ons, so a fresh boot briefly reports no Selva. Distinguish
-			// "still loading" from "genuinely not installed" using the plugin inventory:
-			//   - plugins === null  → `/plugins/gh/installed` couldn't be read (no child
-			//     up yet, or it errored) → not ready, the client should keep retrying.
-			//   - plugins === {}    → same story: a child that has finished enumerating
-			//     add-ons always reports at least the ambient ones, so an empty map means
-			//     the inventory isn't populated yet → not ready.
-			//   - plugins populated → Grasshopper has enumerated its add-ons. Whether or
-			//     not Selva is among them is now authoritative → ready.
-			const inventoryLoaded = plugins !== null && Object.keys(plugins).length > 0;
-			const installed = plugins ?? {};
-			const selvaVersion: string | null = installed['Selva'] ?? null;
+			// No count means no pool to start: compute.geometry run directly has no `/activechildren`.
+			const childrenRunning = activeChildren === null || activeChildren > 0;
+			let inventory = lastInventory(server.id, server.serverUrl);
+			let current = isCurrentInventory(inventory, deploymentId);
+			if (!passive && childrenRunning && !current) {
+				const [version, plugins] = await Promise.all([
+					stats.getVersion(),
+					stats.getInstalledPlugins('gh')
+				]);
+				// A child that has enumerated its add-ons always reports some: an empty or unread map
+				// is a child still loading them.
+				if (plugins !== null && Object.keys(plugins).length > 0) {
+					inventory = { version, plugins, deploymentId, readAt: Date.now() };
+					rememberInventory(server.id, server.serverUrl, inventory);
+					current = true;
+				}
+			}
 
+			const asleep = activeChildren === 0;
 			return json({
 				reachable: true,
-				// `ready` gates the client's retry loop: once the inventory has loaded we
-				// trust `selvaInstalled` (true or false); until then we're still booting.
-				ready: inventoryLoaded,
-				// A reachable server is always worth another poll — it may still be
-				// enumerating add-ons, and `activeChildren` climbing is the feedback the
-				// operator is watching for.
+				// The client's Check keeps polling until this: a sleeping server has nothing to load,
+				// and a running one is ready once its inventory is read.
+				ready: asleep || current,
 				retryable: true,
 				failureReason: null,
 				failureSummary: null,
-				rhinoVersion: version?.rhino ?? null,
-				computeVersion: version?.compute ?? null,
-				selvaInstalled: selvaVersion !== null,
-				selvaVersion,
-				plugins: installed,
+				...inventoryFields(inventory, current),
 				activeChildren,
+				asleep,
 				idleSpanSeconds,
 				limits
 			});
@@ -124,12 +143,9 @@ export const GET: RequestHandler = apiRoute(
 				retryable: true,
 				failureReason: null,
 				failureSummary: null,
-				rhinoVersion: null,
-				computeVersion: null,
-				selvaInstalled: false,
-				selvaVersion: null,
-				plugins: {},
+				...inventoryFields(null, false),
 				activeChildren: null,
+				asleep: false,
 				idleSpanSeconds: null,
 				limits: null
 			});

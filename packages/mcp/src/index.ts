@@ -1,4 +1,4 @@
-export { createMcpServer, refuseEarly } from './server.js';
+export { createMcpServer, insufficientScope, keyRequired, refuseEarly } from './server.js';
 export type {
 	McpServerOptions,
 	PromptDefinition,

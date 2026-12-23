@@ -1,5 +1,77 @@
 # @selvajs/cli
 
+## 4.22.0-beta.9
+
+No changes in this release.
+
+## 4.22.0-beta.8
+
+No changes in this release.
+
+## 4.22.0-beta.7
+
+No changes in this release.
+
+## 4.22.0-beta.6
+
+No changes in this release.
+
+## 4.22.0-beta.5
+
+No changes in this release.
+
+## 4.22.0-beta.4
+
+### Minor Changes
+
+- fc4b912: `selva update --channel beta|stable` switches the release channel from a shell, writing the same file the admin page's switch does, then updates.
+
+  The admin page says when the channel's release is older than the installed one, instead of offering it as an available update.
+
+### Patch Changes
+
+- fc4b912: `.env` edits no longer lose or change values. A value holding both `'` and a literal `\n` was written in double quotes, where Node turns `\n` into a newline. `config set`, `keys rotate`, `init` and `migrate` now read the result back the way the app does and refuse an edit that would change any other key: a line like `SMTP_PASSWORD= ` (spaces only) made Node read the next line as its value. Two backups written in the same second no longer share a name, so `migrate --undo` right after a migrate restores the original. `keys rotate` no longer writes over edits made while its prompt was open. `config set KEY=a b` without quotes is refused instead of storing `a`.
+
+  `npx @selvajs/cli <dir> --force` over an existing deployment keeps its `SELVA_HMAC_KEY`, `SELVA_AT_REST_KEY` and other settings and backs up `.env` first. It used to generate new keys, which made encrypted data unreadable. `.env` is written before `npm install`, so a failed install loses no answers. The scaffolded `.gitignore` ignores `.env` backups, which hold the keys. Inputs are trimmed and checked up front: `ORIGIN` and `SUPABASE_URL` must be http(s), and a newline is refused naming the key. Ctrl-C exits 130, and without a terminal the scaffolder asks for `--yes` instead of dying mid-prompt. `config`, `setup-url`, `setup-proxy`, `entra`, `-h` and `-v` are no longer taken as a directory name.
+
+  `selva update` rolls the dependency tree back when `npm install` fails, as its help said. It stops nothing when npm cannot say which version the channel is, shows npm's error, and stops waiting at once on an error that waiting won't fix. A Ctrl-C or dropped ssh session while the app is stopped restarts it. An app missing from the pm2 daemon is started from `ecosystem.config.cjs`. `start`, `stop`, `restart` and `update` refuse when pm2's process list cannot be read, rather than act on another install's app by name. A pm2 killed by a signal no longer counts as success. On Windows a deployment path with spaces works.
+
+  `selva setup-proxy` backs up an existing Caddyfile under a timestamped name and asks before replacing one it did not write. It uses `PORT` from `.env`, refuses IP addresses and an invalid ACME email, removes a rejected config, and exits non-zero on failure.
+
+  `selva doctor` reports `ORIGIN=host:3000`, an unset `DATA_PATH` and a rejected Supabase service-role key as failures, accepts `BODY_SIZE_LIMIT=Infinity`, and no longer hangs on a stalled Supabase response or a wedged pm2. `doctor --fix` restores an interrupted migration's `node_modules` instead of deleting the only copy, and prunes only Selva's own backups, keeping the newest of each file. `migrate --dry-run --undo` writes nothing, and `migrate` keeps a newer pm2 pin and a `beta` pin on its channel.
+
+  An unknown flag is refused instead of ignored: `migrate --dry` used to migrate for real, and `keys rotate hmac --leak` did a routine rotation that left a leaked key valid.
+
+## 4.22.0-beta.3
+
+### Patch Changes
+
+- 5329552: The admin page's update works on an install that runs under its own `PM2_HOME`. It used to drop the variable, reach the default pm2 daemon, find another install's app there and cancel with `PM2_NAME_TAKEN`. That refusal now names the daemon it asked, and no longer tells an install with its own daemon to rename its app. Recovery commands the update prints carry `PM2_HOME`.
+
+  The admin page's update installs from the registry and through the proxy set in `.env` (`NPM_CONFIG_REGISTRY`, `HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`). It used to check a mirror and install from the public registry.
+
+  `selva update` installs `@selvajs/cli` and `@selvajs/selva` at the release channel's tag, as the admin page does. It used to run `npm update`, which moved a beta install to the latest stable release instead of the next beta. Before it stops the app it now refuses a release that cannot read the stored data, asks before a downgrade, waits for npm to serve a fresh release, and does nothing when already up to date. It uses the registry and proxy from `.env`.
+
+  An update to a release that pins an older pm2 keeps the newer one, instead of leaving the daemon newer than the CLI.
+
+  Without a stored release channel, a beta install stays on beta, in the admin page and in `selva update`. The admin page used to offer it the older stable release.
+
+  `selva doctor --fix` installs a separate boot unit for a pm2 daemon under its own `PM2_HOME`, instead of overwriting the default daemon's.
+
+## 4.22.0-beta.2
+
+No changes in this release.
+
+## 4.22.0-beta.1
+
+No changes in this release.
+
+## 4.22.0-beta.0
+
+### Minor Changes
+
+- fc1edf9: Sign in with Microsoft Entra ID (`SELVA_AUTH_PROVIDER=entra`): OIDC with PKCE against the tenant, accounts linked by object id, Entra groups that Selva groups follow, app roles mapped to permissions, and a directory page to link groups and refresh members. MCP clients and the Grasshopper plugin sign in through Selva as an OAuth broker. Under Entra there are no invites, and password sign-in for the break-glass admin is off unless `ENTRA_PASSWORD_LOGIN` is set. `selva entra import-header-auth` and `selva entra add-password-admin` move an instance over from header-auth.
+
 ## 4.21.3
 
 No changes in this release.

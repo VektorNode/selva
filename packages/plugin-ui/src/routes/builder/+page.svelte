@@ -535,10 +535,7 @@
 	<Dialog.Root bind:open={showBatchProcessor}>
 		<Dialog.Content>
 			<Dialog.Header>
-				<Dialog.Title>Batch Processor - Number Inputs</Dialog.Title>
-				<Dialog.Description>
-					Convert all number/slider inputs across the entire schema in one action.
-				</Dialog.Description>
+				<Dialog.Title>Number inputs</Dialog.Title>
 			</Dialog.Header>
 
 			<div class="space-y-3">
@@ -568,10 +565,6 @@
 		<Dialog.Content>
 			<Dialog.Header>
 				<Dialog.Title>Unsaved layout changes</Dialog.Title>
-				<Dialog.Description>
-					You have unsaved edits to the schema. Save them before switching to Interactive Preview,
-					discard them, or cancel and stay here.
-				</Dialog.Description>
 			</Dialog.Header>
 			<Dialog.Footer>
 				<Button variant="outline" onclick={navPromptCancel}>Cancel</Button>

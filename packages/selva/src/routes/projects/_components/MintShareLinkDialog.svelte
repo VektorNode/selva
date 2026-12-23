@@ -93,7 +93,7 @@
 			});
 			if (!res.ok) {
 				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Failed to mint share link');
+				toast.error(err.message || err.error || 'Failed to create share link');
 				return;
 			}
 			const data = (await res.json()) as { token: string; link: { id: string } };
@@ -103,7 +103,7 @@
 			confirmingUncapped = false;
 			onMinted();
 		} catch {
-			toast.error('Failed to mint share link');
+			toast.error('Failed to create share link');
 		} finally {
 			creating = false;
 		}
@@ -127,8 +127,8 @@
 			<Dialog.Header>
 				<Dialog.Title>New share link</Dialog.Title>
 				<Dialog.Description>
-					Anyone with the link gets the access you configure here. Caps and expiry are the
-					load-bearing protection — they assume the URL will eventually leak.
+					Anyone with the link gets the access you set here. Assume it will leak: cap solves and set
+					an expiry.
 				</Dialog.Description>
 			</Dialog.Header>
 
@@ -138,8 +138,8 @@
 					<FilterableDropdown
 						id="sl-channel"
 						items={[
-							{ id: 'live', label: 'Live — recipients see the published version' },
-							{ id: 'draft', label: 'Draft — recipients see the unpublished version' }
+							{ id: 'live', label: 'Live: the published version' },
+							{ id: 'draft', label: 'Draft: the unpublished version' }
 						]}
 						value={channel}
 						onChange={(v) => (channel = v as DefinitionChannel)}
@@ -147,7 +147,7 @@
 					{#if channel === 'draft'}
 						<p class="text-warning flex items-start gap-1.5 text-xs">
 							<TriangleAlert class="mt-0.5 h-3 w-3 shrink-0" />
-							Draft links expose the unpublished version. Use only for reviewers.
+							Share draft links only with reviewers.
 						</p>
 					{/if}
 				</div>
@@ -163,8 +163,7 @@
 						<div class="min-w-0">
 							<p class="text-sm font-medium">Allow solve</p>
 							<p class="text-muted-foreground mt-0.5 text-xs">
-								When off, recipients can view the schema and parameters but can't run solves. When
-								on, every solve counts against the cap.
+								When off, recipients see the inputs but can't run solves.
 							</p>
 						</div>
 					</label>
@@ -176,8 +175,8 @@
 						<div class="min-w-0 flex-1">
 							<p class="text-sm font-medium">Cap total solves</p>
 							<p class="text-muted-foreground mt-0.5 text-xs">
-								Default {DEFAULT_SHARE_LINK_MAX_SOLVES.toLocaleString()}. Recommended. Uncapped
-								links are a denial-of-wallet risk if leaked.
+								Default {DEFAULT_SHARE_LINK_MAX_SOLVES.toLocaleString()}. A leaked uncapped link can
+								run unlimited solves on Compute.
 							</p>
 						</div>
 					</label>
@@ -193,10 +192,7 @@
 						<input type="checkbox" bind:checked={expiresEnabled} class="mt-0.5 shrink-0" />
 						<div class="min-w-0 flex-1">
 							<p class="text-sm font-medium">Expires</p>
-							<p class="text-muted-foreground mt-0.5 text-xs">
-								The link stops working after this date. Off = never expires, so it keeps working for
-								anyone it was ever forwarded to.
-							</p>
+							<p class="text-muted-foreground mt-0.5 text-xs">Off: the link never expires.</p>
 						</div>
 					</label>
 					{#if expiresEnabled}
@@ -223,16 +219,13 @@
 		{:else}
 			<Dialog.Header>
 				<Dialog.Title>Share link ready</Dialog.Title>
-				<Dialog.Description>
-					Copy the link now — this is the only time you'll see it. The server stores only a hash; we
-					cannot show it again.
-				</Dialog.Description>
+				<Dialog.Description>Copy the link now. You won't see it again.</Dialog.Description>
 			</Dialog.Header>
 
 			<div class="mt-4 space-y-3">
 				<Callout tone="warning">
-					This URL grants the configured access to anyone who receives it. Treat it like a password
-					— revoke it immediately if it's compromised.
+					Anyone who has this URL gets this access. Treat it like a password and revoke it if it
+					leaks.
 				</Callout>
 
 				<div class="border-border bg-muted rounded-md border p-3">
@@ -271,7 +264,7 @@
 <ConfirmDialog
 	bind:open={confirmingHighCap}
 	title="Raise the solve cap?"
-	description={`You're raising the cap above the default of ${DEFAULT_SHARE_LINK_MAX_SOLVES}. An uncapped or high-cap link is a denial-of-wallet vector if leaked.`}
+	description={`That's above the default of ${DEFAULT_SHARE_LINK_MAX_SOLVES}. A leaked link can run that many solves on Compute.`}
 	confirmLabel="Continue"
 	pendingLabel="Creating…"
 	variant="destructive"
@@ -281,7 +274,7 @@
 <ConfirmDialog
 	bind:open={confirmingUncapped}
 	title="Remove the solve cap?"
-	description="Removing the cap means an unlimited number of solves on this link. Recommended only for trusted recipients."
+	description="The link can run unlimited solves. Use only with trusted recipients."
 	confirmLabel="Continue"
 	pendingLabel="Creating…"
 	variant="destructive"

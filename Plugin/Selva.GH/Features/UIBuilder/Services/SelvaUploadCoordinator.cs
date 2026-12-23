@@ -242,7 +242,7 @@ public sealed class SelvaUploadCoordinator : IDisposable
             targets = new SelvaTargets
             {
                 Origin = session.Origin,
-                TokenId = session.Record.TokenId ?? string.Empty,
+                TokenId = session.SignInId ?? string.Empty,
                 Projects = new List<SelvaProject>(),
                 Matches = new List<SelvaVersionTarget>(),
                 Defaults = defaults,
@@ -448,13 +448,14 @@ public sealed class SelvaUploadCoordinator : IDisposable
 
     private static SelvaUploadService Service(SelvaApiClient client, SelvaSession session)
     {
-        return new SelvaUploadService(client, session.Record.UserId, session.Record.OrgId, session.Record.TokenId,
+        return new SelvaUploadService(client, session.Record.UserId, session.Record.OrgId, session.SignInId,
             CreatedProjects);
     }
 
     private static SelvaApiClient Client(SelvaSession session)
     {
-        return new SelvaApiClient(session.Origin, session.Token, UserAgent(), SelvaApiClient.CreateHandler());
+        return SelvaApiClient.WithTokenSource(session.Origin, session.Tokens, UserAgent(),
+            SelvaApiClient.CreateHandler());
     }
 
     /// <summary>The page waits for a selvaAccount after every account command, so one always follows.</summary>

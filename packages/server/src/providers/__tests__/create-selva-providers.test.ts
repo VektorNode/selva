@@ -1,7 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import type { IAuthProvider, IDataProvider, IStorageProvider } from '@selvajs/platform';
-import { createSelvaProviders, type ProviderRegistry } from '../create-selva-providers.js';
+import {
+	assertGroupStoresPaired,
+	createSelvaProviders,
+	type ProviderRegistry
+} from '../create-selva-providers.js';
 
 class FakeData {}
 class FakeStorage {}
@@ -188,5 +192,20 @@ describe('config-path override', () => {
 		await expect(
 			createSelvaProviders({}, { registry, configPath: './does-not-exist.js', ...noBoot })
 		).rejects.toThrow(/does-not-exist\.js/);
+	});
+});
+
+describe('group and provenance stores', () => {
+	it('accepts both or neither, and names the missing one', () => {
+		const groups = {} as IDataProvider['groups'];
+		const provenance = {} as IDataProvider['provenance'];
+		expect(() => assertGroupStoresPaired({} as IDataProvider)).not.toThrow();
+		expect(() => assertGroupStoresPaired({ groups, provenance } as IDataProvider)).not.toThrow();
+		expect(() => assertGroupStoresPaired({ groups } as IDataProvider)).toThrow(
+			/but not provenance/
+		);
+		expect(() => assertGroupStoresPaired({ provenance } as IDataProvider)).toThrow(
+			/but not groups/
+		);
 	});
 });

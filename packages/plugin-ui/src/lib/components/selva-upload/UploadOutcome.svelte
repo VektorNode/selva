@@ -69,9 +69,7 @@
 		{/each}
 	</ol>
 {:else if result?.cancelled}
-	<Callout tone="tip" title="Upload cancelled">
-		Go back to change something and try again, or close this.
-	</Callout>
+	<Callout tone="tip" title="Upload cancelled" />
 {:else if result?.ok}
 	<div class="flex flex-col items-center gap-3 py-4 text-center">
 		<CircleCheck class="text-success size-10" strokeWidth={1.5} />

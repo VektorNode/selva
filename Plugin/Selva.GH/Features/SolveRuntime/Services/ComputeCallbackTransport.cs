@@ -42,7 +42,10 @@ public sealed class ComputeCallbackTransport
     private const int FlushMs = 50;
     private const int HeartbeatMs = 500;
 
-    private static readonly HttpClient Client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+    private static readonly HttpClient Client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+    {
+        Timeout = TimeSpan.FromSeconds(5)
+    };
 
     private readonly Action _requestAbort;
 

@@ -405,6 +405,135 @@ public sealed class SelvaAccountManagerTests : IDisposable
     }
 
     // -------------------------------------------------------------------------
+    // An instance on Microsoft Entra ID
+    // -------------------------------------------------------------------------
+
+    private async Task<SelvaAccountManager> BrokeredSignIn(Func<DateTimeOffset>? now = null)
+    {
+        _selva.Brokered = true;
+        var manager = Manager(now: now);
+        await manager.ConnectAsync(Origin, CancellationToken.None);
+        await manager.SignInAsync(CancellationToken.None);
+        return manager;
+    }
+
+    [Fact]
+    public async Task RefreshSignIn_StoresTheEnvelopeNeverTheAccessToken()
+    {
+        var manager = await BrokeredSignIn();
+
+        var account = manager.Snapshot();
+        Assert.Equal("signedIn", account.Status);
+        Assert.Null(account.Message);
+        Assert.Null(account.ExpiresAt);
+        Assert.False(account.ApiKeys);
+        Assert.Equal("env-1", _os.Load(Origin));
+        Assert.Null(manager.Session()!.Token);
+        var file = File.ReadAllText(Path.Combine(_dir, "accounts.json"));
+        Assert.DoesNotContain("ms.at", file);
+        Assert.DoesNotContain("env-", file);
+    }
+
+    [Fact]
+    public async Task RefreshSignIn_RenewsAnAccessTokenAboutToExpire_AndRotatesTheEnvelope()
+    {
+        var clock = DateTimeOffset.UtcNow;
+        var manager = await BrokeredSignIn(() => clock);
+        var session = manager.Session()!;
+        Assert.Equal("ms.at.1", await session.Tokens.GetAsync(CancellationToken.None));
+
+        clock = clock.AddMinutes(59.5);
+        Assert.Equal("ms.at.2", await session.Tokens.GetAsync(CancellationToken.None));
+        Assert.Equal(1, _selva.RefreshCalls);
+        Assert.Equal("env-2", _os.Load(Origin));
+    }
+
+    [Fact]
+    public async Task RefreshSignIn_TwoRequestsAfterARestart_RenewOnce()
+    {
+        await BrokeredSignIn();
+        var restarted = Manager();
+        var session = restarted.Session()!;
+
+        var both = await Task.WhenAll(session.Tokens.GetAsync(CancellationToken.None),
+            session.Tokens.GetAsync(CancellationToken.None));
+
+        Assert.Equal(1, _selva.RefreshCalls);
+        Assert.Equal(both[0], both[1]);
+    }
+
+    [Fact]
+    public async Task RefreshSignIn_KeepsItsSignInIdAcrossRenewals()
+    {
+        var manager = await BrokeredSignIn();
+        var before = manager.Session()!.SignInId;
+
+        var restarted = Manager();
+        await restarted.Session()!.Tokens.GetAsync(CancellationToken.None);
+
+        Assert.NotNull(before);
+        Assert.NotEqual("token-1", before);
+        Assert.Equal(before, restarted.Session()!.SignInId);
+    }
+
+    [Fact]
+    public async Task RefreshSignIn_EndedAtSelva_IsForgottenWithTheReason()
+    {
+        await BrokeredSignIn();
+        _selva.RefreshStatus = HttpStatusCode.BadRequest;
+        var restarted = Manager();
+
+        Assert.Null(await restarted.Session()!.Tokens.GetAsync(CancellationToken.None));
+
+        var account = restarted.Snapshot();
+        Assert.Equal("signedOut", account.Status);
+        Assert.Contains("ended", account.Message);
+        Assert.Null(_os.Load(Origin));
+    }
+
+    [Fact]
+    public async Task RefreshSignIn_WhenSelvaIsDown_KeepsTheAccount()
+    {
+        await BrokeredSignIn();
+        _selva.RefreshStatus = HttpStatusCode.ServiceUnavailable;
+        var restarted = Manager();
+
+        await Assert.ThrowsAsync<SelvaApiException>(() =>
+            restarted.Session()!.Tokens.GetAsync(CancellationToken.None));
+
+        Assert.Equal("signedIn", restarted.Snapshot().Status);
+        Assert.Equal("env-1", _os.Load(Origin));
+    }
+
+    [Fact]
+    public async Task RefreshSignIn_SignOut_SendsNothingAndForgets()
+    {
+        var manager = await BrokeredSignIn();
+        var before = _selva.Requests;
+
+        await manager.SignOutAsync(CancellationToken.None);
+
+        Assert.Equal(before, _selva.Requests);
+        Assert.Equal("signedOut", manager.Snapshot().Status);
+        Assert.Null(_os.Load(Origin));
+    }
+
+    [Fact]
+    public async Task PastedKey_OnAnInstanceThatSignsInWithMicrosoft_IsRefusedBeforeAnythingIsSent()
+    {
+        _selva.Brokered = true;
+        var manager = Manager();
+        await manager.ConnectAsync(Origin, CancellationToken.None);
+        Assert.False(manager.Snapshot().ApiKeys);
+        var before = _selva.Requests;
+
+        await manager.UseApiKeyAsync(Origin, IssuedKey, CancellationToken.None);
+
+        Assert.Equal(before, _selva.Requests);
+        Assert.Contains("Microsoft", manager.Snapshot().Message);
+    }
+
+    // -------------------------------------------------------------------------
     // Fake browser
     // -------------------------------------------------------------------------
 
@@ -452,13 +581,22 @@ public sealed class SelvaAccountManagerTests : IDisposable
         public bool Revoked;
         public int Requests;
 
+        // An instance on Microsoft Entra ID: tokens are `ms.at.<n>`, envelopes `env-<n>`.
+        public bool Brokered;
+        public HttpStatusCode RefreshStatus = HttpStatusCode.OK;
+        public int RefreshCalls;
+        public string? Envelope;
+        public string? LiveAccess;
+        public int Issued;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref Requests);
             var path = request.RequestUri!.AbsolutePath;
             var origin = request.RequestUri.GetLeftPart(UriPartial.Authority);
-            var authorized = request.Headers.Authorization?.Parameter == IssuedKey;
+            var bearer = request.Headers.Authorization?.Parameter;
+            var authorized = Brokered ? bearer != null && bearer == LiveAccess : bearer == IssuedKey;
 
             switch (request.Method.Method, path)
             {
@@ -471,7 +609,11 @@ public sealed class SelvaAccountManagerTests : IDisposable
                             ["authorization_endpoint"] = origin + "/oauth/authorize",
                             ["token_endpoint"] = origin + "/oauth/token",
                             ["code_challenge_methods_supported"] = new JArray("S256"),
-                            ["scopes_supported"] = new JArray("read", "solve", "upload")
+                            ["scopes_supported"] = new JArray("read", "solve", "upload"),
+                            ["grant_types_supported"] = Brokered
+                                ? new JArray("authorization_code", "refresh_token")
+                                : new JArray("authorization_code"),
+                            ["selva_api_keys_supported"] = Brokered ? false : null
                         });
 
                 case ("POST", "/oauth/token"):
@@ -480,11 +622,30 @@ public sealed class SelvaAccountManagerTests : IDisposable
                     var form = (await request.Content!.ReadAsStringAsync()).Split('&')
                         .Select(p => p.Split('='))
                         .ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]));
+                    if (form["grant_type"] == "refresh_token")
+                    {
+                        Interlocked.Increment(ref RefreshCalls);
+                        if (RefreshStatus == HttpStatusCode.BadRequest || form["refresh_token"] != Envelope)
+                        {
+                            return Json(new JObject { ["error"] = "invalid_grant", ["error_description"] = "Sign in again." },
+                                HttpStatusCode.BadRequest);
+                        }
+
+                        return RefreshStatus != HttpStatusCode.OK
+                            ? Json(new JObject { ["error"] = "temporarily_unavailable" }, RefreshStatus)
+                            : BrokeredPair();
+                    }
+
                     using var sha = SHA256.Create();
                     var computed = Convert.ToBase64String(sha.ComputeHash(Encoding.ASCII.GetBytes(form["code_verifier"])))
                         .TrimEnd('=').Replace('+', '-').Replace('/', '_');
                     VerifierMatchedChallenge = computed == Challenge && form["code"] == "the-code" &&
                                                form["client_id"] == "selva-grasshopper";
+                    if (VerifierMatchedChallenge && Brokered)
+                    {
+                        return BrokeredPair();
+                    }
+
                     return VerifierMatchedChallenge
                         ? Json(new JObject
                         {
@@ -531,6 +692,18 @@ public sealed class SelvaAccountManagerTests : IDisposable
             }
 
             return Json(new JObject { ["message"] = "Unauthorized" }, HttpStatusCode.Unauthorized);
+        }
+
+        private HttpResponseMessage BrokeredPair()
+        {
+            var n = Interlocked.Increment(ref Issued);
+            LiveAccess = $"ms.at.{n}";
+            Envelope = $"env-{n}";
+            return Json(new JObject
+            {
+                ["access_token"] = LiveAccess, ["token_type"] = "Bearer", ["expires_in"] = 3600,
+                ["refresh_token"] = Envelope, ["scope"] = "read upload create_projects"
+            });
         }
 
         private static HttpResponseMessage Json(JObject body, HttpStatusCode status = HttpStatusCode.OK) =>

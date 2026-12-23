@@ -215,10 +215,7 @@
 					<div class="flex items-center justify-between">
 						<div>
 							<p class="text-sm font-medium">Access grants</p>
-							<p class="text-muted-foreground text-xs">
-								Orgs or users you've granted view/solve access. Instance admins always have full
-								access.
-							</p>
+							<p class="text-muted-foreground text-xs">Instance admins always have full access.</p>
 						</div>
 						<Button size="sm" onclick={() => (showAddGrant = !showAddGrant)} class="gap-1.5">
 							<Plus class="h-3.5 w-3.5" /> Add grant
@@ -252,7 +249,7 @@
 									id="grantee-id"
 									items={granteeOptions.map((opt) => ({
 										id: opt.id,
-										label: `${opt.label}${opt.sub ? ` — ${opt.sub}` : ''}${usedGranteeIds.has(opt.id) ? ' (already granted)' : ''}`,
+										label: `${opt.label}${opt.sub ? ` · ${opt.sub}` : ''}${usedGranteeIds.has(opt.id) ? ' (already granted)' : ''}`,
 										disabled: usedGranteeIds.has(opt.id)
 									}))}
 									value={granteeId}
@@ -261,7 +258,7 @@
 							</div>
 							<label class="flex items-center gap-2 text-sm">
 								<input type="checkbox" bind:checked={canSolveNew} />
-								Allow solving (uncheck for view-only)
+								Allow solving
 							</label>
 							<div class="flex justify-end gap-2">
 								<Button variant="outline" size="sm" onclick={() => (showAddGrant = false)}>
@@ -275,12 +272,7 @@
 					{/if}
 
 					{#if data.grants.length === 0}
-						<EmptyState
-							size="sm"
-							icon={Shield}
-							title="No grants yet"
-							description="Add a grant to share this project with an org or specific user."
-						/>
+						<EmptyState size="sm" icon={Shield} title="No grants yet" />
 					{:else}
 						<DataTable
 							rows={data.grants}
@@ -326,12 +318,7 @@
 			<Card.Root>
 				<Card.Content class="space-y-4 pt-6">
 					<div class="flex items-center justify-between">
-						<div>
-							<p class="text-sm font-medium">Definitions</p>
-							<p class="text-muted-foreground text-xs">
-								Upload and edit definitions through the standard project view.
-							</p>
-						</div>
+						<p class="text-sm font-medium">Definitions</p>
 						<Button
 							size="sm"
 							variant="outline"
@@ -342,12 +329,7 @@
 					</div>
 
 					{#if data.definitions.length === 0}
-						<EmptyState
-							size="sm"
-							icon={FileText}
-							title="No definitions yet"
-							description="Open this project in the projects view to upload .gh files."
-						/>
+						<EmptyState size="sm" icon={FileText} title="No definitions yet" />
 					{:else}
 						<DataTable
 							rows={data.definitions}

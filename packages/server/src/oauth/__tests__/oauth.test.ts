@@ -41,7 +41,7 @@ describe('dynamic client registration', () => {
 		await expect(oauth.resolveClient(forged)).rejects.toThrow(OAuthError);
 	});
 
-	it('refuses redirect URIs that are neither https nor loopback', () => {
+	it('refuses redirect URIs that are neither https nor loopback', async () => {
 		const res = server().register({ redirect_uris: ['http://evil.test/cb'] });
 		expect(res.status).toBe(400);
 		expect(res.body.error).toBe('invalid_redirect_uri');
@@ -178,7 +178,7 @@ describe('token exchange', () => {
 		const code = redirect.searchParams.get('code')!;
 		expect(code).not.toContain('selva_raw');
 
-		const res = oauth.exchange(tokenForm(clientId, code));
+		const res = await oauth.exchange(tokenForm(clientId, code));
 		expect(res.status).toBe(200);
 		expect(res.body).toMatchObject({
 			access_token: 'selva_raw',
@@ -187,7 +187,7 @@ describe('token exchange', () => {
 		});
 		expect(res.body.expires_in).toBeGreaterThan(29 * 86_400);
 
-		const again = oauth.exchange(tokenForm(clientId, code));
+		const again = await oauth.exchange(tokenForm(clientId, code));
 		expect(again.body.error).toBe('invalid_grant');
 	});
 
@@ -200,10 +200,12 @@ describe('token exchange', () => {
 			{ redirect_uri: 'http://127.0.0.1/callback' }
 		];
 		for (const bad of wrong) {
-			expect(oauth.exchange(tokenForm(clientId, code, bad)).body.error).toBe('invalid_grant');
+			expect((await oauth.exchange(tokenForm(clientId, code, bad))).body.error).toBe(
+				'invalid_grant'
+			);
 		}
 		// None of those spent the code.
-		expect(oauth.exchange(tokenForm(clientId, code)).status).toBe(200);
+		expect((await oauth.exchange(tokenForm(clientId, code))).status).toBe(200);
 	});
 
 	it('refuses an expired code', async () => {
@@ -212,24 +214,24 @@ describe('token exchange', () => {
 		const { clientId, request } = await authorized(oauth);
 		const code = new URL(oauth.approve(request, GRANT)).searchParams.get('code')!;
 		t += 61_000;
-		expect(oauth.exchange(tokenForm(clientId, code)).body.error).toBe('invalid_grant');
+		expect((await oauth.exchange(tokenForm(clientId, code))).body.error).toBe('invalid_grant');
 	});
 
 	it('refuses a code from another instance', async () => {
 		const { oauth, clientId, request } = await authorized();
 		const code = new URL(oauth.approve(request, GRANT)).searchParams.get('code')!;
 		const other = createOAuthServer({ origin: ORIGIN, secret: 'o'.repeat(32) });
-		expect(other.exchange(tokenForm(clientId, code)).body.error).toBe('invalid_grant');
+		expect((await other.exchange(tokenForm(clientId, code))).body.error).toBe('invalid_grant');
 	});
 
-	it('names an unsupported grant type', () => {
-		const res = server().exchange(new URLSearchParams({ grant_type: 'refresh_token' }));
+	it('names an unsupported grant type', async () => {
+		const res = await server().exchange(new URLSearchParams({ grant_type: 'refresh_token' }));
 		expect(res.body.error).toBe('unsupported_grant_type');
 	});
 });
 
 describe('discovery', () => {
-	it('advertises what Claude needs to pick CIMD and PKCE', () => {
+	it('advertises what Claude needs to pick CIMD and PKCE', async () => {
 		const meta = server().authorizationServerMetadata();
 		expect(meta).toMatchObject({
 			issuer: ORIGIN,
@@ -247,7 +249,7 @@ describe('discovery', () => {
 		});
 	});
 
-	it('tells the plugin it can take uploads', () => {
+	it('tells the plugin it can take uploads', async () => {
 		expect(server().authorizationServerMetadata().scopes_supported).toContain('upload');
 	});
 });
@@ -278,7 +280,7 @@ describe('review fixes', () => {
 		const { oauth, clientId, request } = await authorized();
 		const code = new URL(oauth.approve(request, GRANT)).searchParams.get('code')!;
 		const elsewhere = createOAuthServer({ origin: 'https://other.test', secret: SECRET });
-		expect(elsewhere.exchange(tokenForm(clientId, code)).body.error).toBe('invalid_grant');
+		expect((await elsewhere.exchange(tokenForm(clientId, code))).body.error).toBe('invalid_grant');
 	});
 
 	it('refuses a replay across server instances that share the redeemed set', async () => {
@@ -286,12 +288,12 @@ describe('review fixes', () => {
 		const first = server({ redeemedCodes });
 		const { clientId, request } = await authorized(first);
 		const code = new URL(first.approve(request, GRANT)).searchParams.get('code')!;
-		expect(first.exchange(tokenForm(clientId, code)).status).toBe(200);
+		expect((await first.exchange(tokenForm(clientId, code))).status).toBe(200);
 		const rebuilt = server({ redeemedCodes });
-		expect(rebuilt.exchange(tokenForm(clientId, code)).body.error).toBe('invalid_grant');
+		expect((await rebuilt.exchange(tokenForm(clientId, code))).body.error).toBe('invalid_grant');
 	});
 
-	it('knows a loopback redirect when it sees one', () => {
+	it('knows a loopback redirect when it sees one', async () => {
 		expect(isLoopbackRedirect('http://127.0.0.1:5555/cb')).toBe(true);
 		expect(isLoopbackRedirect('https://claude.ai/api/mcp/auth_callback')).toBe(false);
 	});
@@ -368,7 +370,7 @@ describe('the built-in Grasshopper client', () => {
 		const code = new URL(oauth.approve(request, { ...GRANT, scopes: ['upload'] })).searchParams.get(
 			'code'
 		)!;
-		const res = oauth.exchange(
+		const res = await oauth.exchange(
 			new URLSearchParams({
 				grant_type: 'authorization_code',
 				code,
@@ -425,7 +427,7 @@ describe('registered clients and upload', () => {
 		expect(request.scopes).not.toContain('upload');
 	});
 
-	it('offers read, or read and solve, at consent', () => {
+	it('offers read, or read and solve, at consent', async () => {
 		expect(consentChoices(['read', 'solve'])).toEqual([
 			{ access: 'read', scopes: ['read'] },
 			{ access: 'solve', scopes: ['read', 'solve'] }
@@ -461,13 +463,13 @@ describe('registered-client scopes chosen by the host', () => {
 		expect((await oauth.resolveClient(URL_ID)).scopes).toEqual(['read', 'write']);
 	});
 
-	it('refuses a host list naming a scope outside the allowlist, such as upload', () => {
+	it('refuses a host list naming a scope outside the allowlist, such as upload', async () => {
 		for (const scope of ['upload', 'create_projects', 'admin']) {
 			expect(() => server({ registeredClientScopes: ['read', scope] as never })).toThrow(scope);
 		}
 	});
 
-	it('refuses a host list without read, which would leave every consent page empty', () => {
+	it('refuses a host list without read, which would leave every consent page empty', async () => {
 		expect(() => server({ registeredClientScopes: [] })).toThrow('read');
 		expect(() => server({ registeredClientScopes: ['solve', 'write'] })).toThrow('read');
 	});
@@ -478,7 +480,7 @@ describe('registered-client scopes chosen by the host', () => {
 		expect((await authorized(oauth)).request.scopes).toEqual(['read', 'write']);
 	});
 
-	it('advertises the host list wherever a client reads it', () => {
+	it('advertises the host list wherever a client reads it', async () => {
 		const oauth = withWrite();
 		expect(oauth.registeredScopes).toEqual(['read', 'solve', 'write']);
 		expect(oauth.protectedResourceMetadata().scopes_supported).toEqual(['read', 'solve', 'write']);
@@ -491,15 +493,15 @@ describe('registered-client scopes chosen by the host', () => {
 		]);
 	});
 
-	it('never advertises write when no client can be granted it', () => {
+	it('never advertises write when no client can be granted it', async () => {
 		expect(server().authorizationServerMetadata().scopes_supported).not.toContain('write');
 	});
 
-	it('maps write to write:all', () => {
+	it('maps write to write:all', async () => {
 		expect(apiScopesFor(['read', 'write'])).toEqual(['read:all', 'write:all']);
 	});
 
-	it('offers write with and without solve, read first and all asked for last', () => {
+	it('offers write with and without solve, read first and all asked for last', async () => {
 		expect(consentChoices(['read', 'solve', 'write'])).toEqual([
 			{ access: 'read', scopes: ['read'] },
 			{ access: 'solve', scopes: ['read', 'solve'] },
@@ -512,7 +514,7 @@ describe('registered-client scopes chosen by the host', () => {
 		]);
 	});
 
-	it('offers nothing for a request that may be granted nothing', () => {
+	it('offers nothing for a request that may be granted nothing', async () => {
 		expect(consentChoices([])).toEqual([]);
 	});
 });

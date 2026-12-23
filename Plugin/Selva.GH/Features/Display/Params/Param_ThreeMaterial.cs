@@ -15,7 +15,7 @@ public class Param_ThreeMaterial : GH_Param<ThreeMaterialGoo>
     public Param_ThreeMaterial()
         : base(
             "Param Three Material", "PTM",
-            "A Three.js-compatible material (color, metalness, roughness, opacity)",
+            "A material for the Selva web viewer",
             "Params", "Selva",
             GH_ParamAccess.item)
     {

@@ -31,23 +31,23 @@ public class GH_DataToFileGeneric : GH_Component, ISelvaFileOutput
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddTextParameter("Data", "D", "File content as text or base64 string", GH_ParamAccess.list);
+        pManager.AddTextParameter("Data", "D", "Text (one line per item) or base64", GH_ParamAccess.list);
         pManager.AddTextParameter("Name", "N", "File name without extension", GH_ParamAccess.item, "file");
-        pManager.AddTextParameter("Extension", "Ext", "File extension including dot, e.g. .txt, .csv, .json",
+        pManager.AddTextParameter("Extension", "Ext", "e.g. .txt, .csv, .json",
             GH_ParamAccess.item, ".txt");
-        pManager.AddBooleanParameter("Is Base64", "B64", "Set to true if Data is already base64-encoded",
+        pManager.AddBooleanParameter("Is Base64", "B64", "True when Data is base64",
             GH_ParamAccess.item, false);
-        pManager.AddTextParameter("Sub Folder", "Folder", "Optional subfolder for this file. Use :: to nest, like Rhino layers (ROOT::Panels). Files sharing a root land in the same folder; different roots produce separate top-level folders in the download.", GH_ParamAccess.item,
+        pManager.AddTextParameter("Sub Folder", "Folder", "Optional subfolder. Nest with ::, like Rhino layers (ROOT::Panels).", GH_ParamAccess.item,
             "");
         pManager.AddTextParameter("Metadata", "M",
-            "Optional metadata as \"key=value\" lines (e.g. author=felix). Rides along with the file for downstream tagging/indexing.",
+            "Optional \"key=value\" lines, e.g. material=steel, sent with the file.",
             GH_ParamAccess.list);
         pManager[5].Optional = true;
     }
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddGenericParameter("File", "F", "File data for download via the Selva UI", GH_ParamAccess.item);
+        pManager.AddGenericParameter("File", "F", "File for download in the Selva UI", GH_ParamAccess.item);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)

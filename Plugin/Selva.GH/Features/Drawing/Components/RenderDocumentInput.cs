@@ -33,11 +33,11 @@ public static class RenderDocumentInput
                     break;
                 case Document _:
                     doc = null;
-                    error = "Mixing a Document with loose drawing elements is not supported. Wire either a single Document or one or more drawing elements.";
+                    error = "Wire either one Document or drawing elements, not both.";
                     return false;
                 default:
                     doc = null;
-                    error = $"Unsupported input type: {item?.GetType().Name ?? "null"}";
+                    error = $"Unsupported input: {Unwrap(item)?.GetType().Name ?? "null"}. Wire a Document or drawing elements.";
                     return false;
             }
         }
@@ -86,12 +86,12 @@ public static class RenderDocumentInput
         var disjoint = bounds.MinX >= pageRect.MaxX || bounds.MaxX <= pageRect.MinX
             || bounds.MinY >= pageRect.MaxY || bounds.MaxY <= pageRect.MinY;
         if (disjoint)
-            return $"Content lies entirely outside the {page.Size.Name ?? "default"} page area — the output will look blank. Enable Auto Fit or move the geometry near the origin.";
+            return $"Content lies entirely outside the {page.Size.Name ?? "default"} page, so the output is blank. Turn on Auto Fit or move the geometry near the origin.";
 
         var contained = bounds.MinX >= pageRect.MinX && bounds.MaxX <= pageRect.MaxX
             && bounds.MinY >= pageRect.MinY && bounds.MaxY <= pageRect.MaxY;
         if (!contained)
-            return "Content extends outside the page area and will be cropped — enable Auto Fit to size the page to the content.";
+            return "Content extends outside the page and is cropped. Turn on Auto Fit to size the page to the content.";
 
         return null;
     }

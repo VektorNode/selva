@@ -29,7 +29,7 @@ public class GH_Document : GH_Component
 
     public GH_Document()
         : base("Document", "Doc",
-            "Bundles pages into a paginated document with shared metadata. Wire a Layout Override for non-default paper / chrome.",
+            "Assembles Pages into a paginated document for Render PDF or Render SVG",
             "Selva", "Drawing")
     {
     }
@@ -51,21 +51,21 @@ public class GH_Document : GH_Component
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddGenericParameter("Pages", "P", "Pages to assemble into the document, in order", GH_ParamAccess.list);
-        pManager.AddTextParameter("Title", "T", "Document title — surfaces via the {title} token and as PDF metadata", GH_ParamAccess.item, string.Empty);
-        pManager.AddTextParameter("Author", "A", "Document author (PDF /Info)", GH_ParamAccess.item, string.Empty);
-        pManager.AddTextParameter("Subject", "Sj", "Document subject (PDF /Info)", GH_ParamAccess.item, string.Empty);
-        pManager.AddTextParameter("Keywords", "K", "Comma-separated keyword list (PDF /Info)", GH_ParamAccess.list);
-        pManager.AddGenericParameter("Override", "O", "Optional document-wide layout (paper, margins, chrome) from a Layout Override component. Leave unconnected to use built-in defaults (A4, 10mm margins, no chrome).", GH_ParamAccess.item);
-        pManager.AddGenericParameter("Info", "I", "Optional Document Info — your own reusable {token} values. Wire a Document Info component (Keys = [\"project\",\"client\"], Values = [\"Villa A\",\"Acme\"]) and then any header/footer/cell text containing {project} or {client} gets replaced. Built-in tokens ({title} {date} {page} {pages} {section} {scale}) always work without this.", GH_ParamAccess.item);
-        pManager.AddTextParameter("Culture", "C", "Language/region code for the {date} token's month and day NAMES, e.g. \"de-DE\" (Juni, Dienstag), \"fr-FR\", \"en-US\". Default en-US. Numeric formats like {date:dd.MM.yyyy} look the same in every culture — switch this only when you use month/day names like {date:d. MMMM yyyy}.", GH_ParamAccess.item, "en-US");
+        pManager.AddGenericParameter("Pages", "P", "Pages, in order", GH_ParamAccess.list);
+        pManager.AddTextParameter("Title", "T", "Fills the {title} token and the PDF metadata", GH_ParamAccess.item, string.Empty);
+        pManager.AddTextParameter("Author", "A", "PDF metadata", GH_ParamAccess.item, string.Empty);
+        pManager.AddTextParameter("Subject", "Sj", "PDF metadata", GH_ParamAccess.item, string.Empty);
+        pManager.AddTextParameter("Keywords", "K", "One keyword per item, for the PDF metadata", GH_ParamAccess.list);
+        pManager.AddGenericParameter("Override", "O", "From Layout Override. Empty uses A4, 10 mm margins, no header or footer.", GH_ParamAccess.item);
+        pManager.AddGenericParameter("Info", "I", "From Document Info: your own {key} tokens. Built-in tokens work without it: {title} {date} {page} {pages} {section} {scale}.", GH_ParamAccess.item);
+        pManager.AddTextParameter("Culture", "C", "Culture for month and day names in {date:...}, e.g. \"de-DE\" for {date:d. MMMM yyyy}", GH_ParamAccess.item, "en-US");
 
         for (var i = 1; i <= 7; i++) pManager[i].Optional = true;
     }
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddGenericParameter("Document", "D", "Drawing document, ready for renderers", GH_ParamAccess.item);
+        pManager.AddGenericParameter("Document", "D", "Wire into Render PDF or Render SVG", GH_ParamAccess.item);
     }
 
     protected override void SolveInstance(IGH_DataAccess DA)
@@ -92,14 +92,14 @@ public class GH_Document : GH_Component
         if (overrideGoo != null && overrides == null)
         {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                "Override input must be a Layout Override value — ignoring.");
+                "Override is not a Layout Override and is ignored.");
         }
 
         var info = Unwrap(infoGoo) as DocumentInfo;
         if (infoGoo != null && info == null)
         {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                "Info input must be a Document Info value — ignoring.");
+                "Info is not a Document Info and is ignored.");
         }
 
         WarnIfChromeHasOrigin(overrides?.Header, "Header");
@@ -110,7 +110,7 @@ public class GH_Document : GH_Component
 
         if (validSections.Count == 0)
         {
-            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "No sections provided");
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, "No pages provided");
             return;
         }
 
@@ -217,7 +217,7 @@ public class GH_Document : GH_Component
         var y = (double)value.GetType().GetProperty("Y").GetValue(value);
         if (Math.Abs(x) < 1e-9 && Math.Abs(y) < 1e-9) return;
         AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-            $"{slot} element's Origin ({x:0.##}, {y:0.##}) is ignored — chrome is anchored to the page band. Use {slot} Align to control horizontal placement.");
+            $"{slot} element's Origin ({x:0.##}, {y:0.##}) is ignored: it is placed in the {slot} band. Use {slot} Align to position it.");
     }
 
 
@@ -315,7 +315,7 @@ public class GH_Document : GH_Component
         catch (System.Globalization.CultureNotFoundException)
         {
             AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                $"Culture \"{code}\" is not recognised — falling back to English. Use a code like \"de-DE\", \"fr-FR\", or \"en-US\".");
+                $"Culture \"{code}\" is not recognised. Using English. Use a code like \"de-DE\".");
             return System.Globalization.CultureInfo.InvariantCulture;
         }
     }

@@ -22,6 +22,8 @@ import type { IUserProfileStore } from '../userProfile/interface.js';
 import type { IPlatformPermissionStore } from '../permissions/interface.js';
 import type { IAuditQuery } from '../events/audit.js';
 import type { IEventSink } from '../events/interface.js';
+import type { IGroupStore } from '../groups/interface.js';
+import type { IProvenanceStore } from '../provenance/interface.js';
 import type { RequestContext } from '../context.js';
 
 /**
@@ -79,6 +81,13 @@ export interface IDataProvider {
 	 * domain events into the same log. Callers fall back to `NoopEventSink` when absent.
 	 */
 	events?: IEventSink;
+	/**
+	 * Optional, together with `provenance`: a provider with one and not the other fails a boot
+	 * check. Absent: the group UI is hidden and group sources never appear.
+	 */
+	groups?: IGroupStore;
+	/** Absent: the reconcile is off, member lists show no sources, hand edits behave as before. */
+	provenance?: IProvenanceStore;
 
 	/**
 	 * Optional — only adapters whose schema migrates out-of-band (Supabase:

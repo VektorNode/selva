@@ -1,5 +1,31 @@
 # @selvajs/server
 
+## 3.1.0-beta.2
+
+### Patch Changes
+
+- Updated dependencies [7ca825b]
+  - @selvajs/compute@5.1.1-beta.0
+
+## 3.1.0-beta.1
+
+### Patch Changes
+
+- 00d3d53: MCP clients can sign in again, and remote definitions load again. Both fetches passed undici 8's SSRF-guarded dispatcher to Node's built-in `fetch`, which is undici 7 on Node 24 and failed every request with "invalid onRequestStart method". They now use undici's own `fetch` through the new `fetchPinned` from `@selvajs/server/compute`.
+
+## 3.1.0-beta.0
+
+### Minor Changes
+
+- fc1edf9: Sign in with Microsoft Entra ID (`SELVA_AUTH_PROVIDER=entra`): OIDC with PKCE against the tenant, accounts linked by object id, Entra groups that Selva groups follow, app roles mapped to permissions, and a directory page to link groups and refresh members. MCP clients and the Grasshopper plugin sign in through Selva as an OAuth broker. Under Entra there are no invites, and password sign-in for the break-glass admin is off unless `ENTRA_PASSWORD_LOGIN` is set. `selva entra import-header-auth` and `selva entra add-password-admin` move an instance over from header-auth.
+
+### Patch Changes
+
+- Updated dependencies [fc1edf9]
+  - @selvajs/platform@1.2.0-beta.0
+  - @selvajs/schemas@5.5.0-beta.0
+  - @selvajs/notifications@0.3.2-beta.0
+
 ## 3.0.0
 
 ### Major Changes

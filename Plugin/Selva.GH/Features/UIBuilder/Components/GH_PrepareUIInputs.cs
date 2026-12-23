@@ -38,9 +38,9 @@ public sealed class GH_PrepareUIInputs : GH_Component
         : base(
             "Prepare UI Inputs",
             "Prepare Inputs",
-            "Registers Number Sliders, Value Lists, Boolean Toggles, and Panels, then inserts the " +
-                "matching Get parameter so a client-facing web interface can drive them remotely." +
-                "\n\nTo use this component, select one or more controls on the canvas (sliders, lists, toggles, panels) and click the 'Link selected controls' button." +
+            "Inserts the matching Get parameter after Number Sliders, Value Lists, Boolean Toggles and " +
+                "Panels, so the web UI can drive them. Select the controls, click Link selected controls, " +
+                "then Prepare inputs." +
                 "\n\nComponent contributed by: Juan Diego Vargas",
             "Selva",
             "UI")
@@ -74,15 +74,12 @@ public sealed class GH_PrepareUIInputs : GH_Component
         pManager.AddTextParameter(
             "Controls",
             "C",
-            "One status line per registered control: source control, control kind, contextual " +
-                "parameter (marked when the author overrode the inferred one), item/list access, " +
-                "recipient count, and current status.",
+            "One line per registered control: key, kind, Get type, access, recipients, status.",
             GH_ParamAccess.list);
         pManager.AddTextParameter(
             "Report",
             "R",
-            "Result of the most recent preparation or removal, plus the counts of created, " +
-                "reused, repaired, removed, skipped, and failed items.",
+            "Result of the last action, with counts.",
             GH_ParamAccess.item);
     }
 
@@ -259,13 +256,9 @@ public sealed class GH_PrepareUIInputs : GH_Component
 
         var dialog = new PrepareUIInputsDialog(
             "Prepare interface inputs",
-            "Insert a contextual parameter between each registered control and the inputs it " +
-                "drives, or beside a disconnected control for later wiring. The type is inferred " +
-                "from the control and from the data it currently holds and can be edited before " +
-                "applying; item/list access is inferred from the live data. Select Ready or " +
-                "Repairable rows and click Place Get inputs, or select already-prepared rows and " +
-                "click Remove Get inputs to reconnect and delete them, or Update Get inputs to " +
-                "re-apply them - for example after changing a Contextual type.",
+            "Inserts a Get input between each registered control and what it drives. Type and access " +
+                "are inferred from the control's data; edit the type before applying. Remove reconnects " +
+                "the control and deletes the Get input. Update re-applies it after a type change.",
             "Place Get inputs",
             candidates,
             ApplyPreparationFromPreview,

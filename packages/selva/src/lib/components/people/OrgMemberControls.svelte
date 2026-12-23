@@ -156,7 +156,7 @@
 <ConfirmDialog
 	bind:open={showRemoveConfirm}
 	title="Remove from organization?"
-	description={`Remove "${label}" from ${orgName}? They lose access to every project in it, and pending invites to their email are revoked. Projects they solely own are left without an owner and can be adopted from Team → Reclaim.`}
+	description={`Remove "${label}" from ${orgName}? They lose access to every project in it, and pending invites to their email are revoked. Projects only they own are left without an owner until someone reclaims them.`}
 	confirmLabel="Remove"
 	pendingLabel="Removing…"
 	variant="destructive"

@@ -82,6 +82,10 @@ public static class OutboundEnvelopes
     public static object ExportedApp(string sessionId, string requestId) =>
         new { type = "exportedApp", sessionId, requestId };
 
+    /// <summary>The answer to a `readAppIcon`: the last export's icon as a base64 PNG, null when it had none.</summary>
+    public static object AppIcon(string sessionId, string requestId, string icon) =>
+        new { type = "appIcon", sessionId, requestId, icon };
+
     /// <summary>The answer to an `exportApp` that produced no file. `error` is shown to the user.</summary>
     public static object ExportAppFailed(string sessionId, string requestId, string error) =>
         new { type = "exportAppFailed", sessionId, requestId, error };

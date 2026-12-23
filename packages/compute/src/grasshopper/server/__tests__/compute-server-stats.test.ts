@@ -3,7 +3,8 @@
  * contracts (verified against VektorNode/compute.rhino3d@Compute8) and the
  * failure modes:
  *
- *   GET /                    -> 200 "compute.rhino3d running" (proxy liveness root).
+ *   GET /idlespan            -> seconds idle (proxy-local: the liveness probe, never wakes children).
+ *   GET /                    -> 200 or a redirect; starts the child pool, so probed only without /idlespan.
  *   GET /activechildren      -> plain-text integer (proxy writes ActiveComputeCount).
  *   GET /version             -> { rhino, compute, git_sha } lowercase (proxied to a child).
  *   GET /limits              -> { timeoutSeconds, maxRequestBytes, signalsStaleDefinition, deploymentId? } (fork only).
@@ -49,14 +50,14 @@ function route(handlers: Record<string, () => Response>) {
 }
 
 describe('isServerOnline', () => {
-	it('is true when GET / is 200', async () => {
+	it('is true when GET /idlespan is 200', async () => {
 		fetchMock.mockResolvedValue(res('compute.rhino3d running'));
 		const stats = new ComputeServerStats(SERVER);
 		await expect(stats.isServerOnline()).resolves.toBe(true);
 		await stats.dispose();
 	});
 
-	it('is false when GET / is non-2xx', async () => {
+	it('is false when the probe is non-2xx', async () => {
 		fetchMock.mockResolvedValue(res('', { ok: false, status: 503 }));
 		const stats = new ComputeServerStats(SERVER);
 		await expect(stats.isServerOnline()).resolves.toBe(false);
@@ -72,6 +73,33 @@ describe('isServerOnline', () => {
 });
 
 describe('probeServer', () => {
+	it('probes /idlespan, which never starts a child or resets the idle clock', async () => {
+		route({ '/idlespan': () => res('12') });
+		const stats = new ComputeServerStats(SERVER);
+		await expect(stats.probeServer()).resolves.toEqual({ online: true, status: 200 });
+		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([`${SERVER}/idlespan`]);
+		await stats.dispose();
+	});
+
+	it('falls back to / on a server without /idlespan', async () => {
+		route({
+			'/idlespan': () => res('', { ok: false, status: 404 }),
+			'/': () => res('compute.rhino3d running')
+		});
+		const stats = new ComputeServerStats(SERVER);
+		await expect(stats.probeServer()).resolves.toEqual({ online: true, status: 200 });
+		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([`${SERVER}/idlespan`, `${SERVER}/`]);
+		await stats.dispose();
+	});
+
+	it('does not fall back to / on any other failure', async () => {
+		route({ '/idlespan': () => res('', { ok: false, status: 503 }) });
+		const stats = new ComputeServerStats(SERVER);
+		await expect(stats.probeServer()).resolves.toEqual({ online: false, status: 503 });
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		await stats.dispose();
+	});
+
 	it('reports the HTTP status when the server answers non-2xx (e.g. auth rejection)', async () => {
 		fetchMock.mockResolvedValue(res('unauthorized', { ok: false, status: 401 }));
 		const stats = new ComputeServerStats(SERVER);
@@ -79,7 +107,7 @@ describe('probeServer', () => {
 		await stats.dispose();
 	});
 
-	it('reads a redirect from `/` as online without following it', async () => {
+	it('reads a redirect as online without following it', async () => {
 		fetchMock.mockResolvedValue(res('', { ok: false, status: 302 }));
 		const stats = new ComputeServerStats(SERVER, 'key');
 		await expect(stats.probeServer()).resolves.toEqual({ online: true, status: 302 });
@@ -314,7 +342,7 @@ describe('getServerStats aggregation', () => {
 			'/version': () => res(JSON.stringify({ rhino: '8', compute: '1', git_sha: null })),
 			// getServerStats reads the child count passively (no spawn).
 			'/activechildren?initialize=false': () => res('2'),
-			'/': () => res('compute.rhino3d running')
+			'/idlespan': () => res('0')
 		});
 		const stats = new ComputeServerStats(SERVER);
 		await expect(stats.getServerStats()).resolves.toEqual({
@@ -322,6 +350,16 @@ describe('getServerStats aggregation', () => {
 			version: { rhino: '8', compute: '1', git_sha: null },
 			activeChildren: 2
 		});
+		await stats.dispose();
+	});
+
+	it('skips /version, which would start a child, when none runs', async () => {
+		route({
+			'/activechildren?initialize=false': () => res('0'),
+			'/idlespan': () => res('600')
+		});
+		const stats = new ComputeServerStats(SERVER);
+		await expect(stats.getServerStats()).resolves.toEqual({ isOnline: true, activeChildren: 0 });
 		await stats.dispose();
 	});
 });
@@ -518,7 +556,7 @@ describe('monitor', () => {
 		route({
 			'/version': () => res(JSON.stringify({ rhino: '8', compute: '1', git_sha: null })),
 			'/activechildren?initialize=false': () => res('1'),
-			'/': () => res('compute.rhino3d running')
+			'/idlespan': () => res('0')
 		});
 		const stats = new ComputeServerStats(SERVER);
 		const seen: unknown[] = [];

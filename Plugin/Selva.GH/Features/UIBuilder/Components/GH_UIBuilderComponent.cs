@@ -53,6 +53,10 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
     // Where this file was last uploaded, one link per Selva instance. Saved beside the schema, not
     // in it: the schema is shared with every host, a link belongs to one instance.
     private List<SelvaDefinitionLink> _selvaLinks = new List<SelvaDefinitionLink>();
+
+    // The PNG the last Export as app used, so the next one starts from it. Null: Selva's icon.
+    private byte[] _appIcon;
+    private const string AppIconArchiveItem = "AppIcon";
     private readonly EscapeAbortWatch _escapeAbort = new EscapeAbortWatch();
     private EventHandler _onDocumentModified;
     private EventHandler _onSolutionEnded;
@@ -76,7 +80,7 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
 
     public GH_UIBuilderComponent()
         : base("UI Bridge", "UIBridge",
-            "Build and interact with your UI - WebSocket-only communication",
+            "Runs the Selva web UI for this definition, where you design its form and preview solves",
             "Selva", "UI")
     {
     }
@@ -171,13 +175,13 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddBooleanParameter("Enable", "Enable", "Enable UI Builder (opens web interface)",
+        pManager.AddBooleanParameter("Enable", "Enable", "True starts the web UI and shows it in the Selva panel",
             GH_ParamAccess.item, false);
     }
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
     {
-        pManager.AddGenericParameter("Schema", "Schema", "Current UI schema", GH_ParamAccess.item);
+        pManager.AddGenericParameter("Schema", "Schema", "The UI schema saved with this definition", GH_ParamAccess.item);
         pManager.AddTextParameter("URL", "URL",
             "Web UI URL for this session (empty until the servers are running)", GH_ParamAccess.item);
     }
@@ -227,9 +231,8 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
             if (HasOtherBridge(document))
             {
                 AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                    "Another UI Bridge is already on this canvas. Each one runs its own server, " +
-                    "session and schema, so the web UI may connect to the other component. Use a " +
-                    "single UI Bridge per definition unless you intend two independent UIs.");
+                    "Another UI Bridge is on this canvas. Each runs its own server and schema, so the " +
+                    "web UI may connect to the other one. Use one per definition.");
             }
             else
             {
@@ -298,7 +301,7 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
             () => _selvaLinks,
             links => _selvaLinks = links
         );
-        _service.AppExport.Initialize(this, () => _embeddedSchema);
+        _service.AppExport.Initialize(this, () => _embeddedSchema, () => _appIcon, icon => _appIcon = icon);
 
         _service.WebSocketTransport.BindRole(() => _role);
         _service.WebSocketTransport.OnPlayerCommand += HandlePlayerCommand;
@@ -501,7 +504,7 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
 
         var baseUrl = _service.WebServer?.IsRunning == true
             ? _service.WebServer.BaseUrl
-            : $"http://localhost:{AppConfig.UIBuilder.DevServerPort}";
+            : $"http://127.0.0.1:{AppConfig.UIBuilder.DevServerPort}";
         var wsPort = _service.WebSocketTransport.WebSocketPort;
         if (DevMode.Enabled)
         {
@@ -532,6 +535,7 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
         _embeddedSchema = other._embeddedSchema;
         _embeddedValues = other._embeddedValues;
         _selvaLinks = other._selvaLinks;
+        _appIcon = other._appIcon;
     }
 
     private void HandleDisablingState(GH_Document document)
@@ -1045,6 +1049,11 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
             writer.SetString(SelvaDefinitionLinks.ArchiveItem, SelvaDefinitionLinks.Serialize(_selvaLinks));
         }
 
+        if (_appIcon != null)
+        {
+            writer.SetByteArray(AppIconArchiveItem, _appIcon);
+        }
+
         // Skip under headless hosts like Rhino.Compute, which never legitimately save back.
         if (_embeddedSchema != null && !HeadlessGuard.IsHeadless)
         {
@@ -1076,6 +1085,7 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
             reader.ItemExists(SelvaDefinitionLinks.ArchiveItem)
                 ? reader.GetString(SelvaDefinitionLinks.ArchiveItem)
                 : null);
+        _appIcon = reader.ItemExists(AppIconArchiveItem) ? reader.GetByteArray(AppIconArchiveItem) : null;
 
         if (reader.ItemExists("Schema") || reader.ItemExists("Values"))
         {

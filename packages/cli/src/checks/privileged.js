@@ -86,7 +86,8 @@ export function runPrivileged(cmd, args, { env = systemPrivileged, cwd } = {}) {
 		blocked: false,
 		status: r.status ?? 1,
 		stdout: r.stdout ?? '',
-		stderr: r.stderr ?? '',
+		// A spawn failure (ENOENT) has no stderr, only the error.
+		stderr: [r.stderr, r.error?.message].filter(Boolean).join('\n'),
 		command
 	};
 }

@@ -23,9 +23,16 @@
 			at: 'Browser',
 			title: 'The browser sends what changed',
 			explain:
-				'Both input values go up in one JSON body — a flat object, one key per input. This is the only shape a person ever writes by hand.',
-			headers: ['POST /api/v1/solve', 'Content-Type: application/json', 'Cookie: admin_session=…'],
-			body: `{ "values": { "radius": 12.5, "capped": true } }`,
+				'Both input values go up as a flat object, one key per input, next to the definition reference.',
+			headers: [
+				'POST /api/v1/compute',
+				'Content-Type: application/json',
+				'Cookie: admin_session=…'
+			],
+			body: `{
+  "values": { "radius": 12.5, "capped": true },
+  "definitionUrl": "local:9f3c…"
+}`,
 			transform: null
 		},
 		{
@@ -34,7 +41,7 @@
 			at: 'Selva server',
 			title: 'Selva repacks it for Grasshopper',
 			explain:
-				'Grasshopper addresses inputs by parameter name, and every input is a tree even when it holds one item. So each bare value gets wrapped in the name it is wired to plus a tree with one branch, {0}. The server adds its own key here — the browser never holds it.',
+				'Grasshopper addresses inputs by parameter name, and every input is a tree even when it holds one item. So each bare value gets wrapped in the name it is wired to plus a tree with one branch, {0}. The server adds its own key here; the browser never holds it.',
 			headers: ['POST /grasshopper', 'Content-Type: application/json', 'RhinoComputeKey: ••••••'],
 			body: `{
   "pointer": "md5_7ab3…",
@@ -64,7 +71,7 @@
 			at: 'Rhino.Compute',
 			title: 'Rhino answers with more than it got',
 			explain:
-				'One tree per output, in the same shape as the request — but each item now carries its .NET type, and the value comes back as a string. Rhino knows what it produced, and says so.',
+				'One tree per output, in the same shape as the request, but each item now carries its .NET type and the value comes back as a string.',
 			headers: ['200 OK', 'Server-Timing: decode;dur=1, solve;dur=4, encode;dur=1'],
 			body: `{
   "values": [
@@ -80,16 +87,23 @@
 			from: 'Selva server',
 			to: 'Browser',
 			at: 'Selva server',
-			title: 'Selva flattens it and sends it back',
+			title: 'Selva sends it back',
 			explain:
-				'The tree collapses back to a plain value, typed as JSON rather than .NET. The body the browser gets mirrors the one it sent — flat, one key per output — so nothing in the page ever handles a tree.',
+				'The server passes the tree on, compressed. In the browser, @selvajs/solve reads each output out of its tree as a plain JSON value, so the page itself never handles a tree.',
 			headers: [
 				'200 OK',
 				'Content-Encoding: gzip',
 				'Server-Timing: tree;dur=2, rhino_solve;dur=4, total;dur=23'
 			],
-			body: `{ "outputs": { "area": 490.9 } }`,
-			transform: 'tree flattened back to a plain value'
+			body: `{
+  "values": [
+    { "ParamName": "area",
+      "InnerTree": { "{0}": [
+        { "type": "System.Double", "data": "490.9" }
+      ] } }
+  ]
+}`,
+			transform: 'passed on unchanged, gzipped'
 		}
 	];
 
@@ -155,8 +169,8 @@
 		<p class="text-sm font-semibold">Where those 23ms went</p>
 		<p class="text-muted-foreground mt-1.5 text-xs leading-relaxed">
 			The <code class="bg-muted rounded-sm px-1 py-0.5 font-mono text-xs">Server-Timing</code> header
-			above, drawn to scale. The solve itself is 4ms of it — most of the time goes into turning the result
-			into JSON and compressing it, which is what you tune when a solve feels slow.
+			above, drawn to scale. The solve itself is 4ms of it; most of the time goes into turning the result
+			into JSON and compressing it.
 		</p>
 		<div class="mt-3 space-y-1">
 			{#each TIMING as t (t.label)}

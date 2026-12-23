@@ -49,6 +49,7 @@ describe('accept-invite after the inviter lost what the invite carries', () => {
 		await seedUser(tp, 'root@ops.test', ['instance_admin']);
 
 		const minted = await call(mintInvite, {
+			url: 'http://localhost/',
 			locals: await actAs(tp, alice.id),
 			params: { orgId: acme.id },
 			body: { email: 'alt@alice.test', orgRole: 'owner', permissions: ['instance_admin'] }

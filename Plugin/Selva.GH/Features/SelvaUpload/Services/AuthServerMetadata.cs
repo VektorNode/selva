@@ -14,14 +14,25 @@ public sealed class AuthServerMetadata
 {
     public const string WellKnownPath = "/.well-known/oauth-authorization-server";
 
-    private AuthServerMetadata(string authorizationEndpoint, string tokenEndpoint)
+    private AuthServerMetadata(string authorizationEndpoint, string tokenEndpoint, bool apiKeysSupported,
+        bool supportsRefresh)
     {
         AuthorizationEndpoint = authorizationEndpoint;
         TokenEndpoint = tokenEndpoint;
+        ApiKeysSupported = apiKeysSupported;
+        SupportsRefresh = supportsRefresh;
     }
 
     public string AuthorizationEndpoint { get; }
     public string TokenEndpoint { get; }
+
+    /// <summary>
+    ///     False only when the instance says so: its sign-in provider issues the tokens (Microsoft
+    ///     Entra ID), and a pasted Selva key would be refused.
+    /// </summary>
+    public bool ApiKeysSupported { get; }
+
+    public bool SupportsRefresh { get; }
 
     public static bool TryParse(string body, string origin, out AuthServerMetadata? metadata, out string? error)
     {
@@ -67,7 +78,10 @@ public sealed class AuthServerMetadata
             return false;
         }
 
-        metadata = new AuthServerMetadata(authorize!, token!);
+        var keys = json["selva_api_keys_supported"];
+        metadata = new AuthServerMetadata(authorize!, token!,
+            keys?.Type != JTokenType.Boolean || (bool)keys,
+            Contains(json["grant_types_supported"], "refresh_token"));
         return true;
     }
 

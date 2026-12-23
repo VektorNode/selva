@@ -94,3 +94,14 @@ test('update names the schema skew a 503 reports', () => {
 	assert.equal(reason, 'behind');
 	assert.match(degradedReason({ boot: { atRestSecrets: { ok: false } } }), /SELVA_AT_REST_KEY/);
 });
+
+test('a rejected service-role key is red, not a skipped check', () => {
+	const r = judgeMigrationHeads({
+		runtime: '20260101000000',
+		provider: '20260101000000',
+		database: { rejected: 401 },
+		tag: 'latest'
+	});
+	assert.equal(r.severity, 'red');
+	assert.match(r.line, /SUPABASE_SERVICE_ROLE_KEY/);
+});

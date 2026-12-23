@@ -6,7 +6,8 @@
 		Info,
 		TriangleAlert,
 		CircleX,
-		ArrowUpCircle
+		ArrowUpCircle,
+		ArrowDownCircle
 	} from '@lucide/svelte';
 	import { deriveOutcome, type OutcomeSeverity } from '#lib/update-outcome.js';
 
@@ -20,6 +21,8 @@
 		currentVersion?: string;
 		latestVersion?: string | null;
 		updateAvailable?: boolean;
+		/** The channel's release is older than the installed one. */
+		downgrade?: boolean;
 		channel?: 'stable' | 'beta';
 		isRunning?: boolean;
 		isRestarting?: boolean;
@@ -34,6 +37,7 @@
 		currentVersion,
 		latestVersion = null,
 		updateAvailable = false,
+		downgrade = false,
 		channel = 'stable',
 		isRunning = false,
 		isRestarting = false,
@@ -151,19 +155,28 @@
 				</span>
 			{/if}
 		</div>
-		<Card.Description>
-			Update @selvajs/* to the latest <span class="font-medium">{channelLabel}</span> release and restart
-		</Card.Description>
 	</Card.Header>
 	<Card.Content class="space-y-4">
-		{#if updateAvailable && latestVersion}
+		{#if updateAvailable && latestVersion && downgrade}
+			<div
+				class="border-warning/40 bg-warning/10 text-warning flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+				role="status"
+			>
+				<ArrowDownCircle class="h-4 w-4 shrink-0" />
+				<span>
+					The {channelLabel} release is older than this one: updating moves back from
+					<span class="font-mono">v{currentVersion}</span> to
+					<span class="font-mono">v{latestVersion}</span>.
+				</span>
+			</div>
+		{:else if updateAvailable && latestVersion}
 			<div
 				class="border-warning/40 bg-warning/10 text-warning flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
 				role="status"
 			>
 				<ArrowUpCircle class="h-4 w-4 shrink-0" />
 				<span>
-					{channelLabel} release available — <span class="font-mono">v{currentVersion}</span> →
+					{channelLabel} release available: <span class="font-mono">v{currentVersion}</span> →
 					<span class="font-mono">v{latestVersion}</span>
 				</span>
 			</div>
@@ -182,7 +195,7 @@
 				<TriangleAlert class="mt-0.5 h-4 w-4 shrink-0" />
 				<div class="space-y-1">
 					<p class="font-medium">
-						Update blocked — <span class="font-mono">v{latestVersion}</span> cannot read this deployment's
+						Update blocked: <span class="font-mono">v{latestVersion}</span> cannot read this deployment's
 						data
 					</p>
 					<p class="text-muted-foreground text-xs">
@@ -202,14 +215,13 @@
 				<div class="text-destructive flex items-start gap-2">
 					<TriangleAlert class="mt-0.5 h-4 w-4 shrink-0" />
 					<div class="space-y-1">
-						<p class="font-medium">Update blocked — this release needs a newer Node</p>
+						<p class="font-medium">Update blocked: this release needs a newer Node</p>
 						<p class="text-muted-foreground text-xs">
 							<span class="font-mono">v{latestVersion}</span> requires Node
 							<span class="font-mono">{nodeCompatibility.required}</span>, but this host runs
-							<span class="font-mono">v{nodeCompatibility.running}</span>. npm installs it anyway
-							and the health check still passes, so a failed update would
-							<span class="font-medium">not</span> roll back automatically. Upgrade Node on the server
-							first.
+							<span class="font-mono">v{nodeCompatibility.running}</span>. The health check would
+							still pass, so a failed update would <span class="font-medium">not</span> roll back. Upgrade
+							Node on the server first.
 						</p>
 					</div>
 				</div>
@@ -248,7 +260,7 @@
 				class="border-border bg-muted text-muted-foreground flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
 			>
 				<RefreshCw class="h-4 w-4 animate-spin" />
-				<span>PM2 is restarting the app — waiting for the new process to come online…</span>
+				<span>PM2 is restarting the app…</span>
 			</div>
 		{/if}
 		{#if outcome}
@@ -299,8 +311,14 @@
 				</AlertDialog.Description>
 			{/if}
 			<AlertDialog.Description>
-				This will update @selvajs/* to the latest {channelLabel} release and restart the application.
-				The service will be temporarily unavailable.
+				{#if downgrade}
+					Moves @selvajs/* back to the older {channelLabel} release
+					<span class="font-mono">v{latestVersion}</span> and restarts. The app is unavailable until the
+					restart completes.
+				{:else}
+					Updates @selvajs/* to the latest {channelLabel} release and restarts. The app is unavailable
+					until the restart completes.
+				{/if}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>

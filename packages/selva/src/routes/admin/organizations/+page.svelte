@@ -15,20 +15,12 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<SectionHeader
-		eyebrow={areaLabel('admin')}
-		title="Organizations"
-		description="Every organization on this instance — members, slug, and creation date."
-	/>
+	<SectionHeader eyebrow={areaLabel('admin')} title="Organizations" />
 
 	<Card.Root>
 		<Card.Content class="pt-6">
 			{#if data.orgs.length === 0}
-				<EmptyState
-					icon={Building2}
-					title="No organizations"
-					description="This instance has no organizations yet, or the data provider does not expose org listing."
-				/>
+				<EmptyState icon={Building2} title="No organizations" />
 			{:else}
 				<DataTable
 					rows={data.orgs}

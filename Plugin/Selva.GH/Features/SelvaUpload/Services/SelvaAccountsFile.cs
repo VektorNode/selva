@@ -26,6 +26,25 @@ public sealed class SelvaAccountRecord
     /// <summary>Not secret: an id, which the upload request must echo.</summary>
     [JsonProperty("tokenId")] public string? TokenId { get; set; }
     [JsonProperty("storage")] public string? Storage { get; set; }
+
+    /// <summary>
+    ///     <c>refresh</c> for a sign-in whose stored secret is Selva's refresh envelope (an instance
+    ///     on Microsoft Entra ID); absent for a Selva key.
+    /// </summary>
+    [JsonProperty("auth")] public string? Auth { get; set; }
+
+    /// <summary>
+    ///     The plugin's own id for a refresh sign-in. Uploads echo it in place of the token id, which
+    ///     changes at every renewal.
+    /// </summary>
+    [JsonProperty("signInId")] public string? SignInId { get; set; }
+
+    /// <summary>What the instance's discovery said; null when not asked yet.</summary>
+    [JsonProperty("apiKeys")] public bool? ApiKeys { get; set; }
+
+    [JsonIgnore] public bool IsRefresh => Auth == RefreshAuth;
+
+    public const string RefreshAuth = "refresh";
 }
 
 /// <summary>The instances this machine has signed in to, as plain JSON next to the plugin's settings.</summary>

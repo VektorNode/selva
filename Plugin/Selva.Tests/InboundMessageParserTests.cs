@@ -385,6 +385,27 @@ public class InboundMessageParserTests
     }
 
     // -------------------------------------------------------------------------
+    // readAppIcon
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void ReadAppIcon_BindsRequestId()
+    {
+        var msg = Parse(@"{ ""type"": ""readAppIcon"", ""sessionId"": ""session-1"", ""requestId"": ""6"" }");
+
+        Assert.Equal(InboundKind.ReadAppIcon, msg.Kind);
+        Assert.Equal("6", msg.RequestId);
+    }
+
+    [Fact]
+    public void ReadAppIcon_WithoutARequestId_IsMissingField()
+    {
+        var msg = Parse(@"{ ""type"": ""readAppIcon"", ""sessionId"": ""session-1"" }");
+
+        Assert.Equal(InboundKind.MissingField, msg.Kind);
+    }
+
+    // -------------------------------------------------------------------------
     // exportApp
     // -------------------------------------------------------------------------
 

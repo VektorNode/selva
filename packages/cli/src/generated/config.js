@@ -491,7 +491,9 @@ function setupToken(hmacKey) {
 }
 /** Where the operator claims the instance. `origin` has no trailing slash. */
 function setupUrl(origin, hmacKey) {
-	return `${origin.replace(/\/+$/, '')}/setup?token=${setupToken(hmacKey)}`;
+	let end = origin.length;
+	while (end > 0 && origin[end - 1] === '/') end--;
+	return `${origin.slice(0, end)}/setup?token=${setupToken(hmacKey)}`;
 }
 // ../server/src/config/settings.ts
 var flag = (key, label, description, impact) =>
@@ -640,7 +642,7 @@ var ENGINE_SETTINGS = composeManifest([
 		[
 			'AUTH',
 			'Sign-in',
-			'Who checks passwords: local (this server), supabase, or header (your SSO proxy).'
+			'Who checks passwords: local (this server), supabase, header (your SSO proxy), or entra (Microsoft Entra ID).'
 		],
 		[
 			'DATA',
@@ -788,6 +790,12 @@ var ENGINE_SETTINGS = composeManifest([
 		'Orgs may configure their own Rhino.Compute server.'
 	),
 	flag(
+		'ALLOW_REMOTE_DEFINITIONS',
+		'Remote definitions',
+		'Signed-in callers may send definitions from external URLs to Rhino.Compute.',
+		'Enable only when every signed-in user may run scripts on Compute.'
+	),
+	flag(
 		'ENABLE_SHARING',
 		'Share links',
 		'Per-definition share links for anonymous access.',
@@ -896,6 +904,89 @@ var HEADER_AUTH_SETTINGS = composeManifest([
 	header('HEADER_AUTH_UPN_HEADER', 'SELVA-UserPrincipalName', 'UPN'),
 	header('HEADER_AUTH_EMAIL_HEADER', 'SELVA-Email', 'email'),
 	header('HEADER_AUTH_DISPLAY_NAME_HEADER', 'SELVA-DisplayName', 'display name')
+]);
+// ../providers/entra/src/config.ts
+/** Read only when `SELVA_AUTH_PROVIDER=entra`, so the IDs and the secret are required here. */
+var ENTRA_SETTINGS = composeManifest([
+	defineSetting({
+		key: 'ENTRA_TENANT_ID',
+		label: 'Entra tenant',
+		type: 'string',
+		required: true,
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		summary: true,
+		description: 'Directory (tenant) ID of the Microsoft Entra tenant people sign in to.',
+		impact:
+			'Another tenant’s ID signs in other people: Selva refuses to start while entra-links.json names a different one.'
+	}),
+	defineSetting({
+		key: 'ENTRA_CLIENT_ID',
+		label: 'Entra application',
+		type: 'string',
+		required: true,
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		description: 'Application (client) ID of the app registration Selva signs in with.'
+	}),
+	defineSetting({
+		key: 'ENTRA_CLIENT_SECRET',
+		label: 'Entra client secret',
+		type: 'string',
+		required: true,
+		onInvalid: 'fail',
+		class: 'secret',
+		sensitive: true,
+		description: 'Client secret of that app registration, for the code exchange.'
+	}),
+	defineSetting({
+		key: 'ENTRA_ORIGINS',
+		label: 'Entra sign-in addresses',
+		type: 'list',
+		default: [],
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		description:
+			'Every address people sign in on, comma-separated, each with its /auth/oauth/callback registered. Empty: ORIGIN.',
+		impact:
+			'With more than one, leave ORIGIN unset and set PROTOCOL_HEADER and HOST_HEADER. An address missing here can’t sign in.'
+	}),
+	defineSetting({
+		key: 'ENTRA_API_IDENTIFIER',
+		label: 'Entra API identifier',
+		type: 'string',
+		default: '',
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		description:
+			'Resource prefix of the Selva.Mcp and Selva.Grasshopper scopes. Empty: ENTRA_CLIENT_ID. Set it to the Application ID URI only if the tenant refuses the client id form.',
+		impact: 'A wrong value makes every MCP and Grasshopper sign-in fail at Microsoft.'
+	}),
+	defineSetting({
+		key: 'ENTRA_PASSWORD_LOGIN',
+		label: 'Password sign-in',
+		type: 'bool',
+		default: false,
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		summary: true,
+		description:
+			'Lets accounts with a password and no Entra link sign in at /login: the way back in when Microsoft sign-in is broken.',
+		impact:
+			'While on, the password admin skips Entra’s MFA and Conditional Access. Turn it off once Microsoft sign-in works.'
+	}),
+	defineSetting({
+		key: 'ENTRA_DEV_AUTHORITY',
+		label: 'Development authority',
+		type: 'string',
+		default: '',
+		onInvalid: 'fail',
+		class: 'bootstrap',
+		description:
+			'Development only: the origin of a fake Entra tenant on this machine (`pnpm sandbox entra`). Empty: Microsoft.',
+		impact:
+			'Set, Selva trusts that server to say who signs in. Only localhost, 127.0.0.1, [::1] and host.docker.internal are accepted.'
+	})
 ]);
 // ../providers/local/src/config.ts
 var LOCAL_SETTINGS = composeManifest([
@@ -1225,7 +1316,7 @@ var WATCHED_PREFIXES = [
 	'BOOTSTRAP_'
 ];
 /** Read by tooling, not by the app: not unknown, not reported. */
-var EXTERNAL_KEYS = ['SELVA_REQUIRE_SUPABASE'];
+var EXTERNAL_KEYS = ['SELVA_REQUIRE_SUPABASE', 'SELVA_SANDBOX'];
 /**
  * Keys no release reads any more, with what took their place. Boot and doctor
  * name them instead of calling them typos; `selva migrate` removes them.
@@ -1264,7 +1355,8 @@ function deploymentManifest(env) {
 		APP_SETTINGS,
 		...(chosen.has('local') ? [LOCAL_SETTINGS] : []),
 		...(chosen.has('supabase') ? [SUPABASE_SETTINGS] : []),
-		...(chosen.has('header') ? [HEADER_AUTH_SETTINGS] : [])
+		...(chosen.has('header') ? [HEADER_AUTH_SETTINGS] : []),
+		...(chosen.has('entra') ? [ENTRA_SETTINGS] : [])
 	]);
 }
 /** Every key any slice declares, whichever providers are chosen. */
@@ -1273,7 +1365,8 @@ var ALL_SETTINGS = composeManifest([
 	APP_SETTINGS,
 	LOCAL_SETTINGS,
 	SUPABASE_SETTINGS,
-	HEADER_AUTH_SETTINGS
+	HEADER_AUTH_SETTINGS,
+	ENTRA_SETTINGS
 ]);
 /** The report for this deployment. Keys of providers it doesn't use are known, not typos. */
 function deploymentReport(env) {

@@ -21,9 +21,8 @@ vi.mock('#lib/server/providers.server.js', () => ({
 
 vi.mock('#lib/server/admin-auth.server.js', () => ({
 	setSessionCookie: vi.fn(),
-	checkRateLimit: vi.fn(() => ({ allowed: true })),
-	recordFailedAttempt: vi.fn(),
-	clearRateLimit: vi.fn(),
+	reserveLoginAttempt: vi.fn(() => ({ allowed: true, finish: vi.fn() })),
+	clearIdpMarker: vi.fn(),
 	safeRedirectTarget: (target: string | null, fallback: string) => target ?? fallback
 }));
 
@@ -42,6 +41,7 @@ async function captureRedirect(run: () => unknown) {
 const loadEvent = () =>
 	({
 		locals: {},
+		cookies: { get: () => undefined, delete: () => {} },
 		url: new URL('https://example.dev/login'),
 		request: new Request('https://example.dev/login', { headers: new Headers() })
 	}) as never;
@@ -73,7 +73,7 @@ describe('/login on an uninitialized instance', () => {
 		// running. Answering "Invalid credentials" there blames the operator for a
 		// password that cannot exist yet, and spends a rate-limit slot doing it.
 		hasInstanceAdmin.mockResolvedValue(false);
-		const { checkRateLimit } = await import('#lib/server/admin-auth.server.js');
+		const { reserveLoginAttempt } = await import('#lib/server/admin-auth.server.js');
 
 		const redirected = await captureRedirect(() =>
 			actions.default({
@@ -86,6 +86,6 @@ describe('/login on an uninitialized instance', () => {
 
 		expect(redirected?.status).toBe(303);
 		expect(redirected?.location).toBe('/setup');
-		expect(checkRateLimit).not.toHaveBeenCalled();
+		expect(reserveLoginAttempt).not.toHaveBeenCalled();
 	});
 });

@@ -38,10 +38,23 @@
 		'invite.revoked': 'Invite · revoked',
 		'api_token.created': 'API token · created',
 		'api_token.revoked': 'API token · revoked',
+		'oauth.client_authorized': 'MCP or Grasshopper · connected',
 		'user.created': 'User · created',
 		'user.deleted': 'User · deleted',
 		'user.disabled': 'User · disabled',
+		'user.enabled': 'User · enabled',
+		'user.disabled_by_directory': 'User · disabled by directory',
 		'platform_permissions.changed': 'Platform permissions · changed',
+		'group.created': 'Group · created',
+		'group.updated': 'Group · updated',
+		'group.deleted': 'Group · deleted',
+		'group.members_changed': 'Group · members changed',
+		'provisioned_access.changed': 'Provisioned access · changed',
+		'directory.refreshed': 'Directory · refreshed',
+		'directory.group_linked': 'Directory · group linked',
+		'directory.group_unlinked': 'Directory · group unlinked',
+		'directory.role_mappings_changed': 'Directory · role mappings changed',
+		'directory.defaults_changed': 'Directory · new-user defaults changed',
 		'system.update.started': 'System update · started',
 		'system.update.finished': 'System update · finished',
 		'system.update.rolled_back': 'System update · rolled back',
@@ -123,11 +136,7 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<SectionHeader
-		eyebrow={areaLabel('admin')}
-		title="Audit log"
-		description="Every domain event recorded on this instance — actor, type, target, timestamp."
-	/>
+	<SectionHeader eyebrow={areaLabel('admin')} title="Audit log" />
 
 	{#if !data.available}
 		<Card.Root>
@@ -139,16 +148,10 @@
 					<div class="min-w-0 flex-1">
 						<p class="text-sm font-medium">Audit log not available on this deployment</p>
 						<p class="text-muted-foreground mt-1 text-sm">
-							This provider doesn't support audit queries. To enable audit logs, switch to a data
-							provider that supports <code
-								class="bg-muted rounded-sm px-1 py-0.5 font-mono text-xs"
-							>
-								auditQuery
-							</code>
-							by changing
+							This data provider doesn't support audit queries. Set
 							<code class="bg-muted rounded-sm px-1 py-0.5 font-mono text-xs">
 								SELVA_DATA_PROVIDER
-							</code> in your .env.
+							</code> in .env to one that does.
 						</p>
 					</div>
 				</div>

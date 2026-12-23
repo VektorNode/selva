@@ -246,10 +246,7 @@
 					Change the {r.name}
 				</summary>
 				<div class="text-muted-foreground mt-2 space-y-1 pl-4 text-xs">
-					<p>
-						Do this if the key may have leaked, or as routine hygiene. On the server, in the install
-						folder, run:
-					</p>
+					<p>On the server, in the install folder, run:</p>
 					{@render commands([`npx selva keys rotate ${r.arg}`, 'npx selva restart'])}
 					<p class="pt-1">
 						{r.breaks} If the old key leaked and must stop working now, use
@@ -334,9 +331,6 @@
 			>
 				<ChevronRight class="size-4 shrink-0 transition-transform group-open:rotate-90" />
 				All settings
-				<span class="text-muted-foreground text-xs font-normal">
-					for fine-tuning; most never need changing
-				</span>
 				<span class="text-muted-foreground ml-auto font-mono text-xs">{report.rows.length}</span>
 			</summary>
 			{#if allOpen}

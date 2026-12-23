@@ -48,6 +48,17 @@ import { findPendingInviteInOrg } from './invite-lookup.js';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
+/** List and revoke stay open, so invites made before the switch can be cleaned up. */
+function requireInvitesAllowed(req: ApiRequest): void {
+	if (req.deps.auth.allowsInvites === false) {
+		apiError(
+			409,
+			ApiErrorCode.CONFLICT,
+			'Invitations are not used on this instance: people come from the directory.'
+		);
+	}
+}
+
 /**
  * Mail the accept link, or report why not.
  *
@@ -95,6 +106,7 @@ export const listInvites: ApiHandler = async (req) => {
 /** Create an invite and return the accept URL. */
 export const createInvite: ApiHandler = async (req) => {
 	requireSession(req, 'Invites are sent from the web app, not with an API key.');
+	requireInvitesAllowed(req);
 	requireManageOrgMembers(req);
 	const { ctx, orgId } = requireActingOrg(req, req.params.orgId);
 	const { user } = requireCaller(req);
@@ -184,6 +196,7 @@ export const revokeInvite: ApiHandler = async (req) => {
  */
 export const resendInvite: ApiHandler = async (req) => {
 	requireSession(req, 'Invites are sent from the web app, not with an API key.');
+	requireInvitesAllowed(req);
 	requireManageOrgMembers(req);
 	const { ctx, orgId } = requireActingOrg(req, req.params.orgId);
 	const { id } = requireParams(req.params, 'id');

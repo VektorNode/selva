@@ -13,6 +13,7 @@ import { apiError, ApiErrorCode } from '#lib/server/api-errors.js';
 import { apiRoute, noContent, parseBody, requireParams } from '#lib/server/api/http.js';
 import { slugify } from '@selvajs/platform';
 import { SYSTEM_CONTEXT } from '@selvajs/platform';
+import { reconcileDeps } from '#lib/server/provisioning.server.js';
 
 const UpdatePlatformProjectBody = z
 	.object({
@@ -75,7 +76,8 @@ export const DELETE: RequestHandler = apiRoute(
 			{
 				projects: getProjectProvider(),
 				definitions: getDefinitionMeta(),
-				storage: getStorageProvider()
+				storage: getStorageProvider(),
+				provisioning: reconcileDeps(locals.log)
 			},
 			SYSTEM_CONTEXT,
 			id

@@ -26,6 +26,7 @@ import {
 	type TestProviders
 } from '#lib/server/__tests__/fixtures.js';
 import { load, type ProjectWithMembers } from '../+page.server.js';
+import { load as loadLayout } from '../+layout.server.js';
 
 let tp: TestProviders | null = null;
 
@@ -39,7 +40,8 @@ afterEach(async () => {
 type LoadResult = { projects: ProjectWithMembers[] };
 
 async function runLoad(locals: unknown): Promise<LoadResult> {
-	return (await load({ locals } as Parameters<typeof load>[0])) as LoadResult;
+	const parent = () => loadLayout({ locals } as Parameters<typeof loadLayout>[0]);
+	return (await load({ locals, parent } as Parameters<typeof load>[0])) as LoadResult;
 }
 
 async function bobWithManageProjects(fixture: Awaited<ReturnType<typeof seedAcme>>) {
@@ -53,6 +55,12 @@ async function bobWithManageProjects(fixture: Awaited<ReturnType<typeof seedAcme
 }
 
 describe('/projects roster visibility', () => {
+	it('runs the layout permission guard before loading protected data', async () => {
+		tp = await freshProviders();
+		const { bob } = await seedAcme(tp);
+		const locals = await actAs(tp, bob.id);
+		await expect(runLoad(locals)).rejects.toMatchObject({ status: 303, location: '/library' });
+	});
 	it('withholds the roster of a public project the caller does not manage', async () => {
 		tp = await freshProviders();
 		const fixture = await seedAcme(tp);

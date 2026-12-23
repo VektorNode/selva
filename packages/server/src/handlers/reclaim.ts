@@ -9,6 +9,8 @@
 import { created, requireParams, type ApiHandler } from '../api/index.js';
 import { actorOf, type ProjectMember } from '@selvajs/platform';
 import { requireCanReclaim } from '../access/index.js';
+import { serializeOwnerChanges } from './ownerChanges.js';
+import { applyHandEdit, reconcileDepsOf } from '../provisioning/index.js';
 
 export const reclaimProject: ApiHandler = async (req) => {
 	const { id } = requireParams(req.params, 'id');
@@ -25,7 +27,19 @@ export const reclaimProject: ApiHandler = async (req) => {
 		deletedAt: null
 	};
 
-	await req.deps.projects.addProjectMember(ctx, member);
+	await serializeOwnerChanges(id, async () => {
+		const outcome = await applyHandEdit(
+			reconcileDepsOf(req.deps, req.log),
+			user.id,
+			{
+				kind: 'set_role',
+				target: { kind: 'project', projectId: id, orgId: project.orgId },
+				role: 'owner'
+			},
+			ctx
+		);
+		if (outcome.kind === 'unmanaged') await req.deps.projects.addProjectMember(ctx, member);
+	});
 
 	// `addProjectMember` emits `project_member.added`, which is byte-identical
 	// to an owner adding a teammate. The whole escape hatch rests on the audit

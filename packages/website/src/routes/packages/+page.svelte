@@ -6,12 +6,9 @@
 
 	// One-line intent per category, shown under each section heading.
 	const categoryBlurb: Record<string, string> = {
-		'App & UI': 'What you and your users actually see and click.',
 		'Core libraries':
-			'The engine room: talking to Rhino, drawing the model, deciding when to recalculate. Each works on its own, in your own project.',
-		Providers:
-			'Where logins, data, and uploaded files live. Sign-in, data, and storage are chosen separately, so you can mix them — Supabase accounts with files on your own disk, or a company login in front of either.',
-		Tooling: 'Getting a site running and keeping it running.'
+			'Talking to Rhino, drawing the model, deciding when to recalculate. Each works on its own in your project.',
+		Providers: 'Where logins, data and uploaded files live.'
 	};
 </script>
 
@@ -19,7 +16,7 @@
 	<title>Packages · Selva</title>
 	<meta
 		name="description"
-		content="The pieces Selva is built from: the web app, the 3D viewer, the Rhino connection, and the parts you can swap out."
+		content="The packages Selva is built from: the web app, the 3D viewer, the Rhino.Compute client and the swappable providers."
 	/>
 </svelte:head>
 
@@ -28,9 +25,8 @@
 	<div class="max-w-2xl">
 		<h1 class="text-4xl font-bold tracking-tight">Packages</h1>
 		<p class="text-muted-foreground mt-4 text-lg text-pretty">
-			Selva is built from small, independent pieces — use the whole thing, or take only what you
-			need: the Rhino.Compute client, the 3D viewer, the solve flow. Core libraries have no UI
-			framework dependency.
+			Use the whole app, or take only the pieces you need: the Rhino.Compute client, the 3D viewer,
+			the solve flow.
 		</p>
 		<div class="mt-6 flex flex-wrap gap-4 text-sm">
 			<a href="/architecture" class="text-primary font-medium hover:underline">
@@ -97,14 +93,5 @@
 				</div>
 			</section>
 		{/each}
-	</div>
-
-	<!-- Footer note -->
-	<div class="border-border mt-16 border-t pt-8">
-		<p class="text-muted-foreground text-sm">
-			Not sure where to start? The
-			<a href="/architecture" class="text-primary hover:underline">Architecture</a> page shows how these
-			pieces fit together at runtime.
-		</p>
 	</div>
 </div>

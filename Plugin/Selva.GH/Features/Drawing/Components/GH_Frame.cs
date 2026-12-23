@@ -29,8 +29,8 @@ public class GH_Frame : GH_Component
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
         pManager.AddGenericParameter("Drawing", "Dwg", "Drawing element to wrap", GH_ParamAccess.item);
-        pManager.AddParameter(new Param_Stroke("Border", "B", "Border stroke (use Path Style component; leave empty for no border)", "Selva", "Layout", GH_ParamAccess.item));
-        pManager.AddNumberParameter("Padding", "P", "Uniform padding in millimetres around the child", GH_ParamAccess.item, 0.0);
+        pManager.AddParameter(new Param_Stroke("Border", "B", "From Path Style. Empty draws no border.", "Selva", "Layout", GH_ParamAccess.item));
+        pManager.AddNumberParameter("Padding", "P", "Padding around the element in mm", GH_ParamAccess.item, 0.0);
         pManager.AddPointParameter("Origin", "O", "Bottom-left of the frame in world coordinates", GH_ParamAccess.item, new Rhino.Geometry.Point3d(0, 0, 0));
 
         pManager[0].Optional = true;

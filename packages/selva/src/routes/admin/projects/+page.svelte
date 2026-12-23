@@ -76,7 +76,7 @@
 	<SectionHeader
 		eyebrow={areaLabel('admin')}
 		title="Platform projects"
-		description="Projects owned by platform admins. Grant orgs or individual users view/solve access without project membership."
+		description="Grant orgs or individual users access without project membership."
 	>
 		{#snippet actions()}
 			<Button size="sm" onclick={() => (showCreate = true)} class="gap-1.5">
@@ -108,8 +108,7 @@
 						onChange={(v) => (newOrgId = v)}
 					/>
 					<p class="text-muted-foreground text-xs">
-						Storage and compute use this org. Membership in this org does NOT grant access —
-						visibility = platform overrides.
+						Storage and compute use this org. Its members get no access without a grant.
 					</p>
 				</div>
 				<div class="flex justify-end gap-2 pt-2">
@@ -125,11 +124,7 @@
 	<Card.Root>
 		<Card.Content class="pt-6">
 			{#if data.projects.length === 0}
-				<EmptyState
-					icon={Folders}
-					title="No platform projects"
-					description="Click “New project” to create one. Platform projects are managed by instance admins and granted to orgs or individual users."
-				/>
+				<EmptyState icon={Folders} title="No platform projects" />
 			{:else}
 				<DataTable
 					rows={data.projects}

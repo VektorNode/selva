@@ -16,7 +16,7 @@ namespace Selva.Tests;
 public sealed class BridgeServerTests : IAsyncLifetime
 {
     private const string Secret = "the-secret";
-    private const string PageOrigin = "http://localhost:4242";
+    private const string PageOrigin = "http://127.0.0.1:4242";
     private const int AppConfigClientLimit = Selva.GH.Config.AppConfig.WebSocket.MaxConcurrentClients;
 
     private readonly ConcurrentQueue<ClientFrame> _received = new();
@@ -41,7 +41,7 @@ public sealed class BridgeServerTests : IAsyncLifetime
     [InlineData(null)]
     public async Task Handshake_FromAnotherOrigin_IsRefused(string? origin)
     {
-        var status = await RawHandshakeStatusAsync($"localhost:{_server.Port}", origin);
+        var status = await RawHandshakeStatusAsync($"127.0.0.1:{_server.Port}", origin);
         Assert.Equal(403, status);
     }
 
@@ -55,7 +55,7 @@ public sealed class BridgeServerTests : IAsyncLifetime
     [Fact]
     public async Task Handshake_FromThePage_Upgrades()
     {
-        var status = await RawHandshakeStatusAsync($"localhost:{_server.Port}", PageOrigin);
+        var status = await RawHandshakeStatusAsync($"127.0.0.1:{_server.Port}", PageOrigin);
         Assert.Equal(101, status);
     }
 
@@ -350,7 +350,7 @@ public sealed class BridgeServerTests : IAsyncLifetime
     {
         var socket = new ClientWebSocket();
         socket.Options.SetRequestHeader("Origin", PageOrigin);
-        await socket.ConnectAsync(new Uri($"ws://localhost:{_server.Port}"), Timeout());
+        await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{_server.Port}"), Timeout());
         return socket;
     }
 

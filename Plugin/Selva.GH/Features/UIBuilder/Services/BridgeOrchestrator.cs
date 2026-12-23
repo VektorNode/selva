@@ -460,11 +460,10 @@ public class BridgeOrchestrator : IDisposable
                 if (contextBake == null)
                 {
                     _ = _webSocketTransport.BroadcastRuntimeMessage(GH_RuntimeMessageLevel.Error,
-                        "UIBridge Schema output is not connected to a Context Bake component " +
-                        "with param name \"Schema\". Wire it up in Grasshopper first.");
+                        "Wire the UI Bridge's Schema output into a Context Bake whose input is named " +
+                        "\"Schema\", then reconnect.");
                     _component.AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
-                        "Web UI connected but Schema output is not wired to a Context Bake component " +
-                        "with param name \"Schema\".");
+                        "Schema output isn't wired into a Context Bake whose input is named \"Schema\".");
                     return;
                 }
 
@@ -550,9 +549,9 @@ public class BridgeOrchestrator : IDisposable
             if (FindWiredContextBake() == null)
             {
                 _ = _webSocketTransport.BroadcastSchemaSaved(false,
-                    "Cannot save: UIBridge Schema output is not connected to a Context Bake component.");
+                    "Can't save: wire the UI Bridge's Schema output into a Context Bake first.");
                 _component.AddRuntimeMessage(GH_RuntimeMessageLevel.Error,
-                    "Schema save rejected: Schema output is not wired to a Context Bake component.");
+                    "Schema save rejected: Schema output isn't wired into a Context Bake.");
                 return;
             }
 
@@ -586,7 +585,7 @@ public class BridgeOrchestrator : IDisposable
             // and clears isDirty.
             CommitAuthoredSchema(schema, document, "Update Schema");
             _ = _webSocketTransport.BroadcastSchemaSaved(true);
-            _component.AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, "Schema saved successfully.");
+            _component.AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, "Schema saved.");
         }
         catch (Exception ex)
         {
@@ -729,7 +728,7 @@ public class BridgeOrchestrator : IDisposable
                 true);
 
             _ = _webSocketTransport.BroadcastSyncApplied(true);
-            _component.AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, "Sync changes applied successfully.");
+            _component.AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, "Sync applied.");
         }
         catch (Exception ex)
         {

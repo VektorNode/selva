@@ -24,7 +24,7 @@
 		{
 			id: 'oauth',
 			label: 'Sign in with browser',
-			how: 'Clients that support MCP sign-in (claude.ai and ChatGPT connectors, Claude Desktop, and others) need only this URL, no token. The first time it’s used, Selva opens in your browser so you can sign in and choose what the client may do. That creates a token on this page, which you can revoke.',
+			how: 'Clients that support MCP sign-in (claude.ai and ChatGPT connectors, Claude Desktop, and others) need only this URL. On first use, Selva opens in your browser to sign in and choose what the client may do. That creates a token here, which you can revoke.',
 			snippet: url
 		},
 		{
@@ -69,10 +69,8 @@
 	<Card.Header>
 		<Card.Title>Connect an AI agent</Card.Title>
 		<Card.Description>
-			Give an AI assistant access to your definitions over MCP. It can find definitions, read their
-			inputs and run solves, with exactly the access its token has. Pick
-			<strong>Read and run solves</strong> to let it solve; a Read token sees no solve tool. The address
-			below goes into your assistant's settings; it isn't a page to open in a browser.
+			Give an AI assistant the access of one token over MCP. To let it run solves, pick an access
+			that includes solves. The address below goes into the assistant's settings, not a browser.
 		</Card.Description>
 	</Card.Header>
 	<Card.Content>

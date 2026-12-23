@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { env } from '#lib/server/env.js';
-import { publicUrl } from '#lib/server/origin.js';
+import { configuredHttpOrigin } from '#lib/server/origin.js';
 import type { SolveEndedKind } from '@selvajs/schemas';
 import type { SelvaEventTarget } from '@selvajs/compute/grasshopper';
 import { decodeOutcome } from '@selvajs/solve/shared';
@@ -33,11 +33,10 @@ const UNBOUND: LiveSolve = { end() {} };
 export function bindLiveSolve(args: {
 	ownerKey: string | null;
 	streamId: string | null | undefined;
-	request: Request;
 	/** How long the callback token stays valid; outlive the solve deadline. */
 	tokenTtlMs: number;
 }): LiveSolve {
-	const { ownerKey, streamId, request, tokenTtlMs } = args;
+	const { ownerKey, streamId, tokenTtlMs } = args;
 	const bus = getSolveEventBus();
 	if (!ownerKey || !streamId || !bus.ownsStream(streamId, ownerKey)) return UNBOUND;
 
@@ -45,16 +44,16 @@ export function bindLiveSolve(args: {
 	bus.openSolve(solveId, streamId, ownerKey);
 	bus.publish(solveId, [{ type: 'solveStarted', at: new Date().toISOString(), payload: {} }]);
 
-	const origin = (
-		env.SELVA_EVENT_CALLBACK_ORIGIN || publicUrl(new URL(request.url)).origin
-	).replace(/\/$/, '');
+	const origin = configuredHttpOrigin(env.SELVA_EVENT_CALLBACK_ORIGIN || env.ORIGIN);
 	let ended = false;
 	return {
-		selvaEvents: {
-			url: `${origin}/api/v1/solve-events/${solveId}`,
-			solveId,
-			token: mintSolveToken(solveId, tokenTtlMs)
-		},
+		...(origin && {
+			selvaEvents: {
+				url: `${origin}/api/v1/solve-events/${solveId}`,
+				solveId,
+				token: mintSolveToken(solveId, tokenTtlMs)
+			}
+		}),
 		end(kind) {
 			if (ended) return;
 			ended = true;

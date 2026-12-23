@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
 	APP_NAME_MAX,
 	appFileName,
+	chooseIcon,
 	closeDialog,
 	createInitialAppExportState,
 	exportBlocker,
+	loadRememberedIcon,
 	openDialog,
 	startExport,
 	type AppExportDeps
@@ -12,12 +14,19 @@ import {
 
 type Outcome = { file: Blob } | { error: Error };
 
-function setup({ dirty = false, connected = true, saved = true } = {}) {
+function setup({
+	dirty = false,
+	connected = true,
+	saved = true,
+	remembered = null as string | null
+} = {}) {
 	const asked: { name: string; key: string; icon: string | null }[] = [];
 	const savedFiles: { blob: Blob; fileName: string }[] = [];
 	const toasts = { success: [] as string[], error: [] as string[] };
 	const env = { dirty, connected, saved };
 	let settle: (outcome: Outcome) => void = () => {};
+	let iconReads = 0;
+	let answerIcon: (icon: string | null) => void = () => {};
 
 	const state = createInitialAppExportState();
 	const deps: AppExportDeps = {
@@ -30,6 +39,10 @@ function setup({ dirty = false, connected = true, saved = true } = {}) {
 				return new Promise<Blob>((resolve, reject) => {
 					settle = (outcome) => ('file' in outcome ? resolve(outcome.file) : reject(outcome.error));
 				});
+			},
+			readIcon: () => {
+				iconReads++;
+				return new Promise((resolve) => (answerIcon = resolve));
 			}
 		},
 		save: async (blob, fileName) => {
@@ -44,7 +57,16 @@ function setup({ dirty = false, connected = true, saved = true } = {}) {
 	};
 
 	const answer = (outcome: Outcome) => settle(outcome);
-	return { state, deps, asked, savedFiles, toasts, answer };
+	return {
+		state,
+		deps,
+		asked,
+		savedFiles,
+		toasts,
+		answer,
+		answerIcon: (icon: string | null = remembered) => answerIcon(icon),
+		iconReads: () => iconReads
+	};
 }
 
 const file = () => new Blob(['SLVX']);
@@ -228,4 +250,39 @@ describe('exporting', () => {
 		answer({ file: file() });
 		await exporting;
 	});
+});
+
+describe('remembered icon', () => {
+	it("fills in the icon of the definition's last export", async () => {
+		const { state, deps, answerIcon } = setup({ remembered: 'iVBOR' });
+		const loading = loadRememberedIcon(state, deps);
+		answerIcon();
+		await loading;
+
+		expect(state.icon).toBe('iVBOR');
+	});
+
+	it('asks the plugin once per page', async () => {
+		const { state, deps, answerIcon, iconReads } = setup();
+		const loading = loadRememberedIcon(state, deps);
+		answerIcon();
+		await loading;
+		await loadRememberedIcon(state, deps);
+
+		expect(iconReads()).toBe(1);
+	});
+
+	// The answer can arrive after the author already picked or removed one.
+	it.each([['iNEW'], [null]])(
+		'never replaces a choice made while it loads (%j)',
+		async (chosen) => {
+			const { state, deps, answerIcon } = setup({ remembered: 'iOLD' });
+			const loading = loadRememberedIcon(state, deps);
+			chooseIcon(state, chosen);
+			answerIcon();
+			await loading;
+
+			expect(state.icon).toBe(chosen);
+		}
+	);
 });

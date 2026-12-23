@@ -78,6 +78,7 @@ export interface Recorded {
 	url: string;
 	headers: Record<string, string>;
 	credentials?: RequestInit['credentials'];
+	redirect?: RequestInit['redirect'];
 	body?: unknown;
 }
 
@@ -90,6 +91,7 @@ export function fakeFetch(responses: (Response | Error)[]) {
 			url: String(input),
 			headers: init?.headers as Record<string, string>,
 			credentials: init?.credentials,
+			redirect: init?.redirect,
 			body:
 				typeof init?.body === 'string'
 					? JSON.parse(init.body)

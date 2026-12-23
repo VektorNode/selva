@@ -40,6 +40,26 @@ describe('login rate limiting', () => {
 		expect(checkRateLimit(ip, email).allowed).toBe(true);
 	});
 
+	it('holds capacity during verification and charges failed reservations on completion', () => {
+		const reservations = Array.from({ length: MAX_PER_ADDRESS }, () => limiter.reserve(ip, email));
+		expect(reservations.every(({ allowed }) => allowed)).toBe(true);
+		expect(limiter.reserve(ip, email).allowed).toBe(false);
+		for (const reservation of reservations) {
+			if (reservation.allowed) reservation.finish('failed');
+		}
+		expect(limiter.reserve(ip, email).allowed).toBe(false);
+	});
+
+	it('keeps other requests reserved after a success', () => {
+		const small = createLoginRateLimiter({ maxPerAccount: 2 });
+		const first = small.reserve(ip, email);
+		const second = small.reserve(freshAddress(), email);
+		expect(first.allowed && second.allowed).toBe(true);
+		if (first.allowed) first.finish('success');
+		expect(small.reserve(freshAddress(), email).allowed).toBe(true);
+		expect(small.reserve(freshAddress(), email).allowed).toBe(false);
+	});
+
 	it('throttles one address after its cap of failures', () => {
 		for (let i = 0; i < MAX_PER_ADDRESS; i++) recordFailedAttempt(ip, freshEmail());
 		expect(checkRateLimit(ip, freshEmail()).allowed).toBe(false);

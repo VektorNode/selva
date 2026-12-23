@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Selva app: **Export as app** remembers the icon a definition was last exported with. It is saved with the definition.
+- Selva app (Mac): releases can include a signed, notarized `Selva-<version>.dmg` once Apple signing is set up. `SelvaApp` in Rhino for Mac now explains that the app runs its own Rhino: quit Rhino and open Selva from Applications.
+
+## [0.27.0-beta.1] - 2026-12-03
+
+### Added
+
+- Selva app (Windows): **Export as app** in the builder saves a definition as a file that opens in its own window, with Rhino running out of sight. The `SelvaApp` command starts it, and `SelvaSetup.exe` installs Selva without Rhino's package manager. After a package manager install or update, app files open again once Selva has loaded in Rhino.
+
 ## [0.26.2] - 2026-12-02
 
 ### Fixed

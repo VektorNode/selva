@@ -19,7 +19,7 @@ public class GH_CreateLeader : GH_Component
 
     public GH_CreateLeader()
         : base("Draw Leader", "DLdr",
-            "Callout: a pointer line from a feature to a label",
+            "Callout line from a feature to a label",
             "Selva", "Drawing")
     {
     }
@@ -45,12 +45,12 @@ public class GH_CreateLeader : GH_Component
 
     protected override void RegisterInputParams(GH_InputParamManager pManager)
     {
-        pManager.AddPointParameter("Points", "P", "Leader polyline in world XY space, in order: arrow tip first, then any knee, then the text anchor. Two or three points is typical", GH_ParamAccess.list);
+        pManager.AddPointParameter("Points", "P", "Polyline in world XY: arrow tip first, text anchor last", GH_ParamAccess.list);
         pManager.AddTextParameter("Text", "T", "Label drawn at the last point", GH_ParamAccess.item, "");
-        pManager.AddParameter(new Param_TextStyle("Text Style", "TS", "Label text style (use Text Style component; leave empty for default)", "Selva", "Elements", GH_ParamAccess.item));
-        pManager.AddParameter(new Param_Stroke("Stroke", "S", "Leader line stroke (use Path Style component; leave empty for default)", "Selva", "Elements", GH_ParamAccess.item));
+        pManager.AddParameter(new Param_TextStyle("Text Style", "TS", "From Text Style. Empty uses the default.", "Selva", "Elements", GH_ParamAccess.item));
+        pManager.AddParameter(new Param_Stroke("Stroke", "S", "From Path Style. Empty uses the default.", "Selva", "Elements", GH_ParamAccess.item));
         pManager.AddIntegerParameter("Head", "H", "Head drawn at the first point", GH_ParamAccess.item, 0);
-        pManager.AddNumberParameter("Head Size", "HZ", "Arrow/dot size in mm on the printed sheet", GH_ParamAccess.item, 4.0);
+        pManager.AddNumberParameter("Head Size", "HZ", "Arrow or dot size in mm on the sheet", GH_ParamAccess.item, 4.0);
 
         pManager[1].Optional = true;
         pManager[2].Optional = true;
