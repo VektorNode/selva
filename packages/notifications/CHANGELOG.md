@@ -1,5 +1,12 @@
 # @selvajs/notifications
 
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies [fc1edf9]
+  - @selvajs/platform@1.2.0
+
 ## 0.3.2-beta.0
 
 ### Patch Changes

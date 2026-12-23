@@ -1,5 +1,14 @@
 # @selvajs/solve
 
+## 2.1.1
+
+### Patch Changes
+
+- Updated dependencies [7ca825b]
+- Updated dependencies [fc1edf9]
+  - @selvajs/compute@5.1.1
+  - @selvajs/schemas@5.5.0
+
 ## 2.1.1-beta.1
 
 ### Patch Changes

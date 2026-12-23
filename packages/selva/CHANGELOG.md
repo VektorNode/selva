@@ -1,5 +1,39 @@
 # @selvajs/selva
 
+## 4.22.0
+
+### Minor Changes
+
+- 7ca825b: Checking on a compute server no longer starts its children, which bill until they idle out. The liveness probe (`probeServer`, `isServerOnline`, `GrasshopperClient.create`) asked rhino.compute for `GET /`, which starts the child pool and resets the idle clock that shuts children down; it now asks `/idlespan`, which the proxy answers itself, and falls back to `/` only on a server without it. `getServerStats` reads `/version` only while children run. Opening a definition page or `/admin/system` no longer wakes a sleeping server either.
+
+  `/admin/compute` watches each server while the page is visible, reading only what the proxy answers itself: whether children run (and bill), how long the server has been idle, and a warning when children are still up after an hour without a request. Check reads versions and plugins only while children run, once per deployment, and the page shows the last ones read while the server sleeps. A sleeping server gets a **Start children** button, and Shutdown children no longer starts them again straight away.
+
+- fc1edf9: Sign in with Microsoft Entra ID (`SELVA_AUTH_PROVIDER=entra`): OIDC with PKCE against the tenant, accounts linked by object id, Entra groups that Selva groups follow, app roles mapped to permissions, and a directory page to link groups and refresh members. MCP clients and the Grasshopper plugin sign in through Selva as an OAuth broker. Under Entra there are no invites, and password sign-in for the break-glass admin is off unless `ENTRA_PASSWORD_LOGIN` is set. `selva entra import-header-auth` and `selva entra add-password-admin` move an instance over from header-auth.
+- fb20d15: Manage team groups from dedicated pages. Add or remove members in manually managed groups, rename or delete groups, and manage project access and roles for each group.
+
+  Search fields show a single clear button in browsers that also provide a built-in one.
+
+### Patch Changes
+
+- 1de7514: Shorter, accurate UI text. Descriptions that repeated a title or button are gone, and text that promised features Selva doesn't have is corrected, such as an org switcher, a solve and edit activity feed, and a retention window before deletion.
+
+  An error for a URL file that is too large no longer suggests uploading it instead: uploads have the same size limit.
+
+- a4c7ff6: Chart outputs render in the web app again. The Content-Security-Policy did not allow `cdn.plot.ly`, so the browser blocked Plotly and every chart failed, showing "Cannot read properties of undefined (reading 'react')" from the second render on. The policy now allows that host, and Plotly stays pinned by its integrity hash.
+
+  A script that fails to load no longer counts as loaded on the next try, and a chart whose Plotly is missing after loading reports that it could not render instead of a JavaScript error.
+
+- 101ac44: Entra: `ENTRA_DEV_AUTHORITY` points sign-in at a fake tenant on this machine, for local testing. Only loopback and `host.docker.internal` origins are accepted.
+- 48087f3: The `selva_solve` 3D view now shows its form and geometry in Claude even when the client's declared capabilities leave out MCP Apps. Before, the server dropped the view's data for such clients, and Claude still drew the view, which then showed only the result text.
+- bbd54e4: A panel now opens on its first visible tab even when that tab only becomes visible after the first render. Before, a tab hidden by a visibility rule at load was skipped for good: the next tab stayed active once the first one appeared.
+
+  A tab picked from the collapsed panel strip no longer overrides a tab the user picks afterwards.
+
+- 00d3d53: MCP clients can sign in again, and remote definitions load again. Both fetches passed undici 8's SSRF-guarded dispatcher to Node's built-in `fetch`, which is undici 7 on Node 24 and failed every request with "invalid onRequestStart method". They now use undici's own `fetch` through the new `fetchPinned` from `@selvajs/server/compute`.
+- 5329552: `selva update --channel beta|stable` switches the release channel from a shell, writing the same file the admin page's switch does, then updates.
+
+  The admin page says when the channel's release is older than the installed one, instead of offering it as an available update.
+
 ## 4.22.0-beta.9
 
 ### Minor Changes
