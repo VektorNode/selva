@@ -71,9 +71,11 @@
 			]
 		},
 		"@selvajs/cli#build": {
+			"dependsOn": ["@selvajs/compute#build"],
 			"cache": false
 		},
 		"@selvajs/cli#test": {
+			"dependsOn": ["@selvajs/compute#build"],
 			"cache": false
 		},
 		"@selvajs/config#test": {
