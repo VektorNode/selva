@@ -1,5 +1,13 @@
 # @selvajs/ui
 
+## 7.1.2-beta.1
+
+### Patch Changes
+
+- Updated dependencies
+  - @selvajs/visualization@1.8.4-beta.0
+  - @selvajs/sketch@0.1.1-beta.0
+
 ## 7.1.2-beta.0
 
 ### Patch Changes

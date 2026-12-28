@@ -1,5 +1,11 @@
 # @selvajs/selva
 
+## 4.23.0-beta.1
+
+### Patch Changes
+
+- Dependency updates, including SvelteKit 3.5, Svelte 5.61, Vite 8.4 and the MCP SDK 2.6.
+
 ## 4.23.0-beta.0
 
 ### Minor Changes
