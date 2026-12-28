@@ -1,5 +1,11 @@
 # @selvajs/compute
 
+## 5.2.0-beta.1
+
+### Patch Changes
+
+- 4303059: Call the required Rhino.Compute fork "the Selva compute fork" in docs, type comments and the Compute admin page.
+
 ## 5.2.0-beta.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @selvajs/visualization
 
+## 1.8.4-beta.1
+
+### Patch Changes
+
+- 4303059: Call the required Rhino.Compute fork "the Selva compute fork" in docs, type comments and the Compute admin page.
+
 ## 1.8.4-beta.0
 
 ### Patch Changes
