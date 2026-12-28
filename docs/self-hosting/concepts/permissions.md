@@ -91,6 +91,10 @@ a `canSolve` flag (`false` means view-only). Membership of the host org grants n
 `SELVA_FLAG_ENABLE_PLATFORM_PROJECTS` off they are inaccessible **even to instance admins**, and
 `/admin/projects` 404s.
 
+With one org, instance admins create and manage them under **Settings → Projects**, next to the org's
+own projects. With several, they have their own list at **Admin → Platform projects** that covers every
+org, and `/team/projects` shows only that org's projects.
+
 ## Invites
 
 A member with `manage_org_members` invites an email into their org at a chosen role. The invite

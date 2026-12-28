@@ -420,7 +420,7 @@ The shell admits **platform** operator permissions only (every platform permissi
 | `/admin/users`         | `manage_instance_users`                                                                                                                                                                                               |
 | `/admin/compute`       | `manage_compute`                                                                                                                                                                                                      |
 | `/admin/organizations` | `instance_admin`; redirects away in `tenancy: 'single'`                                                                                                                                                               |
-| `/admin/projects`      | `instance_admin`; 404 while `ENABLE_PLATFORM_PROJECTS` is off                                                                                                                                                         |
+| `/admin/projects`      | `instance_admin`; 404 while `ENABLE_PLATFORM_PROJECTS` is off; redirects to `/team/projects` in `tenancy: 'single'`                                                                                                   |
 | `/admin/audit`         | `instance_admin`; listed only when the event sink is queryable (Supabase)                                                                                                                                             |
 | `/admin/system`        | Nav entry for `manage_updates`; the page loads for any operator permission. Health and network panels need `instance_admin`; the Update runner is shown to `manage_updates` but only `instance_admin` can run it (§2) |
 
@@ -432,7 +432,7 @@ The shell is org-level. Platform permissions never admit you on their own, but `
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/team`, `/team/activity` | Any org membership                                                                                                                                                    |
 | `/team/members`           | `manage_org_members`. Role changes are owner-only (§3).                                                                                                               |
-| `/team/projects`          | `manage_projects`                                                                                                                                                     |
+| `/team/projects`          | `manage_projects`. Lists platform projects only in `tenancy: 'single'`.                                                                                               |
 | `/team/reclaim`           | `manage_org_members` (a proxy for org owner/admin); the load-bearing check is `canReclaim` (§5) on the API endpoint                                                   |
 | `/team/shares`            | `manage_org_members` (not `manage_definitions`); 404 while `ENABLE_SHARING` is off                                                                                    |
 | `/team/tokens`            | May hold some API token (`canHoldApiTokens`). Someone who may hold only upload keys sees only the upload preset; the org-wide roster also needs `manage_org_members`. |

@@ -1,13 +1,16 @@
 import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import type { Project } from '@selvajs/platform';
-import { SYSTEM_CONTEXT, hasPermission } from '@selvajs/platform';
-import { getProjectProvider } from '#lib/server/providers.server.js';
+import { SYSTEM_CONTEXT, canManage, hasPermission } from '@selvajs/platform';
+import { flag, getProjectProvider, getTenancy } from '#lib/server/providers.server.js';
+import { projectAccessInputFromRowsWith } from '@selvajs/server/access';
 import { resolveAccessibleProjects } from '@selvajs/server/definitions';
 import { accessDepsFromConfig } from '#lib/server/access.server.js';
 
 export interface ProjectRow extends Project {
 	memberCount: number;
+	/** The caller may delete it and, for a platform project, open its access page. */
+	canManage: boolean;
 }
 
 /**
@@ -29,17 +32,22 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	const orgId = ctx.actingOrgId;
 	if (!orgId) {
-		return { projects: [] as ProjectRow[], canCreate: false };
+		return { projects: [] as ProjectRow[], canCreate: false, canCreatePlatform: false };
 	}
+
+	const isAdmin = hasPermission(ctx, 'instance_admin');
+	const singleOrg = getTenancy() === 'single';
 
 	let rows: ProjectRow[] = [];
 
 	try {
-		const { projects: visible } = await resolveAccessibleProjects(
-			ctx,
-			accessDepsFromConfig(locals.providers)
+		const deps = accessDepsFromConfig(locals.providers);
+		const access = await resolveAccessibleProjects(ctx, deps);
+		// With several orgs a platform project belongs to none of them, whoever hosts
+		// it, so it is listed on `/admin/projects` instead.
+		const inOrg = access.projects.filter((p) =>
+			p.visibility === 'platform' ? singleOrg : p.orgId === orgId
 		);
-		const inOrg = visible.filter((p) => p.orgId === orgId);
 		const store = getProjectProvider();
 		// Counting members of a project the caller can already view is a
 		// leadership read, not a second visibility decision — the filter
@@ -50,10 +58,24 @@ export const load: PageServerLoad = async ({ locals }) => {
 				inOrg.map((p) => p.id)
 			)
 			.catch(() => new Map<string, number>());
-		rows = inOrg.map((project) => ({ ...project, memberCount: counts.get(project.id) ?? 0 }));
+		rows = inOrg.map((project) => ({
+			...project,
+			memberCount: counts.get(project.id) ?? 0,
+			canManage:
+				isAdmin ||
+				canManage(
+					projectAccessInputFromRowsWith({ deps }, ctx, project, {
+						member: access.memberByProjectId.get(project.id) ?? null
+					})
+				)
+		}));
 	} catch {
 		// non-fatal — show empty
 	}
 
-	return { projects: rows, canCreate: true };
+	return {
+		projects: rows,
+		canCreate: true,
+		canCreatePlatform: singleOrg && isAdmin && flag('ENABLE_PLATFORM_PROJECTS')
+	};
 };

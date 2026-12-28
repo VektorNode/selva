@@ -22,7 +22,6 @@ export function singleOrgNavItems(): NavLink[] {
 		mayHoldApiTokens: !!ctx?.mayHoldApiTokens,
 		enableSharing: !!flags.enableSharing,
 		auditAvailable: !!flags.audit,
-		platformProjectsEnabled: !!flags.platformProjects,
 		groupsAvailable: !!flags.groups,
 		directoryAvailable: !!flags.directory
 	});

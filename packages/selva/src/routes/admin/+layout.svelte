@@ -47,7 +47,7 @@
 			},
 			{
 				href: '/admin/projects',
-				label: 'Projects',
+				label: 'Platform projects',
 				icon: Folders,
 				match: 'prefix' as const,
 				show: can('instance_admin') && data.platformProjectsEnabled

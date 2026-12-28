@@ -2,7 +2,12 @@ import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import type { Organization, Project } from '@selvajs/platform';
 import { hasPermission, SYSTEM_CONTEXT } from '@selvajs/platform';
-import { flag, getOrganizationProvider, getProjectProvider } from '#lib/server/providers.server.js';
+import {
+	flag,
+	getOrganizationProvider,
+	getProjectProvider,
+	getTenancy
+} from '#lib/server/providers.server.js';
 
 export interface PlatformProjectRow extends Project {
 	hostOrgName: string;
@@ -19,6 +24,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 	if (!ctx) redirect(303, '/login');
 	if (!hasPermission(ctx, 'instance_admin')) redirect(303, '/admin');
 	if (!flag('ENABLE_PLATFORM_PROJECTS')) throw error(404, 'Not found');
+	// One org: its project list already holds the platform projects.
+	if (getTenancy() === 'single') redirect(303, '/team/projects');
 
 	const orgs = getOrganizationProvider();
 	const projects = getProjectProvider();

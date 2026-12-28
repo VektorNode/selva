@@ -6,6 +6,8 @@
 		label: string;
 		icon?: Component;
 		match?: 'exact' | 'prefix';
+		/** Further path prefixes that mark the item active, for a section whose pages live elsewhere. */
+		alsoActive?: string[];
 		badge?: string | number;
 	}
 </script>
@@ -41,6 +43,7 @@
 
 	function isActive(item: SideNavItem): boolean {
 		const path = page.url.pathname;
+		if (item.alsoActive?.some((prefix) => path.startsWith(prefix))) return true;
 		if (item.match === 'prefix') return path.startsWith(item.href);
 		return path === item.href;
 	}

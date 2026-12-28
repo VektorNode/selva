@@ -6,7 +6,6 @@ import {
 	Settings,
 	Gauge,
 	FolderKanban,
-	Folders,
 	RotateCcw,
 	Server,
 	Link2,
@@ -122,7 +121,6 @@ export interface SettingsNavInput {
 	mayHoldApiTokens: boolean;
 	enableSharing: boolean;
 	auditAvailable: boolean;
-	platformProjectsEnabled: boolean;
 	/** The data provider stores groups. */
 	groupsAvailable?: boolean;
 	/** The auth provider reads a directory (Entra). */
@@ -180,14 +178,8 @@ export function singleOrgSettingsNav(input: SettingsNavInput): NavLink[] {
 			label: 'Projects',
 			icon: FolderKanban,
 			match: 'prefix',
+			alsoActive: ['/admin/projects'],
 			show: has('manage_projects')
-		},
-		{
-			href: '/admin/projects',
-			label: 'Platform projects',
-			icon: Folders,
-			match: 'prefix',
-			show: isPlatformAdmin && input.platformProjectsEnabled
 		},
 		{
 			href: '/team/reclaim',

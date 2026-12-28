@@ -45,7 +45,6 @@ export const load: LayoutServerLoad = async (event) => {
 		tenancy: getTenancy(),
 		flags: {
 			enableSharing: flag('ENABLE_SHARING'),
-			platformProjects: flag('ENABLE_PLATFORM_PROJECTS'),
 			audit: getAuditQuery() !== null,
 			groups: !!getDataProvider().groups,
 			directory: !!getAuthProvider().directory
