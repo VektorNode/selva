@@ -94,7 +94,8 @@ export const load = (async ({ params, locals, request, url, depends }) => {
 			shareToken,
 			// The deadline this definition's compute server sets, so the browser's
 			// AbortController doesn't stop a solve the server would still finish.
-			solveDeadlineMs
+			solveDeadlineMs,
+			missingPlugins: loaded.version.inventorySummary?.missingPlugins ?? []
 		};
 	} catch (err) {
 		// Let HttpError (from error() calls) bubble up.

@@ -158,6 +158,7 @@
 	brandName={pageData.branding?.name}
 	homeUrl="/"
 	solveDeadlineMs={data.solveDeadlineMs}
+	missingPlugins={data.missingPlugins}
 	solveHold={readingSavedValues ? 'Reading saved values…' : undefined}
 	events={liveEvents ?? undefined}
 	{loadRhino}

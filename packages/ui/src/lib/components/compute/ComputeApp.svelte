@@ -16,11 +16,13 @@
 	import SolveMessages from './SolveMessages.svelte';
 	import type { ThreeViewer } from '@selvajs/visualization/render';
 	import { useSolveSession } from '../../compute/useSolveSession.svelte';
+	import { pluginsBehindMissingResults } from '../../compute/missing-plugins';
 	import { useFooterItem } from '../../composables/useFooterItem.svelte';
 	import { hexToOklch } from '../../utils/color';
 	import AppShell from '../layout/AppShell.svelte';
 	import AppLayout from './AppLayout.svelte';
 	import { type ViewerConfig } from '../viewer/Viewer.svelte';
+	import Callout from '../primitives/Callout.svelte';
 	import StateDisplay from '../primitives/StateDisplay.svelte';
 	import { setClientSlot, type ClientSlot } from '../../contexts/clientSlotContext.svelte';
 	import { setDeferredFilesContext } from '../../contexts/deferredFilesContext.svelte';
@@ -74,6 +76,12 @@
 		 * text, and every solve waits until it clears (`SolveSession.hold`).
 		 */
 		solveHold?: string;
+		/**
+		 * Plugins the definition needs that the Compute server lacked when the file was last checked
+		 * (`InventorySummary.missingPlugins`). Named in a notice when a solve comes back without
+		 * results because of them; a solve that returns everything shows nothing.
+		 */
+		missingPlugins?: string[];
 		/**
 		 * Live events for the solves this app runs (`createSolveEventStream`). Pair it with
 		 * `streamId` on the `createComputeFetchSolveFn` that backs `onSolve`, or the server has
@@ -162,6 +170,7 @@
 		footerText,
 		solveDeadlineMs,
 		solveHold,
+		missingPlugins = [],
 		events,
 		footerComponent,
 		footerComponentProps,
@@ -348,6 +357,17 @@
 			? [{ level: 'error', message: session.error }, ...session.diagnostics]
 			: session.diagnostics
 	);
+
+	const absentPlugins = $derived(
+		schema
+			? pluginsBehindMissingResults({
+					schema,
+					missingPlugins,
+					diagnostics: session.diagnostics,
+					result: session.lastResult
+				})
+			: null
+	);
 </script>
 
 <div class="contents" style:--primary={primaryOverride}>
@@ -377,6 +397,13 @@
 				<StateDisplay type="loading" size="large" message={t.loadingSchema} />
 			</div>
 		{:else}
+			{#if absentPlugins}
+				<Callout tone="warning" title={t.missingPluginsTitle} class="m-3 shrink-0">
+					{absentPlugins.length > 0
+						? formatMessage(t.missingPluginsNamed, { plugins: absentPlugins.join(', ') })
+						: t.missingPluginsUnnamed}
+				</Callout>
+			{/if}
 			{#key definitionKey}
 				<AppLayout
 					{schema}
