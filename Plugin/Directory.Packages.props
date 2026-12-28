@@ -50,7 +50,7 @@
 		<PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="8.0.0"/>
 		<!-- Not shipped: lifts PDFsharp's transitive 8.0.1 (two advisories) to a patched release.
 		     See the reference in Selva.Drawing.csproj. -->
-		<PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.14"/>
+		<PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16"/>
 		<PackageVersion Include="ILRepack.Lib.MSBuild.Task" Version="2.0.34"/>
 
 		<!-- Selva.App only: the window the app shows its pages in. -->
