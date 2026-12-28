@@ -32,7 +32,7 @@ test('a behind database with a current provider skips the provider install', () 
 	});
 	assert.equal(r.severity, 'red');
 	assert.doesNotMatch(r.line, /npm install/);
-	assert.match(r.line, /npx selva-supabase && npx supabase db push/);
+	assert.match(r.line, /npx selva-supabase && npx supabase db push --linked/);
 });
 
 test('a current database with a stale provider warns about the next upgrade', () => {

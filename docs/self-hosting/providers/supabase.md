@@ -46,8 +46,10 @@ Selecting a Supabase provider makes the scaffold depend on `@selvajs/supabase-pr
 ```bash
 npx selva-supabase                   # copies into ./supabase/migrations
 npx supabase link --project-ref <your-ref>
-npx supabase db push
+npx supabase db push --linked
 ```
+
+Keep `--linked`. From Supabase CLI 3, a bare `db push` migrates a local stack and never touches your project. Version 3 also asks before changing a hosted project, and pressing Enter means no: type `y`, or pass `--yes` in a script.
 
 Substitute your own project ref for `<your-ref>`: the shell reads angle brackets as redirection and fails on them.
 
@@ -159,7 +161,7 @@ The migration SQL ships inside `@selvajs/supabase-provider`, so the newer provid
 ```bash
 npm install --prefer-online @selvajs/supabase-provider@latest
 npx selva-supabase
-npx supabase db push
+npx supabase db push --linked
 ```
 
 On the beta channel, install `@selvajs/supabase-provider@beta` instead. `latest` is the stable line and ships none of the beta's migrations.

@@ -87,7 +87,7 @@ function migrateSteps(tag, providerBehind) {
 	return [
 		...(providerBehind ? [`npm install --prefer-online @selvajs/supabase-provider@${tag}`] : []),
 		'npx selva-supabase',
-		'npx supabase db push'
+		'npx supabase db push --linked'
 	].join(' && ');
 }
 

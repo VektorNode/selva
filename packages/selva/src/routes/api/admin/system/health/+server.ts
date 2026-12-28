@@ -124,7 +124,7 @@ function schemaVersionCheck(report: SchemaVersionReport | null): HealthCheck {
 			status: 'degraded',
 			summary: report.message,
 			remediation:
-				'Sync the provider migrations into your Supabase project and run `npx supabase db push`.'
+				'Sync the provider migrations into your Supabase project and run `npx supabase db push --linked`.'
 		};
 	}
 
@@ -143,7 +143,7 @@ function schemaVersionCheck(report: SchemaVersionReport | null): HealthCheck {
 			report.message ??
 			`Database migration head ${report.actual ?? 'unavailable'} is behind the app's expected ${report.expected}.`,
 		remediation:
-			'Sync the provider migrations into your Supabase project and run `npx supabase db push`, ' +
+			'Sync the provider migrations into your Supabase project and run `npx supabase db push --linked`, ' +
 			'then restart the app. `selva doctor` runs the same check from the CLI.'
 	};
 }

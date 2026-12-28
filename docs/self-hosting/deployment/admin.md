@@ -79,7 +79,7 @@ Paged, read-only log with actor and target names. Filter by event type, actor an
 
 Create cross-org projects and manage their grants. Rules: [Project scope](../concepts/permissions.md#project-scope).
 
-On Supabase, apply migration `20261117200000` (`npx selva-supabase`, then `npx supabase db push`) before turning the flag on.
+On Supabase, apply migration `20261117200000` (`npx selva-supabase`, then `npx supabase db push --linked`) before turning the flag on.
 
 ## Next
 
