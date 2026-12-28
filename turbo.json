@@ -70,14 +70,11 @@
 				"$TURBO_ROOT$/packages/schemas/fixtures/**"
 			]
 		},
+		"@selvajs/cli#build": {
+			"cache": false
+		},
 		"@selvajs/cli#test": {
-			"dependsOn": ["^build"],
-			"outputs": [],
-			"inputs": [
-				"src/**",
-				"bin/**",
-				"$TURBO_ROOT$/packages/server/src/ops/__tests__/deployment-config-fixtures.js"
-			]
+			"cache": false
 		},
 		"@selvajs/config#test": {
 			"dependsOn": ["^build"],

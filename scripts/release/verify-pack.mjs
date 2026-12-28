@@ -87,6 +87,9 @@ function verify(pkg, entries) {
 		})
 	);
 	const problems = [];
+	if (pkg.name === '@selvajs/cli' && !entries.includes('dist/entra.js')) {
+		problems.push('missing Entra command bundle: dist/entra.js');
+	}
 
 	// (1) Every resolving target ships.
 	const targets = [];

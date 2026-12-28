@@ -15,7 +15,7 @@ import { stillAnswering } from './pm2.js';
 // The break-glass admin skips Entra's MFA, so its password carries the account alone.
 const MIN_PASSWORD_LENGTH = 15;
 
-const loadCores = () => import('../generated/entra.js');
+const loadCores = () => import('../../dist/entra.js');
 
 /** Why this deployment can't run the commands now, or null. */
 export async function refusal(env, probe = fetch) {
