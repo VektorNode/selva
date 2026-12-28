@@ -3,7 +3,7 @@
  *
  * Rhino Compute branches serialize the same field in different casings. mcneel 8.x/9.x send the IO
  * schema PascalCase (`ParamType`, `Default`, `InnerTree`): those C# classes carry no
- * `[JsonProperty]`. The VektorNode fork sends camelCase, except inside the `default` DataTree
+ * `[JsonProperty]`. The Selva compute fork sends camelCase, except inside the `default` DataTree
  * (`ParamName`, `InnerTree`), an external type it can't attribute. So one response can mix casings.
  * Read the fields you need through here and leave the rest verbatim: rewriting every key corrupts
  * user-authored ones such as value-list labels.

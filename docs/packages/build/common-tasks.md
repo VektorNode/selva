@@ -115,7 +115,7 @@ await scheduler.solve(definition, inputs);
 
 ## Download file outputs
 
-Needs the Selva plugin and the VektorNode fork.
+Needs the Selva plugin and the Selva compute fork.
 
 ```ts
 import { downloadFileDataByRoot } from '@selvajs/compute/core';

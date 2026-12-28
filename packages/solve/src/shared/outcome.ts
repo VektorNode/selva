@@ -1,6 +1,6 @@
 // The one place a solve's verdict becomes a `SolveResult`. The plugin decides the verdict
 // (`SolveOutcome`: diagnostics, blocked, aborted) once, and both transports carry it: the local
-// `outputs` envelope and the VektorNode fork's `selva` block. Each driver decodes it here, so a
+// `outputs` envelope and the Selva compute fork's `selva` block. Each driver decodes it here, so a
 // rule about what a verdict means is written once rather than once per transport.
 //
 // A Compute response without a `selva` block (stock server, older plugin) falls back to

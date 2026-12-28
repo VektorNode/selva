@@ -1,12 +1,12 @@
 // Selva's Rhino.Compute server, run in Docker on this machine: the same image, Selva build,
-// Yak packages and limits `pnpm run compute:deploy` ships to the GCP VM.
+// Yak packages and limits `pnpm run compute:deploy` ships to the server.
 //
 //   pnpm compute:local [up|status|logs|down] [--no-build] [--fresh] [--branch <name>] [--local]
 //
-// Settings come from vektornode-infra/servers/selva-gcp/.env (SERVER_<NAME> over <NAME>, as
-// deploy-server.sh reads them), else its .env.example; its relative paths are relative to that
-// folder. vektornode-infra sits next to this repo (override with VEKTORNODE_INFRA). The image is built from compute.rhino3d's pushed branch on
-// GitHub, as on the server; `--local` rebuilds Compute over it from the checkout's working tree.
+// Settings come from COMPUTE_SERVER_DIR, the folder with the server's server.env or .env
+// (SERVER_<NAME> over <NAME>), else its .env.example; relative paths in it are relative to that
+// folder. The image is built from compute.rhino3d's pushed branch on GitHub, as on the server;
+// `--local` rebuilds Compute over it from the checkout's working tree.
 
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -18,18 +18,14 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..',
 const workDir = path.join(rootDir, '.selva-data', 'compute-local');
 const setupDir = path.join(workDir, 'setup');
 const computeRepo = path.resolve(rootDir, process.env.COMPUTE_REPO ?? '../compute.rhino3d');
-const serverDir = path.resolve(
-	rootDir,
-	process.env.VEKTORNODE_INFRA ?? '../vektornode-infra',
-	'servers',
-	'selva-gcp'
-);
+const serverDir =
+	process.env.COMPUTE_SERVER_DIR && path.resolve(rootDir, process.env.COMPUTE_SERVER_DIR);
 
 // Its own name and port, so it never replaces another local Compute (rhino-compute-x9 on 6500).
 const CONTAINER = 'selva-compute-local';
 const PORT = process.env.SELVA_COMPUTE_LOCAL_PORT ?? '6510';
 
-// The GCP VM is an e2-standard-2: 2 vCPUs. Pinned rather than capped: `--cpus 2` only limits CPU
+// The server has 2 vCPUs. Pinned rather than capped: `--cpus 2` only limits CPU
 // time, so Rhino still sees every host core and its core-hour billing counts them all.
 const MACHINE_CPUSET = '0-1';
 
@@ -51,7 +47,7 @@ const SETUP_FILES = [
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
 const branchAt = args.indexOf('--branch');
-// What the GCP server builds: the Dockerfile's BRANCH default.
+// What the server builds: the Dockerfile's BRANCH default.
 const branch = branchAt >= 0 ? args[branchAt + 1] : '9.x.selva';
 const command =
 	args.find((a, i) => !a.startsWith('--') && (branchAt < 0 || i !== branchAt + 1)) ?? 'up';
@@ -88,9 +84,11 @@ function resolveRef(value) {
 
 // server.env is committed with secrets as 1Password references; .env is the older plain form.
 function serverSettings() {
-	const file = ['server.env', '.env', '.env.example']
-		.map((f) => path.join(serverDir, f))
-		.find((f) => fs.existsSync(f));
+	const file =
+		serverDir &&
+		['server.env', '.env', '.env.example']
+			.map((f) => path.join(serverDir, f))
+			.find((f) => fs.existsSync(f));
 	const env = readEnvFile(file);
 	const value = (name) => resolveRef(env[`SERVER_${name}`] || env[name] || '');
 	return { file, env, value };
@@ -249,6 +247,12 @@ function buildFromCheckout() {
 
 function up() {
 	const settings = serverSettings();
+	if (!serverDir || !settings.file) {
+		console.error(
+			"Set COMPUTE_SERVER_DIR to the folder with the Compute server's server.env, .env or .env.example."
+		);
+		process.exit(1);
+	}
 	const token = rhinoToken(settings);
 	if (!token) {
 		console.error(

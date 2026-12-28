@@ -70,7 +70,7 @@ The CLI released with 4.20.0 misses `COMPUTE_CACHE_ERRORED_SOLVES`: it reports i
 
 ### Compute limits come from the compute server
 
-Selva no longer sets a solve's deadline or decides whether to reuse the definition Rhino.Compute already holds. It asks each compute server (`GET /limits`, an endpoint the VektorNode fork added) and shows the answer on `/admin/compute`.
+Selva no longer sets a solve's deadline or decides whether to reuse the definition Rhino.Compute already holds. It asks each compute server (`GET /limits`, an endpoint the Selva compute fork added) and shows the answer on `/admin/compute`.
 
 - **Server that reports `/limits`** (a current fork build): the deadline is its `--timeout` plus 5 s, capped at one hour, and the cached definition is reused.
 - **Server that doesn't** (McNeel's stock build, older fork builds): the deadline is 100 s, and Selva **re-uploads the `.gh` on every solve**, which 4.19 did not do by default. Large definitions get slower. Update the fork to fix it.

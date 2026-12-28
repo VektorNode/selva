@@ -71,6 +71,6 @@ Both identify a definition by its content, or by its `key` for a `DefinitionRef`
 
 The server URL and API key you give the client are visible to every visitor. Call Compute from your backend or a proxy. The server must also allow CORS, which stock Rhino.Compute doesn't (see the package README). `suppressBrowserWarning` silences the browser warning.
 
-## What needs the VektorNode fork
+## What needs the Selva compute fork
 
-Plain solving works with stock Rhino.Compute. Input groups, input ids, file outputs and block instances need the [VektorNode fork](https://github.com/VektorNode/compute.rhino3d), and some also need the Selva plugin. The API reference marks each one.
+Plain solving works with stock Rhino.Compute. Input groups, input ids, file outputs and block instances need the [Selva compute fork](https://github.com/VektorNode/compute.rhino3d), and some also need the Selva plugin. The API reference marks each one.

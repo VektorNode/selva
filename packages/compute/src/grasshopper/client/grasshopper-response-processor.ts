@@ -23,7 +23,7 @@ export default class GrasshopperResponseProcessor {
 	 * Extract all values in the response.
 	 *
 	 * @typeParam T - Expected structure of the return value. Defaults to a simple key/value map. (later cast as needed)
-	 * @param byId - Key by parameter ID instead of name. Requires the VektorNode rhino.compute branch.
+	 * @param byId - Key by parameter ID instead of name. Requires the Selva rhino.compute branch.
 	 * @param options - Controls parsing behavior such as Rhino geometry decoding.
 	 * @returns Parsed Grasshopper output values.
 	 *
@@ -48,7 +48,7 @@ export default class GrasshopperResponseProcessor {
 	 * @param options - Parsing configuration (e.g. disable parsing or enable Rhino).
 	 * @returns Single parsed value, array of values, or undefined if the parameter is absent.
 	 *
-	 * `byId` requires the VektorNode rhino.compute branch.
+	 * `byId` requires the Selva rhino.compute branch.
 	 *
 	 * @example
 	 * ```ts

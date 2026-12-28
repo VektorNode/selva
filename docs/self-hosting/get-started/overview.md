@@ -13,7 +13,7 @@ To try it first, [Local Dev Setup](./quick-start.md) runs the app on your laptop
 
 ## 1. Rhino.Compute
 
-Install the [VektorNode fork](https://github.com/VektorNode/compute.rhino3d), Selva, and your definitions' plugins, the last two **under the `rhino.compute` account**. See [Rhino Compute Setup](./rhino-compute.md).
+Install the [Selva compute fork](https://github.com/VektorNode/compute.rhino3d), Selva, and your definitions' plugins, the last two **under the `rhino.compute` account**. See [Rhino Compute Setup](./rhino-compute.md).
 
 ## 2. Plugin + schema
 

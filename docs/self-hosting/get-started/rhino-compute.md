@@ -2,7 +2,7 @@
 title: Rhino Compute Setup
 order: 2
 published: true
-description: 'Stand up the headless Rhino that solves your definitions, using the VektorNode fork.'
+description: 'Stand up the headless Rhino that solves your definitions, using the Selva compute fork.'
 ---
 
 # Rhino Compute Setup
@@ -13,7 +13,7 @@ The headless Rhino that solves definitions, on a Windows machine separate from t
 
 2. **Install Rhino Compute** with the [Deploy to IIS guide](https://developer.rhino3d.com/guides/compute/deploy-to-iis/).
 
-3. **Install the VektorNode fork**, which adds block instances. In PowerShell as Administrator:
+3. **Install the Selva compute fork**, which adds block instances. In PowerShell as Administrator:
 
    ```powershell
    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12

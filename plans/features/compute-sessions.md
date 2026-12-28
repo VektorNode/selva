@@ -4,7 +4,7 @@
 tuning it. Sections 3 and the 8.x backport are not started.
 
 Scope: several people solving the same definition on one Rhino.Compute at the same time, and how
-each of them keeps a warm document. Spans the VektorNode `compute.rhino3d` fork (proxy routing,
+each of them keeps a warm document. Spans the Selva `compute.rhino3d` fork (proxy routing,
 the child's document pool) and Selva (who the caller is). The proxy half is
 VektorNode/compute.rhino3d#23.
 

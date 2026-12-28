@@ -90,8 +90,8 @@ person's first Microsoft sign-in lands on their old account.
 
 ## Compute
 
-Same image as the server (pushed `9.x.selva`), your Release Selva build, limits from
-`vektornode-infra/servers/selva-gcp/.env`. Local: 2 cores, children exit after 60 s idle. Key in
+Same image as the server (pushed `9.x.selva`), your Release Selva build, limits from the
+server's `.env` in `COMPUTE_SERVER_DIR` (required). Local: 2 cores, children exit after 60 s idle. Key in
 `.selva-data/compute-local/compute-key`.
 
 ```bash

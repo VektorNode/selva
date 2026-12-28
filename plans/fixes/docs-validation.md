@@ -30,7 +30,7 @@ non-confirmed claims, so the 1-in-5 sample of CONFIRMED rows was not drawn.
 
 **Not verified.**
 
-- Anything inside the VektorNode Compute fork (header collisions, a pre-solve hook,
+- Anything inside the Selva Compute fork (header collisions, a pre-solve hook,
   `RHINO_COMPUTE_ABORT_ON_HANGUP`). Its source is not in the tree.
 - Vendor behaviour: Entra portal steps, oauth2-proxy options, Supabase dashboard labels and GoTrue
   `.RedirectTo` contents, Rhino 9 on Linux, core-hour billing.

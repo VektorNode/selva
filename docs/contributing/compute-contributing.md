@@ -26,11 +26,11 @@ Callers branch on `err.code`, so pick the closest existing code before adding on
 
 ## Feature dependencies
 
-If a feature needs Selva plugin components or the VektorNode compute fork, say so in the docstring:
+If a feature needs Selva plugin components or the Selva compute fork, say so in the docstring:
 
 ```typescript
 /**
- * **Requires:** Selva Display component in Grasshopper + the VektorNode compute fork.
+ * **Requires:** Selva Display component in Grasshopper + the Selva compute fork.
  */
 ```
 
