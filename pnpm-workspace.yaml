@@ -29,7 +29,7 @@ catalogs:
     bits-ui: ^2.24.1
     clsx: ^2.1.1
     eslint: ^10.17.0
-    fast-check: ^4.10.3
+    fast-check: ^5.0.1
     fflate: ^0.8.4
     jose: ^6.3.1
     lucide: ^1.94.0
