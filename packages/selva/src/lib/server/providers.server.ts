@@ -25,6 +25,7 @@ import { SentryErrorReporter } from '@selvajs/server/errors';
 import { SmtpNotificationProvider } from '@selvajs/server/notifications';
 import { ConsoleLogger, createLogger, renderThrown } from '@selvajs/server/logging';
 import { computeDebugMode } from '#lib/server/config/settings.js';
+import { installProcessErrorHooks } from '#lib/server/processErrors.js';
 
 // Provider wiring lives in `@selvajs/server/providers` (`createSelvaProviders`):
 // env-driven selection over the registry below, an external `selva.config.js`
@@ -290,36 +291,20 @@ if (env.SENTRY_DSN) {
 	});
 }
 
-// Process-level safety net. `handleError` only sees errors on the request
-// path; a rejected promise with no awaiter, or a throw outside any request,
-// bypasses it and would otherwise vanish. Report both, then let Node's
-// default behavior stand (logs uncaughtException and exits — we don't
-// swallow it and pretend the process is healthy). Guarded so repeated module
-// evaluation in dev/HMR doesn't stack duplicate listeners.
-const ERROR_HOOKS_FLAG = '__selvaProcessErrorHooksRegistered';
-if (!(globalThis as Record<string, unknown>)[ERROR_HOOKS_FLAG]) {
-	(globalThis as Record<string, unknown>)[ERROR_HOOKS_FLAG] = true;
-	process.on('unhandledRejection', (reason) => {
-		getLogger().error('Unhandled promise rejection', {
-			component: 'process',
-			origin: 'unhandledRejection',
-			err: renderThrown(reason)
-		});
-		getErrorReporter().capture(reason, { tags: { origin: 'unhandledRejection' } });
-	});
-	process.on('uncaughtException', (error) => {
-		// Also write straight to the console here: Node is about to exit, and a
-		// buffered/async log transport may never flush. The duplicate line is a
-		// cheap price for not losing the record that explains the crash.
-		// Rendered, not raw — handing the object to stdout would print whatever
-		// a provider adapter stashed on `cause` (connection details, sometimes a
-		// DSN) where pino's redaction never runs.
-		console.error('[uncaughtException]', renderThrown(error));
-		getLogger().error('Uncaught exception', {
-			component: 'process',
-			origin: 'uncaughtException',
-			err: renderThrown(error)
-		});
-		getErrorReporter().capture(error, { tags: { origin: 'uncaughtException' } });
-	});
-}
+// `handleError` only sees errors on the request path; these catch the rest.
+installProcessErrorHooks({
+	report(origin, error) {
+		// Rendered, not raw: handing the object to stdout would print whatever a provider
+		// adapter stashed on `cause` (connection details, sometimes a DSN) where pino's
+		// redaction never runs.
+		const err = renderThrown(error);
+		// Also straight to the console before an exit, in case the log transport never flushes.
+		if (origin === 'uncaughtException') console.error('[uncaughtException]', err);
+		getLogger().error(
+			origin === 'uncaughtException' ? 'Uncaught exception' : 'Unhandled promise rejection',
+			{ component: 'process', origin, err }
+		);
+		getErrorReporter().capture(error, { tags: { origin } });
+	},
+	flush: async (timeoutMs) => getErrorReporter().flush?.(timeoutMs)
+});

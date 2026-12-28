@@ -36,6 +36,12 @@ export interface IErrorReporter {
 	 * defensively.
 	 */
 	capture(error: unknown, context?: ErrorContext): void;
+
+	/**
+	 * Resolve once captured reports are sent, or after `timeoutMs`. Called before the process
+	 * exits on a crash; a reporter that sends synchronously can leave it out.
+	 */
+	flush?(timeoutMs: number): Promise<void>;
 }
 
 /**
