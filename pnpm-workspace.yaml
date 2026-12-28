@@ -14,7 +14,7 @@ catalogs:
     '@modelcontextprotocol/ext-apps': ^2.2.0
     '@playwright/test': ^1.66.1
     '@supabase/supabase-js': ^2.120.1
-    '@sveltejs/adapter-auto': ^8.0.0
+    '@sveltejs/adapter-auto': ^10.0.0
     '@sveltejs/adapter-node': ^6.0.7
     '@sveltejs/adapter-static': ^4.0.1
     '@sveltejs/kit': 3.5.3
@@ -34,7 +34,7 @@ catalogs:
     jose: ^6.3.1
     lucide: ^1.94.0
     mode-watcher: ^1.1.0
-    nodemailer: ^10.6.7
+    nodemailer: ^11.1.0
     playwright-core: ^1.66.1
     prettier: ^3.10.3
     rhino3dm: 8.35.0
@@ -45,7 +45,7 @@ catalogs:
     svelte-check: ^4.8.1
     svelte-sonner: ^1.2.3
     tailwind-merge: ^3.7.3
-    tailwind-variants: ^3.3.1
+    tailwind-variants: ^4.1.0
     tailwindcss: ^4.3.5
     three: ^0.187.0
     three-mesh-bvh: ^0.10.1

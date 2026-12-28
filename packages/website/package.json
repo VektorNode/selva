@@ -27,7 +27,7 @@
 		"@sveltejs/vite-plugin-svelte": "catalog:",
 		"@tailwindcss/typography": "^0.5.20",
 		"@tailwindcss/vite": "catalog:",
-		"firebase-tools": "^15.37.0",
+		"firebase-tools": "^16.0.1",
 		"hast-util-to-html": "^9.0.7",
 		"mdsvex": "^0.12.8",
 		"playwright": "^1.66.1",
