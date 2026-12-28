@@ -1,5 +1,13 @@
 # @selvajs/ui
 
+## 7.2.0-beta.2
+
+### Minor Changes
+
+- 5394346: Accept `tailwind-variants` 4 next to 3.3 in `@selvajs/ui`, and update Selva to `tailwind-variants` 4 and `nodemailer` 11.
+
+  `nodemailer` 11 refuses malformed addresses it used to repair. If mail stops sending with `EENVELOPE`, check that `SMTP_FROM` is a plain address or `Name <address>`.
+
 ## 7.1.2-beta.1
 
 ### Patch Changes

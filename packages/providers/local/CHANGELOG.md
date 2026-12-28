@@ -1,5 +1,12 @@
 # @selvajs/local-provider
 
+## 0.18.1-beta.1
+
+### Patch Changes
+
+- Updated dependencies [b83e0eb]
+  - @selvajs/platform@1.3.0-beta.1
+
 ## 0.18.1-beta.0
 
 ### Patch Changes

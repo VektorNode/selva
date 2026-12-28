@@ -1,5 +1,12 @@
 # @selvajs/cli
 
+## 4.23.0-beta.2
+
+### Patch Changes
+
+- bbd07af: Generate the Entra CLI bundle during packaging so migration and recovery commands ship with the bundle built from the release source.
+- 121b77b: Tell operators to run `npx supabase db push --linked`. From Supabase CLI 3 a bare `db push` migrates the local stack and leaves the hosted project untouched. `--linked` targets the hosted project on versions 2 and 3.
+
 ## 4.23.0-beta.1
 
 No changes in this release.

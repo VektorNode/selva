@@ -1,5 +1,22 @@
 # @selvajs/selva
 
+## 4.23.0-beta.2
+
+### Minor Changes
+
+- 5394346: Accept `tailwind-variants` 4 next to 3.3 in `@selvajs/ui`, and update Selva to `tailwind-variants` 4 and `nodemailer` 11.
+
+  `nodemailer` 11 refuses malformed addresses it used to repair. If mail stops sending with `EENVELOPE`, check that `SMTP_FROM` is a plain address or `Name <address>`.
+
+### Patch Changes
+
+- b83e0eb: A crashed server exits again, so pm2 restarts it. Selva's own `uncaughtException` listener had turned off Node's exit, and the process kept serving requests in an unknown state. The error is logged first and has up to 2 seconds to reach Sentry. An unhandled promise rejection is still only logged and reported.
+
+  `@selvajs/platform`: `IErrorReporter` gains an optional `flush(timeoutMs)`. `@selvajs/server`: `SentryErrorReporter` implements it.
+
+- bbd07af: Generate the Entra CLI bundle during packaging so migration and recovery commands ship with the bundle built from the release source.
+- 121b77b: Tell operators to run `npx supabase db push --linked`. From Supabase CLI 3 a bare `db push` migrates the local stack and leaves the hosted project untouched. `--linked` targets the hosted project on versions 2 and 3.
+
 ## 4.23.0-beta.1
 
 ### Patch Changes
