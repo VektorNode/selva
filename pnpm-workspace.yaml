@@ -94,6 +94,7 @@ overrides:
   # js-yaml 4.x below 4.3.2 has the merge-key CPU advisories. Same major as every
   # parent's range (json-schema-ref-parser ^4.1.0; pm2 7.1.2 pins 4.3.2 itself).
   js-yaml@>=4.0.0 <4.3.2: ^4.3.2
+  semver@>=7.0.0 <7.8.6: ^7.8.6
 
 peerDependencyRules:
   allowedVersions:
