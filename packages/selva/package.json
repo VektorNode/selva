@@ -53,7 +53,7 @@
 	},
 	"dependencies": {
 		"@lucide/svelte": "catalog:",
-		"@opentelemetry/api": "~1.9.0",
+		"@opentelemetry/api": "~1.10.0",
 		"@supabase/supabase-js": "catalog:",
 		"@sveltejs/kit": "catalog:",
 		"bits-ui": "catalog:",
@@ -70,7 +70,7 @@
 		"zod": "catalog:"
 	},
 	"optionalDependencies": {
-		"@sentry/node": "^11.28.0"
+		"@sentry/node": "^11.29.0"
 	},
 	"devDependencies": {
 		"@playwright/test": "catalog:",
