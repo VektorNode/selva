@@ -36,3 +36,5 @@ Needs Rhino 9 with Selva installed, driven through Rhino MCP (`run_csharp`), and
 `Gh.g.cs` holds typed wrappers for the components used here, so a wrong input name fails the build. After a plugin update, regenerate it in Rhino with the skill's `catalog.cs` and rebuild.
 
 Each definition stores its form (`FormLayout`) in the UI Bridge, so a rebuild keeps it.
+
+`FormLayout` doesn't carry **Solve in**. The pavilion is modelled in metres, so after rebuilding it, open the builder, set **Solve in** to Metres and save. Otherwise Selva shows it 1000 times too small.
