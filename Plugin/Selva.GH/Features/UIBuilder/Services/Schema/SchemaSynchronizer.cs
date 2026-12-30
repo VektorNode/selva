@@ -10,6 +10,7 @@ using Grasshopper.Kernel.Data;
 using Grasshopper.Kernel.Special;
 using Selva.Schema.Constants;
 using Selva.Schema.Models;
+using Selva.Schema.Services;
 using Selva.GH.Features.ComputeIO.Components;
 using Selva.GH.Features.UIBuilder.Helpers;
 using Selva.GH.Utilities.Helpers;
@@ -376,7 +377,7 @@ public class SchemaSynchronizer
             };
 
             PopulateInputDefault(param, ghParam, input);
-            ExtractTreeAccess(param, input);
+            input.TreeAccess = HasTreeAccess(param) ?? input.TreeAccess;
             ParameterTypeHelper.ExtractNumberParameterConstraints(param, ghParam, input);
             PopulateAcceptedFormats(param, input);
             if (input.Type == "geometry")
@@ -598,19 +599,17 @@ public class SchemaSynchronizer
         }
     }
 
-    private static void ExtractTreeAccess(IGH_ContextualParameter param, DiscoveredInput input)
+    // By reflection: IGH_ContextualParameter doesn't declare it, but Grasshopper's own getters and
+    // Selva's all have it. Null when a third-party one doesn't.
+    private static bool? HasTreeAccess(IGH_ContextualParameter param)
     {
         try
         {
-            var prop = param.GetType().GetProperty("TreeAccess");
-            if (prop != null)
-            {
-                input.TreeAccess = Convert.ToBoolean(prop.GetValue(param, null));
-            }
+            return param.GetType().GetProperty("TreeAccess")?.GetValue(param, null) as bool?;
         }
         catch
         {
-            // ignored
+            return null;
         }
     }
 
@@ -760,7 +759,7 @@ public class SchemaSynchronizer
         var existingIds = ResolveExistingIds(referencedIds, document);
         removedIds = PurgeStaleReferences(schema, existingIds);
         MergeDiscoveredInputs(schema, document);
-        SyncGeometryLimits(schema, document);
+        SyncInputLimits(schema, document);
         MergeDiscoveredPrintOutputs(schema, document);
         RestoreTombstonedLayout(schema);
 
@@ -875,8 +874,7 @@ public class SchemaSynchronizer
                 Id = docObj.InstanceGuid,
                 Nickname = docObj.NickName,
                 ParamType = ResolveParameterTypeName(param),
-                Description = param.Prompt ?? "",
-                InputStructure = "item"
+                Description = param.Prompt ?? ""
             });
 
             existingIds.Add(docObj.InstanceGuid);
@@ -884,13 +882,12 @@ public class SchemaSynchronizer
     }
 
     /// <summary>
-    ///     Copies each geometry input's type filter and AtMost from its param into the schema, on
-    ///     every validation and not only at discovery: Selva has the schema but not the canvas, and
-    ///     reads them to decide whether an input takes curves, and how many. They go stale between
-    ///     validations when the author changes the filter from the param's menu; the next save or
-    ///     canvas change brings them back in line.
+    ///     Copies what each input takes from its param into the schema: At Most, item/list/tree, and
+    ///     a geometry input's type filter. Runs on every validation and save, not only at discovery:
+    ///     Selva has the schema but not the canvas, and the author can change all three from the
+    ///     param's menu at any time.
     /// </summary>
-    private static void SyncGeometryLimits(UISchema schema, GH_Document document)
+    public static void SyncInputLimits(UISchema schema, GH_Document document)
     {
         if (document == null)
         {
@@ -899,17 +896,22 @@ public class SchemaSynchronizer
 
         foreach (var input in schema.Inputs)
         {
-            if (!GeometryParamTypes.Contains(input.ParamType) ||
-                document.FindObject(input.Id, false) is not IGH_ContextualParameter param)
+            // Null drops the key from the saved schema; the generated default is an empty list.
+            input.GeometryTypes = null;
+            input.AtMost = null;
+            input.InputStructure = null;
+
+            if (document.FindObject(input.Id, false) is not IGH_ContextualParameter param)
             {
-                // Null drops the key from the saved schema; the generated default is an empty list.
-                input.GeometryTypes = null;
-                input.AtMost = null;
                 continue;
             }
 
             input.AtMost = Math.Max(param.AtMost, 1);
-            input.GeometryTypes = input.ParamType == "geometry" ? GeometryFilter.KindsOf(param) : null;
+            input.InputStructure = InputStructureRule.Of(HasTreeAccess(param) == true, input.AtMost.Value);
+            if (input.ParamType == "geometry")
+            {
+                input.GeometryTypes = GeometryFilter.KindsOf(param);
+            }
         }
     }
 

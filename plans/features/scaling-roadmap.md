@@ -67,7 +67,7 @@ core-hour as scaling out and needs no routing work. Then, in this order:
   guid on the wire as `X-Selva-Definition`. The pointer cache is in-memory per instance and
   McNeel does not support cross-instance pointer reuse. When a home server saturates, spill to
   the least-loaded one: the client's transparent re-upload on `definition_not_cached`
-  (VektorNode fork) makes a spill cost one re-upload, not an error. ADR 0004 records
+  (Selva compute fork) makes a spill cost one re-upload, not an error. ADR 0004 records
   `hash(guid) mod poolSize`; once the pool can resize, use consistent or rendezvous hashing so a
   membership change doesn't remap every definition.
 - **Health eviction**: N failed probes take a server out of the routing set; the retry policy
@@ -93,7 +93,7 @@ unsupported and file I/O is 3dm-only. It would make autoscaling cheap and fast: 
 boot in seconds, and spot instances are viable behind a queue plus retries. Two Selva-specific
 blockers:
 
-1. The **VektorNode fork must be ported** to the 9.x/Linux branch for block-instance support.
+1. The **Selva compute fork must be ported** to the 9.x/Linux branch for block-instance support.
 2. Only yak packages marked `-any` install, so Selva's yak packaging needs verifying.
 
 Run a prototype spike now, since the fork port is the long-lead item either way, and build the

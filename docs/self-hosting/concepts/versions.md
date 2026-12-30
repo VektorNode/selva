@@ -57,7 +57,7 @@ stored: **Show code changes** reads both versions' files through Compute each ti
 
 Versions uploaded before this have nothing to compare with. **Read it now** reads a stored version
 through Compute, which also clears **needs <plugin>** once the plugin is installed. It needs the
-VektorNode Compute fork and Selva plugin from the same release; an older server leaves the section
+Selva Compute fork and Selva plugin from the same release; an older server leaves the section
 out.
 
 ## Release notes

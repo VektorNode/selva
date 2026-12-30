@@ -14,6 +14,8 @@ export {
 } from './schema-extraction.js';
 export type { Extraction, SchemaExtractionResult, UploadExtraction } from './schema-extraction.js';
 
+export { applySavedValues, savedValuesFromRecord, type SavedValues } from './saved-values.js';
+
 export {
 	createDefinitionLoader,
 	DefinitionLoadError,

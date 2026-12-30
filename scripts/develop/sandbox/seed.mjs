@@ -30,7 +30,7 @@ const examplesDir = path.join(rootDir, 'examples', 'definitions');
  * @param {{auth: string, tenancy: string}} opts.mix
  * @param {string} opts.hmacKey The instance's SELVA_HMAC_KEY, to claim it through /setup.
  * @param {string} opts.computeUrl `pnpm compute:local` as the app reaches it.
- * @param {string|null} opts.computeKey
+ * @param {string|null} opts.computeKey Null for a Compute that runs without one.
  * @param {(line: string) => void} [opts.log]
  */
 export async function seedCompany(opts) {
@@ -140,11 +140,6 @@ class Seeder {
 		const api = await this.s.as(this.admin);
 		const config = await api.json('/api/admin/compute');
 		if (config.servers.length > 0) return;
-		if (!this.computeKey) {
-			throw new Error(
-				'No Compute server is set and `pnpm compute:local` has not run: start it first.'
-			);
-		}
 		const id = randomUUID();
 		await api.json('/api/admin/compute', {
 			method: 'PUT',
@@ -154,7 +149,7 @@ class Seeder {
 						id,
 						label: 'Local Compute',
 						serverUrl: this.computeUrl,
-						apiKey: this.computeKey,
+						...(this.computeKey && { apiKey: this.computeKey }),
 						sharedWith: 'all'
 					}
 				],

@@ -1037,7 +1037,7 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
         {
             var persistence = _service?.PersistenceService ?? new SchemaArchiveSerializer(PluginVersion);
             var lastValues = _service?.ValueApplicator?.GetLastAppliedValues();
-            persistence.SerializeToArchive(writer, _embeddedSchema, lastValues);
+            persistence.SerializeToArchive(writer, SchemaForSave(), lastValues);
         }
         catch (Exception ex)
         {
@@ -1077,6 +1077,24 @@ public class GH_UIBuilderComponent : GH_Component, IDisposable
         }
 
         return base.Write(writer);
+    }
+
+    /// <summary>
+    ///     The schema with what each param takes right now, which the author may have changed from the
+    ///     param's menu. Set on a copy, because a silent change to the live schema would make
+    ///     Grasshopper reject an open editor's next save as stale.
+    /// </summary>
+    private UISchema SchemaForSave()
+    {
+        var document = OnPingDocument();
+        if (_embeddedSchema == null || document == null)
+        {
+            return _embeddedSchema;
+        }
+
+        var schema = LayoutSpec.Clone(_embeddedSchema);
+        SchemaSynchronizer.SyncInputLimits(schema, document);
+        return schema;
     }
 
     public override bool Read(GH_IReader reader)

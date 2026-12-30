@@ -17,7 +17,7 @@ import { meshCountForInput, startFakeCompute, type FakeCompute } from './helpers
 //
 // Compute is faked by default at the HTTP transport seam (helpers/fake-compute.ts)
 // so the suite is hermetic and CI-able. Point E2E_COMPUTE_URL (+ E2E_COMPUTE_KEY)
-// at a live Rhino.Compute (VektorNode fork) to run the same flow for real.
+// at a live Rhino.Compute (Selva compute fork) to run the same flow for real.
 //
 // "Rendered" is asserted through the viewer canvas's `data-mesh-count` — the live
 // count of decoded meshes in the scene — plus a visible, non-zero-sized canvas.

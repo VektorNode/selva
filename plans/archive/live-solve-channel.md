@@ -19,7 +19,7 @@ Companion: [solve-diagnostics.md](./solve-diagnostics.md) covers the message mod
 | Abort            | `RequestAbortSolution()`                                         | None                                                             |
 | Diagnostics      | Structured (`level`, `source`, `isGate`)                         | Flat strings; warnings only when `Config.Debug`; remarks dropped |
 
-Three facts about the Compute side decide the design (all in `compute.rhino3d`, the VektorNode fork):
+Three facts about the Compute side decide the design (all in `compute.rhino3d`, the Selva compute fork):
 
 1. **`rhino.compute` (the parent) buffers the whole child response** before forwarding a byte
    (`ReverseProxy.cs:447`, `ReadAsStringAsync`). Anything a child streams is flattened.

@@ -106,13 +106,29 @@ function diffInputs(before: UISchema, after: UISchema): SchemaChange[] {
 			changes.push(whole('input', 'added', id, label, 'notable'));
 			continue;
 		}
-		const found = compareInput(old, input, oldPlaced.get(id), newPlaced.get(id));
+		const found = [
+			...compareStructure(knownStructure(before, old), knownStructure(after, input)),
+			...compareInput(old, input, oldPlaced.get(id), newPlaced.get(id))
+		];
 		if (found.length > 0) changes.push(changed('input', id, label, found));
 	}
 	return changes;
 }
 
 type Finding = [SchemaChangeImpact, string];
+
+/**
+ * Undefined when the schema can't say. Plugins before 2.24.0 saved 'item' for a list or a tree too,
+ * so comparing theirs with a newer save would call an input nobody touched breaking.
+ */
+function knownStructure(schema: UISchema, input: SchemaInput): string | undefined {
+	const [major, minor] = (schema.schemaVersion ?? '').split('.').map(Number);
+	return major > 2 || (major === 2 && minor >= 24) ? input.inputStructure : undefined;
+}
+
+function compareStructure(a: string | undefined, b: string | undefined): Finding[] {
+	return a && b && a !== b ? [['breaking', `takes ${a} → ${b}`]] : [];
+}
 
 function compareInput(
 	a: SchemaInput,
@@ -122,9 +138,6 @@ function compareInput(
 ): Finding[] {
 	const found: Finding[] = [];
 	if (a.paramType !== b.paramType) found.push(['breaking', `type ${a.paramType} → ${b.paramType}`]);
-	const sa = a.inputStructure ?? 'item';
-	const sb = b.inputStructure ?? 'item';
-	if (sa !== sb) found.push(['breaking', `takes ${sa} → ${sb}`]);
 	if (!same(a.default, b.default)) {
 		found.push(['notable', `default ${show(a.default)} → ${show(b.default)}`]);
 	}
@@ -310,6 +323,14 @@ function diffSettings(before: UISchema, after: UISchema): SchemaChange[] {
 		'notable',
 		before.viewerOptions?.enableRemote ?? false,
 		after.viewerOptions?.enableRemote ?? false
+	);
+	// A schema without units solves in millimeters, so gaining 'Millimeters' changes nothing.
+	setting(
+		'modelUnits',
+		'Model units',
+		'notable',
+		before.modelUnits ?? 'Millimeters',
+		after.modelUnits ?? 'Millimeters'
 	);
 	setting('name', 'Name', 'cosmetic', before.name, after.name);
 	setting(

@@ -21,7 +21,9 @@ import {
 } from '@selvajs/compute/core';
 import {
 	stableStringify,
+	withModelUnits,
 	withSolveMode,
+	type RhinoModelUnit,
 	type SelvaEventTarget,
 	type SolveMode
 } from '@selvajs/compute/grasshopper';
@@ -138,6 +140,11 @@ export interface SolveEngineSolveArgs {
 	sessionId?: string;
 	/** Part of the coalesce key, so a download never joins a preview's flight. Omitted means full. */
 	solveMode?: SolveMode;
+	/**
+	 * `modelUnits` of the schema you stored. The document solves in them and the response names them,
+	 * which is what the viewer scales by. Omitted, Rhino.Compute solves in millimeters.
+	 */
+	modelUnits?: RhinoModelUnit;
 }
 
 export interface SolveEngineStats {
@@ -257,8 +264,12 @@ export class SolveEngine {
 		// that owner's Esc aborts the Grasshopper solve. Shared, one user's cancel would abort everyone
 		// who joined, and the joiners would get no progress events.
 		const live = args.selvaEvents ? `:live:${args.selvaEvents.solveId}` : '';
+		const solveKey = withSolveMode(
+			withModelUnits(stableStringify(inputTree), args.modelUnits),
+			args.solveMode
+		);
 		const flight = await this.singleFlight.run(
-			`${identity}:${args.server.id}:${this.clientGeneration(client)}:${withSolveMode(stableStringify(inputTree), args.solveMode)}${live}`,
+			`${identity}:${args.server.id}:${this.clientGeneration(client)}:${solveKey}${live}`,
 			(signal) =>
 				runSolvePipeline({
 					definitionSource,
@@ -268,6 +279,7 @@ export class SolveEngine {
 					selvaEvents: args.selvaEvents,
 					sessionId: args.sessionId,
 					solveMode: args.solveMode,
+					modelUnits: args.modelUnits,
 					...(args.definitionGuid && {
 						headers: { 'X-Selva-Definition': args.definitionGuid }
 					}),

@@ -123,6 +123,11 @@ export interface ViewerMessages {
 	lastSolveMessagesOne: string;
 	lastSolveMessagesOther: string;
 	messagesTitle: string;
+	/** Above the form, when components that didn't load on the Compute server left results empty. */
+	missingPluginsTitle: string;
+	/** `{plugins}` is replaced with the plugin names. */
+	missingPluginsNamed: string;
+	missingPluginsUnnamed: string;
 	/** `{name}` is replaced with the copyright holder, `{year}` with the current year. */
 	copyright: string;
 	close: string;
@@ -415,6 +420,11 @@ const en: ViewerMessages = {
 	lastSolveMessagesOne: '{count} message from the last solve',
 	lastSolveMessagesOther: '{count} messages from the last solve',
 	messagesTitle: 'Messages',
+	missingPluginsTitle: 'Some results are missing',
+	missingPluginsNamed:
+		'This definition needs plugins the Compute server does not have: {plugins}. Ask whoever runs this site to install them.',
+	missingPluginsUnnamed:
+		'The Compute server could not load some of this definition\u2019s components. The plugin they come from is missing or out of date there. Ask whoever runs this site to install it.',
 	copyright: 'by {name} © {year}',
 	close: 'Close',
 	toggleTheme: 'Toggle theme',
@@ -669,6 +679,11 @@ const de: ViewerMessages = {
 	lastSolveMessagesOne: '{count} Meldung der letzten Berechnung',
 	lastSolveMessagesOther: '{count} Meldungen der letzten Berechnung',
 	messagesTitle: 'Meldungen',
+	missingPluginsTitle: 'Einige Ergebnisse fehlen',
+	missingPluginsNamed:
+		'Diese Definition braucht Plugins, die auf dem Compute-Server fehlen: {plugins}. Bitte die Person, die diese Seite betreibt, sie zu installieren.',
+	missingPluginsUnnamed:
+		'Der Compute-Server konnte einige Komponenten dieser Definition nicht laden. Das zugehörige Plugin fehlt dort oder ist veraltet. Bitte die Person, die diese Seite betreibt, es zu installieren.',
 	copyright: 'von {name} © {year}',
 	close: 'Schliessen',
 	toggleTheme: 'Farbschema wechseln',

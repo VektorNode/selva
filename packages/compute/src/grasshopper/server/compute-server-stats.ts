@@ -14,7 +14,7 @@ export interface ServerVersion {
 	git_sha: string | null;
 }
 
-/** What `GET /limits` reports. Only the VektorNode fork answers it. */
+/** What `GET /limits` reports. Only the Selva compute fork answers it. */
 export interface ServerLimits {
 	/** Longest the server lets one request run (`RHINO_COMPUTE_TIMEOUT`, `--timeout`). */
 	timeoutSeconds: number;

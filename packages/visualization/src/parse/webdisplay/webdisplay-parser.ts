@@ -67,7 +67,7 @@ const warnedUnknownUnits = new Set<string>();
 
 /**
  * Extracts display meshes and items from a Grasshopper WebDisplay compute response: decompresses,
- * scales to meters, and optionally grounds them. Requires the VektorNode Rhino.Compute fork.
+ * scales to meters, and optionally grounds them. Requires the Selva Rhino.Compute fork.
  *
  * Synchronous internally (large batches block the UI for their duration); `async` only so the
  * shape can stay stable if parsing moves off-thread later.

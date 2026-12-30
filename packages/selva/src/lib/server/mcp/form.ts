@@ -75,14 +75,21 @@ function conditionText(
 	return `shown only when ${joined}`;
 }
 
+const NO_LIMIT = 2147483647;
+
+function structureText({ inputStructure, atMost }: SchemaInput): string {
+	if (inputStructure === 'tree') return ', takes a data tree';
+	if (inputStructure !== 'list') return '';
+	return atMost && atMost < NO_LIMIT ? `, takes a list of up to ${atMost}` : ', takes a list';
+}
+
 function inputLine(
 	{ input, item, label }: DescribedInput,
 	labelOf: (id: string) => string,
 	filledBy: (id: string) => string[]
 ): string {
 	const parts = [`- "${label}" (id ${input.id}): ${input.paramType}`];
-	if (input.inputStructure && input.inputStructure !== 'item')
-		parts.push(`, ${input.inputStructure} of them`);
+	parts.push(structureText(input));
 	if (item?.widgetType === 'number') {
 		const { minimum, maximum, stepSize } = item.config ?? {};
 		if (minimum !== undefined || maximum !== undefined)
@@ -248,9 +255,9 @@ export function resolveValues(
 // ============================================================================
 
 /**
- * One control per single-value input the view can edit, keyed by label as `selva_solve` takes
- * them, holding `given` where the model set it and the default otherwise. Geometry, files,
- * colours and lists stay as the definition has them.
+ * One control per input the view can edit, keyed by label as `selva_solve` takes them, holding
+ * `given` where the model set it and the default otherwise. Geometry, files, colours, and a number
+ * or text input holding several values stay as the definition has them.
  */
 export function viewInputs(
 	schema: UISchema,
@@ -260,10 +267,10 @@ export function viewInputs(
 	const inputs: ViewInput[] = [];
 	for (const d of describeInputs(schema)) {
 		const { input, item, label } = d;
-		if (input.inputStructure && input.inputStructure !== 'item') continue;
 		if (item?.visible === false) continue;
-		const value =
+		const held =
 			given[label] ?? given[input.nickname] ?? given[input.id] ?? (input.default as unknown);
+		const value = Array.isArray(held) && held.length === 1 ? (held[0] as unknown) : held;
 		const description = item?.description || input.description || undefined;
 		const computed = solved.get(input.id);
 		const options = computed ?? optionsOf(item);
@@ -279,6 +286,8 @@ export function viewInputs(
 			inputs.push({ name: label, kind: 'choice', options: names, value: name, description });
 			continue;
 		}
+		// A control holds one value, so solving from the view would send the rest away.
+		if (Array.isArray(value)) continue;
 		if (input.paramType === 'number' || input.paramType === 'integer') {
 			const config = item?.widgetType === 'number' ? item.config : undefined;
 			inputs.push({

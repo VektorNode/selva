@@ -1,3 +1,7 @@
+locals {
+  ssh_command = "gcloud compute ssh ${var.ssh_user}@${google_compute_instance.selva.name} --project ${var.project_id} --zone ${var.zone} --tunnel-through-iap"
+}
+
 output "static_ip" {
   description = "Static external IP reserved for the VM."
   value       = google_compute_address.selva.address
@@ -15,7 +19,7 @@ output "dns_instructions" {
 
 output "ssh_command" {
   description = "SSH command to connect to the VM"
-  value       = "ssh ${var.ssh_user}@${google_compute_address.selva.address}"
+  value       = local.ssh_command
 }
 
 output "app_url" {
@@ -35,10 +39,10 @@ output "scratch_ip" {
 
 output "scratch_ssh_command" {
   description = "SSH command for the scratch VM. Null when scratch_vm_enabled = false."
-  value       = var.scratch_vm_enabled ? "ssh ${var.ssh_user}@${google_compute_address.scratch[0].address}" : null
+  value       = var.scratch_vm_enabled ? "gcloud compute ssh ${var.ssh_user}@${google_compute_instance.scratch[0].name} --project ${var.project_id} --zone ${var.zone} --tunnel-through-iap" : null
 }
 
 output "startup_log" {
   description = "Command to watch the startup log on the VM"
-  value       = "ssh ${var.ssh_user}@${google_compute_address.selva.address} 'tail -f /var/log/selva-startup.log'"
+  value       = "${local.ssh_command} --command 'sudo tail -f /var/log/selva-startup.log'"
 }

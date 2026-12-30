@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { areaLabel } from '#lib/settings-area.js';
+	import { areaLabel, isSingleOrg } from '#lib/settings-area.js';
 	import {
 		Button,
 		Card,
@@ -28,6 +28,12 @@
 		userOptions: UserOption[];
 	}
 	let { data }: { data: PageData } = $props();
+
+	const parent = $derived(
+		isSingleOrg()
+			? { href: '/team/projects', label: 'Projects' }
+			: { href: '/admin/projects', label: 'Platform projects' }
+	);
 
 	// ============================================================================
 	// Settings — initial values seeded from data.project; the $effect below
@@ -85,7 +91,7 @@
 			}
 			toast.success('Project deleted');
 			confirmingDelete = false;
-			goto('/admin/projects');
+			goto(parent.href);
 		} catch (err) {
 			toast.error((err as Error).message);
 			deleting = false;
@@ -125,7 +131,7 @@
 
 	async function addGrant() {
 		if (!granteeId) {
-			toast.error('Pick a grantee');
+			toast.error('Pick an organization or user');
 			return;
 		}
 		addingGrant = true;
@@ -139,7 +145,7 @@
 				const body = await res.json().catch(() => ({}));
 				throw new Error(body.message ?? `HTTP ${res.status}`);
 			}
-			toast.success('Grant added');
+			toast.success('Access given');
 			showAddGrant = false;
 			granteeId = '';
 			canSolveNew = true;
@@ -161,7 +167,7 @@
 				const body = await res.json().catch(() => ({}));
 				throw new Error(body.message ?? `HTTP ${res.status}`);
 			}
-			toast.success('Grant revoked');
+			toast.success('Access removed');
 			await refreshAll();
 		} catch (err) {
 			toast.error((err as Error).message);
@@ -178,10 +184,11 @@
 <div class="space-y-6">
 	<div>
 		<a
-			href="/admin/projects"
+			href={parent.href}
 			class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
 		>
-			<ArrowLeft class="h-3 w-3" /> Platform projects
+			<ArrowLeft class="h-3 w-3" />
+			{parent.label}
 		</a>
 	</div>
 
@@ -194,7 +201,7 @@
 	<Tabs.Root value="grants">
 		<Tabs.List>
 			<Tabs.Trigger value="grants" class="gap-1.5">
-				<Shield class="h-3.5 w-3.5" /> Grants
+				<Shield class="h-3.5 w-3.5" /> Access
 				<span class="text-muted-foreground ml-1 font-mono text-[11px]">{data.grants.length}</span>
 			</Tabs.Trigger>
 			<Tabs.Trigger value="definitions" class="gap-1.5">
@@ -214,18 +221,21 @@
 				<Card.Content class="space-y-4 pt-6">
 					<div class="flex items-center justify-between">
 						<div>
-							<p class="text-sm font-medium">Access grants</p>
-							<p class="text-muted-foreground text-xs">Instance admins always have full access.</p>
+							<p class="text-sm font-medium">Who has access</p>
+							<p class="text-muted-foreground text-xs">
+								Organizations and users listed here can open this project. Instance admins always
+								can.
+							</p>
 						</div>
 						<Button size="sm" onclick={() => (showAddGrant = !showAddGrant)} class="gap-1.5">
-							<Plus class="h-3.5 w-3.5" /> Add grant
+							<Plus class="h-3.5 w-3.5" /> Give access
 						</Button>
 					</div>
 
 					{#if showAddGrant}
 						<div class="bg-raised shadow-raised space-y-3 rounded-lg border p-4">
 							<div class="space-y-1.5">
-								<Label>Grantee type</Label>
+								<Label>Give access to</Label>
 								<div class="flex gap-2">
 									<Button
 										variant={granteeType === 'org' ? 'default' : 'outline'}
@@ -265,20 +275,25 @@
 									Cancel
 								</Button>
 								<Button size="sm" disabled={addingGrant || !granteeId} onclick={addGrant}>
-									{addingGrant ? 'Adding…' : 'Add grant'}
+									{addingGrant ? 'Adding…' : 'Give access'}
 								</Button>
 							</div>
 						</div>
 					{/if}
 
 					{#if data.grants.length === 0}
-						<EmptyState size="sm" icon={Shield} title="No grants yet" />
+						<EmptyState
+							size="sm"
+							icon={Shield}
+							title="Not shared yet"
+							description="Only instance admins can open this project."
+						/>
 					{:else}
 						<DataTable
 							rows={data.grants}
 							getKey={(g) => g.id}
 							columns={[
-								{ label: 'Grantee' },
+								{ label: 'Organization or user' },
 								{ label: 'Type', width: '120px', hideOnMobile: true },
 								{ label: 'Access', width: '120px' },
 								{ label: '', width: '40px', align: 'right' }
@@ -322,7 +337,7 @@
 						<Button
 							size="sm"
 							variant="outline"
-							onclick={() => goto(`/projects?project=${data.project.slug}`)}
+							onclick={() => goto(`/projects?project=${data.project.id}`)}
 						>
 							Open in projects
 						</Button>

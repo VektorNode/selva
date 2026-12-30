@@ -55,9 +55,11 @@
 	let viewMode = $state<'grid' | 'list'>('grid');
 
 	$effect(() => {
-		const projectSlug = page.url.searchParams.get('project');
-		if (projectSlug) {
-			const project = data.projects.find((p) => p.slug === projectSlug);
+		const wanted = page.url.searchParams.get('project');
+		if (wanted) {
+			// Slugs are unique per org only. Links carry the id; the slug keeps old bookmarks working.
+			const project =
+				data.projects.find((p) => p.id === wanted) ?? data.projects.find((p) => p.slug === wanted);
 			if (project) {
 				activeProjectId = project.id;
 			}

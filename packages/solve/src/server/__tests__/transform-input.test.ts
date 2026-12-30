@@ -13,11 +13,11 @@ function input(partial: Partial<Input>): Input {
 	return { id: 'id-1', nickname: 'Param', paramType: 'text', ...partial } as Input;
 }
 
-/** The items of the one tree built from `input` and `value`, or `undefined` when it was omitted. */
+/** The items of the one tree built from `input` and `value`, or `undefined` when it is empty. */
 function itemsOf(partial: Partial<Input>, value?: unknown): unknown[] | undefined {
 	const trees = buildSolveInputTree([input(partial)], value === undefined ? {} : { 'id-1': value });
-	expect(trees.length).toBeLessThanOrEqual(1);
-	return trees[0]?.InnerTree['{0}']?.map((item) => item.data);
+	expect(trees).toHaveLength(1);
+	return trees[0].InnerTree['{0}']?.map((item) => item.data);
 }
 
 describe('buildSolveInputTree', () => {
@@ -29,8 +29,31 @@ describe('buildSolveInputTree', () => {
 		expect(trees.map((t) => t.ParamName)).toEqual(['Width', 'Label']);
 	});
 
-	it('skips an input without a paramType', () => {
-		expect(buildSolveInputTree([input({ paramType: undefined })], { 'id-1': 'v' })).toEqual([]);
+	it('solves an input without a paramType on its default, never on the posted value', () => {
+		expect(itemsOf({ paramType: undefined, default: 'd' }, 'posted')).toEqual(['d']);
+		expect(itemsOf({ paramType: undefined }, 'posted')).toBeUndefined();
+	});
+
+	// Rhino.Compute keeps the document open and only sets the inputs a request names, so an
+	// input left out would solve on the value the last caller sent.
+	it('names an input that has no value, with an empty tree', () => {
+		const inputs = [
+			input({ id: 'g', nickname: 'Outline', paramType: 'geometry' }),
+			input({ id: 't', nickname: 'Label' })
+		];
+		const names = (values: Record<string, unknown>) =>
+			buildSolveInputTree(inputs, values).map((tree) => [
+				tree.ParamName,
+				Object.values(tree.InnerTree).flat().length
+			]);
+		expect(names({ g: { archive3dm: 70 }, t: 'first caller' })).toEqual([
+			['Outline', 1],
+			['Label', 1]
+		]);
+		expect(names({ t: 'second caller' })).toEqual([
+			['Outline', 0],
+			['Label', 1]
+		]);
 	});
 
 	it('lets the value win over the schema default', () => {

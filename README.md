@@ -50,7 +50,7 @@ full folder layout.
 - pnpm >= 11.0.0 (pinned in `packageManager`, activated via Corepack)
 - .NET SDK 7.0+
 - Rhino 8 or 9 (Rhino 7 is not supported)
-- Rhino.Compute server (the [VektorNode fork](https://github.com/VektorNode/compute.rhino3d) is required for block instance support)
+- Rhino.Compute server (the [Selva compute fork](https://github.com/VektorNode/compute.rhino3d) is required for block instance support)
 
 ## Quick Start
 

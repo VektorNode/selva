@@ -9,7 +9,7 @@ export type DataTreePath = `{${string}}`;
 export interface DataItem {
 	type: string;
 	data: string;
-	/** **Requires:** the VektorNode compute fork. A stock server sends none. */
+	/** **Requires:** the Selva compute fork. A stock server sends none. */
 	id?: string;
 }
 
@@ -61,14 +61,14 @@ export interface BaseInputType {
 	/**
 	 * Name of the group this parameter belongs to.
 	 *
-	 * **Requires:** the VektorNode compute fork.
+	 * **Requires:** the Selva compute fork.
 	 */
 	groupName?: string;
 
 	/**
 	 * Unique identifier for the parameter.
 	 *
-	 * **Requires:** the VektorNode compute fork.
+	 * **Requires:** the Selva compute fork.
 	 */
 	id?: string;
 }

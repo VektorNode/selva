@@ -122,6 +122,18 @@ export type LayoutItem =
 	| LineBreakLayoutItem;
 export type LayoutConfig = TabbedLayoutConfig | FlatLayoutConfig;
 export type InputStructure = 'item' | 'list' | 'tree';
+export type ModelUnits =
+	| 'Microns'
+	| 'Millimeters'
+	| 'Centimeters'
+	| 'Decimeters'
+	| 'Meters'
+	| 'Kilometers'
+	| 'Mils'
+	| 'Inches'
+	| 'Feet'
+	| 'Yards'
+	| 'Miles';
 
 /**
  * Schema definitions for Selva UI configuration
@@ -446,7 +458,7 @@ export interface SchemaInput {
 	description?: string;
 	default?: unknown;
 	/**
-	 * Data access mode: 'item' = single value, 'list' = flat list, 'tree' = branching data tree. Defaults to 'item'.
+	 * What the param takes, re-read from it whenever the plugin validates or saves the schema: 'tree' with Tree Access on, 'list' when atMost is above 1, else 'item'. Absent means unknown: a schema saved before 2.24.0 says 'item' for every input, and loading it drops that.
 	 */
 	inputStructure?: 'item' | 'list' | 'tree';
 	/**
@@ -454,7 +466,7 @@ export interface SchemaInput {
 	 */
 	geometryTypes?: GeometryKind[];
 	/**
-	 * For a geometry, point, line or plane input: the most objects the param takes, re-read from it like geometryTypes; 2147483647 is no limit. Absent on other inputs and on a schema saved before 2.22.0.
+	 * The most values the param takes, re-read from it like inputStructure; 2147483647 is no limit. Absent on a schema saved before 2.24.0, except on its geometry, point, line and plane inputs, which carry it since 2.22.0.
 	 */
 	atMost?: number;
 }
@@ -530,6 +542,21 @@ export interface UISchema {
 	 * Version of Selva plugin that created/last modified this schema
 	 */
 	pluginVersion?: string;
+	/**
+	 * Units Selva solves the definition in. The author picks them in the builder; they are never read from the open Rhino document. Absent means millimeters.
+	 */
+	modelUnits?:
+		| 'Microns'
+		| 'Millimeters'
+		| 'Centimeters'
+		| 'Decimeters'
+		| 'Meters'
+		| 'Kilometers'
+		| 'Mils'
+		| 'Inches'
+		| 'Feet'
+		| 'Yards'
+		| 'Miles';
 	/**
 	 * Tags for the Selva library (e.g., ['architecture', 'facade']). Selva copies them into the definition when it is uploaded; after that the definition's own tags win. At most MAX_TAGS, none containing a comma.
 	 */
@@ -623,7 +650,7 @@ export const MAX_TAGS = 5 as const;
 export const MAX_CATEGORY_LENGTH = 40 as const;
 
 /** Current UISchema format version (from ui-schema.json's schemaVersion default). */
-export const UI_SCHEMA_VERSION = '2.23.0';
+export const UI_SCHEMA_VERSION = '2.24.0';
 
 // ============================================================================
 // TYPE ALIASES AND GUARDS (derived from the LayoutItem union)

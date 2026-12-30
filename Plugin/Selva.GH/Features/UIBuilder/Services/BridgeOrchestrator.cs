@@ -617,6 +617,8 @@ public class BridgeOrchestrator : IDisposable
         _component.Attributes?.DocObject?.RecordUndoEvent(undoName);
         _setSchema(validatedSchema);
         SchemaSynchronizer.ApplyParameterAccessFromSchema(validatedSchema, document);
+        // Again after validating: a dropdown shown as a checklist just became a list input.
+        SchemaSynchronizer.SyncInputLimits(validatedSchema, document);
         _schemaSynchronizer.ClearMetadataCache();
         document.Modified();
 

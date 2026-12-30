@@ -1,8 +1,14 @@
 <script lang="ts">
 	import type { UISchema, DiscoveredInput, DiscoveredOutput } from '@selvajs/schemas';
 	import { MAX_CATEGORY_LENGTH } from '@selvajs/schemas';
-	import { Input, Textarea, Switch, Button, toast, pickFile } from '@selvajs/ui';
+	import { Input, Select, Textarea, Switch, Button, toast, pickFile } from '@selvajs/ui';
 	import { Download, Upload } from '@lucide/svelte';
+	import {
+		DEFAULT_MODEL_UNITS,
+		MODEL_UNIT_OPTIONS,
+		documentUnitsNote,
+		pickedModelUnits
+	} from '#lib/features/builder/index.js';
 	import { exportSchemaAsFile, importSchemaFromFile } from '#lib/utils/schema-exporter.js';
 	import type { ExportedSchema } from '#lib/utils/schema-exporter.js';
 	import { remapImportedSchema } from '#lib/utils/schema-remap.js';
@@ -17,9 +23,10 @@
 		onSchemaChange: (schema: UISchema) => void;
 		liveInputs: DiscoveredInput[];
 		liveOutputs: DiscoveredOutput[];
+		documentUnits: string | null;
 	}
 
-	let { schema, onSchemaChange, liveInputs, liveOutputs }: Props = $props();
+	let { schema, onSchemaChange, liveInputs, liveOutputs, documentUnits }: Props = $props();
 
 	let pendingImport: ExportedSchema | null = $state(null);
 
@@ -32,6 +39,9 @@
 	function setTags(next: string[]) {
 		updateSchema({ tags: next.length > 0 ? next : undefined });
 	}
+
+	const modelUnits = $derived(schema.modelUnits ?? DEFAULT_MODEL_UNITS);
+	const unitsNote = $derived(documentUnitsNote(schema.modelUnits, documentUnits));
 
 	async function handleExport() {
 		try {
@@ -139,6 +149,30 @@
 			onCheckedChange={(checked) => updateSchema({ previewSolves: checked })}
 		/>
 	</SettingRow>
+	<SettingRow
+		label="Solve in"
+		for="model-units"
+		scope="compute"
+		hint="The units Selva solves this definition in. The preview in Rhino uses the open document's."
+	>
+		<Select.Root
+			type="single"
+			value={modelUnits}
+			onValueChange={(value) => updateSchema({ modelUnits: pickedModelUnits(value) })}
+		>
+			<Select.Trigger id="model-units" size="sm" class="w-full">
+				{MODEL_UNIT_OPTIONS.find((option) => option.value === modelUnits)?.label ?? modelUnits}
+			</Select.Trigger>
+			<Select.Content>
+				{#each MODEL_UNIT_OPTIONS as option (option.value)}
+					<Select.Item value={option.value} label={option.label} />
+				{/each}
+			</Select.Content>
+		</Select.Root>
+	</SettingRow>
+	{#if unitsNote}
+		<p class="text-foreground -mt-3 text-xs">{unitsNote}</p>
+	{/if}
 </SettingsSection>
 
 <div data-settings-section="app.file" class="flex items-center justify-between gap-2 py-4">

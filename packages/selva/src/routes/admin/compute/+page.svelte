@@ -841,8 +841,7 @@
 			{#if !health.limits}
 				<p class="text-muted-foreground text-xs">
 					This server doesn't report its limits, so Selva assumes Rhino.Compute's defaults and
-					re-uploads the definition on every solve. The VektorNode build of Rhino.Compute reports
-					them.
+					re-uploads the definition on every solve. The Selva build of Rhino.Compute reports them.
 				</p>
 			{/if}
 		{/if}

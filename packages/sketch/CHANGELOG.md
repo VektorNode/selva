@@ -1,5 +1,12 @@
 # @selvajs/sketch
 
+## 0.1.1-beta.0
+
+### Patch Changes
+
+- Updated dependencies
+  - @selvajs/visualization@1.8.4-beta.0
+
 ## 0.1.0
 
 ### Minor Changes

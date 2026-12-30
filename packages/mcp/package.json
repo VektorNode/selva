@@ -1,6 +1,6 @@
 {
 	"name": "@selvajs/mcp",
-	"version": "0.3.0",
+	"version": "0.3.1-beta.0",
 	"description": "MCP server machinery for Selva hosts: tools over a host's /api/v1, with key auth, error mapping and annotations from its OpenAPI document",
 	"license": "MIT",
 	"author": "VektorNode",
@@ -62,7 +62,7 @@
 		"lint:types": "eslint . --config eslint.typed.config.js"
 	},
 	"dependencies": {
-		"@modelcontextprotocol/server": "^2.4.0",
+		"@modelcontextprotocol/server": "^2.6.0",
 		"zod": "catalog:"
 	},
 	"devDependencies": {

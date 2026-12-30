@@ -185,7 +185,7 @@
 			{#snippet row(p)}
 				{#if linkable}
 					<a
-						href={`/projects?project=${encodeURIComponent(p.slug)}`}
+						href={`/projects?project=${encodeURIComponent(p.id)}`}
 						class="truncate text-sm font-medium hover:underline"
 					>
 						{p.name}

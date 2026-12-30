@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 //   GET  /                    — liveness probe
 //   POST /grasshopper/schema  — multipart upload gate; returns the bench UISchema fixture
 //   POST /io                  — definition IO; replays a response captured from a live
-//                               VektorNode Rhino.Compute for the same bench definition
+//                               Selva Rhino.Compute for the same bench definition
 //   POST /grasshopper         — solve; returns a DisplayBatch whose mesh count is a
 //                               function of the `Count` input, so a test can prove an
 //                               input change flowed browser → server → "compute" → render

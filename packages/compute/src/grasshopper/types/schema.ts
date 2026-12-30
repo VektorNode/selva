@@ -39,7 +39,7 @@ export interface GrasshopperBaseSchema {
 
 /**
  * Where a Selva-family plugin running inside the solve may POST live events, and
- * the bearer it presents. The VektorNode fork hands these to the document as
+ * the bearer it presents. The Selva compute fork hands these to the document as
  * constants; a stock server ignores the block. Never echoed in the response.
  */
 export interface SelvaEventTarget {
@@ -50,7 +50,7 @@ export interface SelvaEventTarget {
 
 /**
  * `preview` lets the Selva plugin skip the files only a Download button needs; the outcome lists
- * the outputs it skipped, and a `full` solve of the same inputs makes them. The VektorNode fork
+ * the outputs it skipped, and a `full` solve of the same inputs makes them. The Selva compute fork
  * hands it to the document as the `SelvaMode` constant; a stock server or an older plugin ignores
  * it and solves in full.
  */
@@ -103,10 +103,9 @@ export interface GrasshopperRequestSchema
 export interface GrasshopperComputeResponse
 	extends GrasshopperBaseSchema, Omit<GrasshopperDefinitionSource, 'pointer'> {
 	/**
-	 * Model units the definition was solved in. Every conforming server response
-	 * carries this (it drives downstream scaling, e.g. the webdisplay parser),
-	 * but note it is not validated client-side — a non-conforming server or
-	 * hand-built mock may omit it at runtime.
+	 * Model units the definition was solved in: the request's own when it named some, else what the
+	 * server reports. Drives downstream scaling (e.g. the webdisplay parser), but is not validated:
+	 * a non-conforming server or hand-built mock may omit it at runtime.
 	 */
 	modelunits: RhinoModelUnit;
 	/** Always `undefined` on a client-returned response: the solve strips it. */
@@ -121,12 +120,12 @@ export interface GrasshopperComputeResponse
 	errors?: string[];
 	/** Computation warnings */
 	warnings?: string[];
-	/** Set by the VektorNode fork when a Selva plugin judged the solve; see {@link SelvaResponseBlock}. */
+	/** Set by the Selva compute fork when a Selva plugin judged the solve; see {@link SelvaResponseBlock}. */
 	selva?: SelvaResponseBlock | null;
 }
 
 /**
- * The Selva plugin's verdict on a solve, which the VektorNode fork copies verbatim into the
+ * The Selva plugin's verdict on a solve, which the Selva compute fork copies verbatim into the
  * response. `outcome` is `SolveOutcome` from `@selvajs/schemas`, typed loosely here because
  * this package does not depend on it. A blocked or aborted outcome comes with empty `values`.
  * Absent from a stock server, an older plugin, or a definition without a Selva component.

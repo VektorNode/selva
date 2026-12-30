@@ -268,7 +268,7 @@ export function deriveOutcome(exitCode: number | null, logs: string): UpdateOutc
 				'and then rolling the code back would leave the app and database on ' +
 				'different heads. Apply them on the server, then re-run this update: ' +
 				`\`npm install --prefer-online @selvajs/supabase-provider@${providerTag}\`, then ` +
-				'`npx selva-supabase`, then `npx supabase db push`. The provider install ' +
+				'`npx selva-supabase`, then `npx supabase db push --linked`. The provider install ' +
 				'is not optional: the migration SQL ships inside that package, and the ' +
 				'update only moves @selvajs/cli and @selvajs/selva, so a sync without it ' +
 				'copies nothing and the push reports "up to date" having done nothing. ' +

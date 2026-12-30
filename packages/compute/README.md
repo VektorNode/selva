@@ -152,9 +152,12 @@ if (solveErrors?.length) showError(solveErrors.join('\n'));
 `TreeBuilder.fromInputParams` builds one tree per input from its default, keyed by the input's
 **nickname**. `TreeBuilder.fromValues` builds them from your own values instead: it coerces
 Number, Integer and Boolean items, clamps numbers to `minimum`/`maximum`, and drops what it can't
-coerce, so Grasshopper keeps its own value for that input. `replaceTreeValue` is copy-on-write: it
-returns a new array and leaves yours untouched, so assign the result or the solve sends the
-defaults.
+coerce. `replaceTreeValue` is copy-on-write: it returns a new array and leaves yours untouched, so
+assign the result or the solve sends the defaults.
+
+Name every input in every solve. Rhino.Compute keeps the definition open between solves and only
+sets the inputs a request names, so one you leave out keeps the last solve's value, whoever sent it.
+Both builders send an empty tree for an input without a value, which clears it.
 
 ```ts
 let inputTree = TreeBuilder.fromInputParams(io.inputs);
@@ -173,7 +176,7 @@ Its objects live on the WASM heap, which garbage collection never frees: release
 
 ## File outputs
 
-File outputs need the Selva plugin and the VektorNode fork (see [Requirements](#requirements));
+File outputs need the Selva plugin and the Selva compute fork (see [Requirements](#requirements));
 standard Rhino Compute drops them. Read one with `getValue` and it comes back as `FileData`.
 
 Each file component has a `Sub Folder` input, where `/` or `::` nests (as in Rhino layer names). The
@@ -194,7 +197,7 @@ archive and puts files without one in the fallback archive. With `'export'` as t
 ## Requirements
 
 The [official McNeel Rhino Compute](https://github.com/mcneel/compute.rhino3d) handles plain
-Grasshopper solving. The [VektorNode compute fork](https://github.com/VektorNode/compute.rhino3d)
+Grasshopper solving. The [Selva compute fork](https://github.com/VektorNode/compute.rhino3d)
 adds input grouping (`groupName`), persistent input ids keyed on Grasshopper object GUIDs, file
 export, and block instance support. The
 [Selva Rhino plugin](https://www.food4rhino.com/en/app/selva?lang=en) supplies the Display and
@@ -207,7 +210,7 @@ reports the same way for a CORS block and for an unreachable server. Outside a b
 failure is `NETWORK_ERROR`. Check that
 `curl http://localhost:6500/` returns 200; that a server on another origin sends
 `Access-Control-Allow-Origin` (standard Rhino Compute doesn't: put a proxy in front that adds it,
-or use the [VektorNode fork](https://github.com/VektorNode/compute.rhino3d)); that an HTTPS app
+or use the [Selva compute fork](https://github.com/VektorNode/compute.rhino3d)); that an HTTPS app
 isn't calling an HTTP server; and that the API key is set, since a 401 without CORS headers reads
 as a network error too.
 

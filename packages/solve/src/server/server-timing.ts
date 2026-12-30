@@ -44,7 +44,7 @@ export function reportsTiming(rhino: ServerTiming): boolean {
 /**
  * `total` is the server's headers-to-out wall time, so browser `ttfb − total`
  * ≈ network+send latency. When the compute server reports its own timing
- * (VektorNode fork), `rhino_*` is time on the compute server and `compute_link`
+ * (Selva compute fork), `rhino_*` is time on the compute server and `compute_link`
  * is everything between it (network + queue wait). `rhino_cache` is 1 when the
  * compute server answered from its own result cache.
  */

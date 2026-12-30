@@ -44,7 +44,9 @@ inputs = TreeBuilder.replaceTreeValue(inputs, 'Points', { '{0}': [1, 2], '{0;1}'
 - Inputs match by _nickname_, not display name. `io.inputs` lists both.
 - A misspelled name adds a tree the definition ignores, with no error.
 
-`TreeBuilder.fromValues` takes values straight from a UI and cleans them up: numbers are converted (integers rounded) and clamped to `minimum`/`maximum` with a warning, booleans accept `'true'`/`'false'`, unconvertible items are dropped with a warning, and an input left empty is omitted so Grasshopper uses its own value. `''` counts as an item. Objects are sent as JSON text.
+`TreeBuilder.fromValues` takes values straight from a UI and cleans them up: numbers are converted (integers rounded) and clamped to `minimum`/`maximum` with a warning, booleans accept `'true'`/`'false'`, and unconvertible items are dropped with a warning. `''` counts as an item. Objects are sent as JSON text.
+
+Name every input in every solve. Rhino.Compute keeps the definition open between solves and only sets the inputs a request names, so one you leave out keeps the last solve's value, whoever sent it. `fromInputParams` and `fromValues` send an empty tree for an input without a value, which clears it.
 
 ## Reading outputs
 

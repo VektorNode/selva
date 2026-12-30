@@ -1,5 +1,76 @@
 # @selvajs/selva
 
+## 4.23.0-beta.6
+
+No changes in this release.
+
+## 4.23.0-beta.5
+
+### Patch Changes
+
+- 909a9f6: Single-org instances now have one Projects page: instance admins see and create platform projects there instead of on a separate page. With several orgs, Admin → Platform projects still lists them across all orgs, and Team → Projects no longer repeats them. The delete button only appears on projects you may delete, and project links open the right project when two orgs use the same slug.
+
+## 4.23.0-beta.4
+
+### Minor Changes
+
+- 4fffdb4: A definition page says when results are missing because the Compute server lacks a plugin, and names the plugin. Before, the page could stay blank with only a warning count in the footer. The notice goes away once the plugin is installed and the definition solves again.
+
+  `@selvajs/ui`: `ComputeApp` takes `missingPlugins`, the names in a version's `inventorySummary.missingPlugins`.
+
+## 4.23.0-beta.3
+
+### Patch Changes
+
+- 4303059: Call the required Rhino.Compute fork "the Selva compute fork" in docs, type comments and the Compute admin page.
+
+## 4.23.0-beta.2
+
+### Minor Changes
+
+- 5394346: Accept `tailwind-variants` 4 next to 3.3 in `@selvajs/ui`, and update Selva to `tailwind-variants` 4 and `nodemailer` 11.
+
+  `nodemailer` 11 refuses malformed addresses it used to repair. If mail stops sending with `EENVELOPE`, check that `SMTP_FROM` is a plain address or `Name <address>`.
+
+### Patch Changes
+
+- b83e0eb: A crashed server exits again, so pm2 restarts it. Selva's own `uncaughtException` listener had turned off Node's exit, and the process kept serving requests in an unknown state. The error is logged first and has up to 2 seconds to reach Sentry. An unhandled promise rejection is still only logged and reported.
+
+  `@selvajs/platform`: `IErrorReporter` gains an optional `flush(timeoutMs)`. `@selvajs/server`: `SentryErrorReporter` implements it.
+
+- bbd07af: Generate the Entra CLI bundle during packaging so migration and recovery commands ship with the bundle built from the release source.
+- 121b77b: Tell operators to run `npx supabase db push --linked`. From Supabase CLI 3 a bare `db push` migrates the local stack and leaves the hosted project untouched. `--linked` targets the hosted project on versions 2 and 3.
+
+## 4.23.0-beta.1
+
+### Patch Changes
+
+- Dependency updates, including SvelteKit 3.5, Svelte 5.61, Vite 8.4 and the MCP SDK 2.6.
+
+## 4.23.0-beta.0
+
+### Minor Changes
+
+- 1aa144a: The schema says which inputs take a list or a tree. The plugin saved `inputStructure: "item"` for every input; from schema 2.24.0 it follows the param, and `atMost` is saved for every input. Comparing with a version saved before that reports no structure change, since the older schema never knew. Update Selva before the Selva plugin on the Compute server: an older Selva refuses a schema from the newer plugin.
+
+  The MCP form text names inputs that take a list, with their limit, or a data tree. In the solve view, checklists and lists holding one value keep their control. A number or text list holding several values no longer gets one, since solving from the view sent it as one broken value.
+
+- 1aa144a: A solve no longer sees a value from an earlier solve. Rhino.Compute keeps a definition open between requests and changes only the inputs a request names, so an input left empty kept whatever the previous caller, possibly another user, had sent. Selva now names every input of the stored schema in every solve, and sends an empty tree for one that has neither a value nor a default. This works with the Compute servers already deployed.
+
+  An empty input falls back to the value saved in the file. One case loses it: a Get Geometry, Get Point, Get Line or Get Plane whose default is computed by a component wired into it. Selva cannot read such a default, so the input now solves empty when nobody fills it.
+
+  `@selvajs/compute`: `TreeBuilder.fromValues` and `TreeBuilder.fromInputParams` return a tree for every entry, empty when it has no value, instead of dropping the entry. A caller that wants an input left as it is must leave the entry out.
+
+  `@selvajs/server`: `applySavedValues` and `savedValuesFromRecord` are exported from `/definitions`.
+
+- 1aa144a: A definition can name the units Selva solves it in. The author picks them under **Solve in** in the builder's app settings, and the 3D view, measuring and drawn inputs follow. Without a choice it solves in millimeters, as before. A definition drawn in meters keeps solving in millimeters until its author picks meters, saves and uploads a new version. Comparing versions lists a change of units.
+
+  `@selvajs/schemas`: the schema gains an optional `modelUnits`.
+
+  `@selvajs/compute`: `modelunits` can be set per solve, on `GrasshopperClient.solve` and the scheduler, and is part of the solve cache key (`withModelUnits`). A response reports the units that were sent, because Rhino.Compute answers `Millimeters` whatever it solved in.
+
+  `@selvajs/solve`: `SolveEngine.solve` takes `modelUnits`.
+
 ## 4.22.0
 
 ### Minor Changes

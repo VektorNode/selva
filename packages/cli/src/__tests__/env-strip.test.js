@@ -23,7 +23,7 @@ test('drops the shipped documentation block and keeps every setting', () => {
 		'# Long prose that describes the release this was installed at.',
 		'',
 		'DATA_PATH=./.selva-data',
-		'ORIGIN=https://vektornode.dev',
+		'ORIGIN=https://selva.example.com',
 		''
 	].join('\n');
 
@@ -32,7 +32,7 @@ test('drops the shipped documentation block and keeps every setting', () => {
 	assert.equal(removed, 4);
 	assert.deepEqual(parseEnv(text), {
 		DATA_PATH: './.selva-data',
-		ORIGIN: 'https://vektornode.dev'
+		ORIGIN: 'https://selva.example.com'
 	});
 	assert.ok(text.startsWith(ENV_HEADER));
 });
@@ -201,7 +201,7 @@ test('the real 4.6-era template is over the budget and strips cleanly', () => {
 		...Array.from({ length: 40 }, (_, i) => `# filler documentation line ${i}`),
 		'',
 		'BODY_SIZE_LIMIT=150M',
-		'ORIGIN=https://vektornode.dev',
+		'ORIGIN=https://selva.example.com',
 		''
 	].join('\n');
 
@@ -210,7 +210,7 @@ test('the real 4.6-era template is over the budget and strips cleanly', () => {
 	const { text } = stripEnvComments(legacy);
 	assert.deepEqual(parseEnv(text), {
 		BODY_SIZE_LIMIT: '150M',
-		ORIGIN: 'https://vektornode.dev'
+		ORIGIN: 'https://selva.example.com'
 	});
 });
 

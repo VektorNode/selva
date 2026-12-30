@@ -8,11 +8,11 @@ The VM installs the published `@selvajs/selva` runtime from npm via
 
 ## What gets created
 
-| Resource           | Details                                                                                                                                  |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Static external IP | Reserved, survives VM stop/start and recreations                                                                                         |
-| Firewall rules     | TCP 80 (ACME + redirect) and 443 (HTTPS) + 22 (SSH). The app on :3000 is firewalled and binds to `127.0.0.1` — never reachable directly. |
-| VM instance        | e2-medium, Ubuntu 22.04, 20GB disk                                                                                                       |
+| Resource           | Details                                                                                                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Static external IP | Reserved, survives VM stop/start and recreations                                                                                                                     |
+| Firewall rules     | TCP 80 (ACME + redirect) and 443 (HTTPS). SSH only through Identity-Aware Proxy. The app on :3000 is firewalled and binds to `127.0.0.1` — never reachable directly. |
+| VM instance        | e2-medium, Ubuntu 22.04, 20GB disk                                                                                                                                   |
 
 On first boot the VM:
 
@@ -33,6 +33,7 @@ On first boot the VM:
 - [Terraform](https://developer.hashicorp.com/terraform/install) >= 1.5
 - [gcloud CLI](https://cloud.google.com/sdk/docs/install) authenticated (`gcloud auth application-default login`)
 - A GCP project with the Compute Engine API enabled
+- The `roles/iap.tunnelResourceAccessor` role on that project, for whoever connects over SSH
 - A domain you control — or skip it and let the module derive `<ip>.sslip.io`
 
 No GitHub PAT, no SSH deploy key. The CLI fetches everything from the
@@ -150,7 +151,7 @@ terraform {
 Watch the bootstrap:
 
 ```bash
-gcloud compute ssh selva@selva-compute-app --zone <zone> \
+gcloud compute ssh selva@selva-compute-app --zone <zone> --tunnel-through-iap \
   --command 'sudo tail -f /var/log/selva-startup.log'
 ```
 
@@ -175,7 +176,7 @@ scp into the data directory:
 ```bash
 gcloud compute scp your-definition.gh \
   selva@selva-compute-app:~/selva/.selva-data/definitions/ \
-  --zone <zone>
+  --zone <zone> --tunnel-through-iap
 ```
 
 Access:
@@ -191,7 +192,7 @@ https://YOUR-DOMAIN/app?gh=your-definition
 The deployment's `package.json` has `update` wired to the CLI:
 
 ```bash
-gcloud compute ssh selva@selva-compute-app --zone <zone>
+gcloud compute ssh selva@selva-compute-app --zone <zone> --tunnel-through-iap
 cd ~/selva && npm run update
 ```
 
@@ -211,8 +212,8 @@ record both survive.
 # Start
 gcloud compute instances start selva-compute-app --zone <zone>
 
-# SSH (user is "selva")
-gcloud compute ssh selva@selva-compute-app --zone <zone>
+# SSH (user is "selva"). `terraform output -raw ssh_command` prints it filled in.
+gcloud compute ssh selva@selva-compute-app --zone <zone> --tunnel-through-iap
 
 # Stop
 gcloud compute instances stop selva-compute-app --zone <zone>

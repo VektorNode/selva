@@ -145,7 +145,7 @@ export class SupabaseDataProvider implements IDataProvider {
 		const expected = EXPECTED_MIGRATION_HEAD;
 		const pushHint =
 			'Apply the pending Supabase migrations: run `npx selva-supabase` to copy them ' +
-			'into your project, then `npx supabase db push`.';
+			'into your project, then `npx supabase db push --linked`.';
 		try {
 			const { data, error } = await this.clients.serviceClient.rpc('migration_head');
 			if (error) {

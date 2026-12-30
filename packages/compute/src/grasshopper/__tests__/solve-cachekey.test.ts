@@ -43,6 +43,23 @@ const loadFailedScrubbed = () =>
 		{ ok: false, status: 500, statusText: 'Internal Server Error' }
 	);
 
+describe('model units', () => {
+	it('sends them and reports them back, though the server always says Millimeters', async () => {
+		fetchMock.mockResolvedValueOnce(okSolve({ modelunits: 'Millimeters' }));
+		const units = { ...config, modelunits: 'Meters' } as const;
+		const { response } = await solveWithServerCacheKey([], null, DEF, units);
+		expect(body().modelunits).toBe('Meters');
+		expect(response.modelunits).toBe('Meters');
+	});
+
+	it('leaves the request and the answer alone when none are named', async () => {
+		fetchMock.mockResolvedValueOnce(okSolve({ modelunits: 'Millimeters' }));
+		const { response } = await solveWithServerCacheKey([], null, DEF, config);
+		expect(body()).not.toHaveProperty('modelunits');
+		expect(response.modelunits).toBe('Millimeters');
+	});
+});
+
 describe('solveWithServerCacheKey — no known key', () => {
 	it('uploads, reports missed, and captures the key from the response pointer', async () => {
 		fetchMock.mockResolvedValueOnce(okSolve({ pointer: 'md5_DEADBEEF' }));

@@ -40,8 +40,8 @@ public class InventoryBuilderTests
         [
             new(Guid.Empty, "Grasshopper", "Robert McNeel & Associates", "9.0"),
             new(Guid.Empty, "Grasshopper", "Robert McNeel & Associates", "9.0"),
-            new(SelvaLib, "Selva", "VektorNode", "0.25.0.0"),
-            new(OtherLib, "Canopy", "VektorNode", "1.3.0.0")
+            new(SelvaLib, "Selva", "Example Author", "0.25.0.0"),
+            new(OtherLib, "Canopy", "Example Author", "1.3.0.0")
         ], loaded: [new(SelvaLib, "Selva", "0.26.0.0")]);
 
         var libs = (JArray)json["libraries"]!;

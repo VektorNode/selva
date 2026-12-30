@@ -19,7 +19,8 @@ let scriptedSolve: (
 ) => Promise<Record<string, unknown>>;
 
 vi.mock('@selvajs/compute/grasshopper', async (importOriginal) => {
-	const { withSolveMode } = await importOriginal<typeof import('@selvajs/compute/grasshopper')>();
+	const { withModelUnits, withSolveMode } =
+		await importOriginal<typeof import('@selvajs/compute/grasshopper')>();
 	class GrasshopperClient {
 		static async create(config: Recorded) {
 			if (createFailure) throw createFailure;
@@ -56,6 +57,7 @@ vi.mock('@selvajs/compute/grasshopper', async (importOriginal) => {
 			fromValues: (entries: unknown[]) => entries
 		},
 		stableStringify: (value: unknown) => JSON.stringify(value),
+		withModelUnits,
 		withSolveMode
 	};
 });
@@ -321,6 +323,21 @@ describe('SolveEngine.solve — coalescing', () => {
 			{ 'X-Selva-Definition': 'second' },
 			undefined
 		]);
+	});
+
+	it('forwards the model units, and the same values in two units do not coalesce', async () => {
+		const engine = new SolveEngine({ limits: baseLimits() });
+		const sent: unknown[] = [];
+		scriptedSolve = async (_def, _tree, opts) => {
+			sent.push((opts as Recorded).modelunits);
+			return { values: [] };
+		};
+		await Promise.all([
+			engine.solve(solveArgs()),
+			engine.solve(solveArgs({ modelUnits: 'Meters' })),
+			engine.solve(solveArgs({ modelUnits: 'Meters' }))
+		]);
+		expect(sent).toEqual([undefined, 'Meters']);
 	});
 
 	it('different values do not coalesce', async () => {

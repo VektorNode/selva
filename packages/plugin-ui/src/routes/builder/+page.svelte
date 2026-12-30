@@ -456,6 +456,7 @@
 								availableOutputs={availableOutputsUnplaced}
 								placedIds={placedInLayoutIds}
 								{canvasSelection}
+								documentUnits={builderState.state.documentUnits}
 								syncNeeded={builderState.state.syncNeeded}
 								onSchemaChange={(updatedSchema) => {
 									if (builderState && builderState.state.draft) {

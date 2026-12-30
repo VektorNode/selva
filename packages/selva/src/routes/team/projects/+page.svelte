@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { areaLabel } from '#lib/settings-area.js';
+	import { areaLabel, isSingleOrg } from '#lib/settings-area.js';
 	import {
 		AlertDialog,
 		Button,
@@ -7,27 +7,57 @@
 		DataTable,
 		EmptyState,
 		Input,
+		Label,
 		SectionHeader,
 		toast,
 		FilterableDropdown
 	} from '@selvajs/ui';
 	import { Plus, Trash2, FolderKanban, ExternalLink } from '@lucide/svelte';
-	import { refreshAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import type { ProjectVisibility } from '@selvajs/platform';
 	import type { ProjectRow } from './+page.server';
 
 	interface PageData {
 		projects: ProjectRow[];
 		canCreate: boolean;
+		canCreatePlatform: boolean;
 	}
 	let { data }: { data: PageData } = $props();
 
 	const VISIBILITY_TONE: Record<string, string> = {
 		public: 'border-success/40 text-success',
 		org: 'border-blue-500/40 text-blue-600 dark:text-blue-400',
-		private: 'border-border text-muted-foreground'
+		private: 'border-border text-muted-foreground',
+		platform: 'border-border-strong text-foreground'
 	};
-	const VISIBILITY_OPTIONS: ProjectVisibility[] = ['private', 'org', 'public'];
+	const VISIBILITY_LABEL: Record<ProjectVisibility, string> = {
+		private: 'Private',
+		org: 'Org',
+		public: 'Public',
+		platform: 'Platform'
+	};
+	const VISIBILITY_HINT: Record<ProjectVisibility, string> = {
+		private: 'Only the members you add can open it.',
+		org: 'Every organization member can open it.',
+		public: 'Every organization member can open it. Only org owners and admins can choose this.',
+		platform:
+			'Managed by instance admins only. You choose who can open it, and whether they can solve or just view.'
+	};
+	const visibilityOptions = $derived<ProjectVisibility[]>([
+		'private',
+		'org',
+		'public',
+		...(data.canCreatePlatform ? (['platform'] as const) : [])
+	]);
+
+	// The admin API picks the host org and writes past row security, which hides these from orgs.
+	const projectsApi = (visibility: ProjectVisibility) =>
+		visibility === 'platform' ? '/api/admin/projects' : '/api/v1/projects';
+
+	const projectHref = (project: ProjectRow) =>
+		project.visibility === 'platform' && project.canManage
+			? `/admin/projects/${project.id}`
+			: `/projects?project=${project.id}`;
 
 	let showCreateForm = $state(false);
 	let newName = $state('');
@@ -40,14 +70,15 @@
 
 	async function createProject() {
 		creating = true;
+		const isPlatform = newVisibility === 'platform';
 		try {
-			const res = await fetch('/api/v1/projects', {
+			const res = await fetch(projectsApi(newVisibility), {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					name: newName,
 					description: newDescription || undefined,
-					visibility: newVisibility
+					...(isPlatform ? {} : { visibility: newVisibility })
 				})
 			});
 			if (res.ok) {
@@ -56,7 +87,13 @@
 				newDescription = '';
 				newVisibility = 'private';
 				showCreateForm = false;
-				await refreshAll();
+				if (isPlatform) {
+					// Nobody can open it yet, so go straight to giving access.
+					const project = await res.json();
+					await goto(`/admin/projects/${project.id}`);
+				} else {
+					await refreshAll();
+				}
 			} else {
 				const err = await res.json().catch(() => ({}));
 				toast.error(err.message || err.error || 'Failed to create project');
@@ -71,7 +108,9 @@
 	async function deleteProject(project: ProjectRow) {
 		deletingId = project.id;
 		try {
-			const res = await fetch(`/api/v1/projects/${project.id}`, { method: 'DELETE' });
+			const res = await fetch(`${projectsApi(project.visibility)}/${project.id}`, {
+				method: 'DELETE'
+			});
 			if (res.ok) {
 				toast.success(`Deleted "${project.name}"`);
 				await refreshAll();
@@ -93,7 +132,13 @@
 </svelte:head>
 
 <div class="space-y-6">
-	<SectionHeader eyebrow={areaLabel('team')} title="Projects">
+	<SectionHeader
+		eyebrow={areaLabel('team')}
+		title="Projects"
+		description={isSingleOrg()
+			? 'Projects hold definitions. Visibility decides who can open them.'
+			: "This organization's projects. They hold definitions, and visibility decides who can open them."}
+	>
 		{#snippet actions()}
 			{#if data.canCreate}
 				<Button
@@ -110,21 +155,25 @@
 	{#if showCreateForm}
 		<Card.Root>
 			<Card.Content class="space-y-3">
-				<div>
-					<p class="text-sm font-medium">New project</p>
-					<p class="text-muted-foreground text-xs">
-						Only org owners and admins can make a project public.
-					</p>
+				<p class="text-sm font-medium">New project</p>
+				<div class="space-y-1.5">
+					<Label for="new-name">Name</Label>
+					<Input id="new-name" bind:value={newName} />
 				</div>
-				<div class="grid gap-3 sm:grid-cols-2">
-					<Input placeholder="Project name" bind:value={newName} />
+				<div class="space-y-1.5">
+					<Label for="new-desc">Description (optional)</Label>
+					<Input id="new-desc" bind:value={newDescription} />
+				</div>
+				<div class="space-y-1.5">
+					<Label for="new-visibility">Visibility</Label>
 					<FilterableDropdown
-						items={VISIBILITY_OPTIONS.map((v) => ({ id: v, label: v }))}
+						id="new-visibility"
+						items={visibilityOptions.map((v) => ({ id: v, label: VISIBILITY_LABEL[v] }))}
 						value={newVisibility}
 						onChange={(v) => (newVisibility = v as ProjectVisibility)}
 					/>
+					<p class="text-muted-foreground text-xs">{VISIBILITY_HINT[newVisibility]}</p>
 				</div>
-				<Input placeholder="Description (optional)" bind:value={newDescription} />
 				<div class="flex gap-2">
 					<Button onclick={createProject} disabled={creating || !newName}>
 						{creating ? 'Creating…' : 'Create project'}
@@ -158,16 +207,13 @@
 					{#snippet row(project)}
 						<div class="min-w-0">
 							<div class="flex items-center gap-2">
-								<a
-									href={`/projects?project=${project.slug}`}
-									class="truncate text-sm font-medium hover:underline"
-								>
+								<a href={projectHref(project)} class="truncate text-sm font-medium hover:underline">
 									{project.name}
 								</a>
 								<a
-									href={`/projects?project=${project.slug}`}
+									href={`/projects?project=${project.id}`}
 									class="text-muted-foreground hover:text-foreground"
-									aria-label="Open project"
+									aria-label="Open definitions"
 								>
 									<ExternalLink class="h-3.5 w-3.5" />
 								</a>
@@ -179,20 +225,25 @@
 						>
 							{project.visibility}
 						</span>
-						<span class="text-right font-mono text-sm tabular-nums">{project.memberCount}</span>
+						<span class="text-right font-mono text-sm tabular-nums">
+							{project.visibility === 'platform' ? '—' : project.memberCount}
+						</span>
 						<span class="text-muted-foreground text-right text-xs">
 							{new Date(project.updatedAt).toLocaleDateString()}
 						</span>
 						<div class="flex justify-end">
-							<Button
-								size="sm"
-								variant="ghost"
-								disabled={deletingId === project.id}
-								onclick={() => (confirmingDelete = project)}
-								class="text-destructive hover:text-destructive h-8 w-8 p-0"
-							>
-								<Trash2 class="h-4 w-4" />
-							</Button>
+							{#if project.canManage}
+								<Button
+									size="sm"
+									variant="ghost"
+									disabled={deletingId === project.id}
+									onclick={() => (confirmingDelete = project)}
+									class="text-destructive hover:text-destructive h-8 w-8 p-0"
+									aria-label={`Delete ${project.name}`}
+								>
+									<Trash2 class="h-4 w-4" />
+								</Button>
+							{/if}
 						</div>
 					{/snippet}
 				</DataTable>

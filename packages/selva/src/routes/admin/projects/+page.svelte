@@ -76,11 +76,11 @@
 	<SectionHeader
 		eyebrow={areaLabel('admin')}
 		title="Platform projects"
-		description="Grant orgs or individual users access without project membership."
+		description="Projects shared across organizations. Only instance admins manage them, and only the organizations and users you give access can open them."
 	>
 		{#snippet actions()}
 			<Button size="sm" onclick={() => (showCreate = true)} class="gap-1.5">
-				<Plus class="h-3.5 w-3.5" /> New project
+				<Plus class="h-3.5 w-3.5" /> New platform project
 			</Button>
 		{/snippet}
 	</SectionHeader>
@@ -124,7 +124,11 @@
 	<Card.Root>
 		<Card.Content class="pt-6">
 			{#if data.projects.length === 0}
-				<EmptyState icon={Folders} title="No platform projects" />
+				<EmptyState
+					icon={Folders}
+					title="No platform projects yet"
+					description="Create one, upload definitions to it, then choose who gets access."
+				/>
 			{:else}
 				<DataTable
 					rows={data.projects}

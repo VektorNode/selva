@@ -47,6 +47,21 @@ describe('SentryErrorReporter', () => {
 	});
 });
 
+describe('SentryErrorReporter.flush', () => {
+	it('passes the time limit on, and resolves when the SDK fails or has no flush', async () => {
+		const flush = vi.fn(async () => true);
+		await SentryErrorReporter.fromClient({ captureException: vi.fn(), flush }).flush(500);
+		expect(flush).toHaveBeenCalledWith(500);
+
+		await SentryErrorReporter.fromClient({ captureException: vi.fn() }).flush(500);
+
+		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const failing = { captureException: vi.fn(), flush: () => Promise.reject(new Error('down')) };
+		await expect(SentryErrorReporter.fromClient(failing).flush(500)).resolves.toBeUndefined();
+		quiet.mockRestore();
+	});
+});
+
 describe('SentryErrorReporter.create', () => {
 	it('initializes the SDK with every scrubbing hook', async () => {
 		const reporter = await SentryErrorReporter.create({

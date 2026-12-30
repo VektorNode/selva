@@ -1,0 +1,63 @@
+{
+	"id": "schema-openings",
+	"name": "Openings",
+	"schemaVersion": "2.24.0",
+	"modelUnits": "Meters",
+	"inputs": [
+		{
+			"id": "4f1c2a77-0c55-4c0e-9d1b-0c5a7a3f1e01",
+			"nickname": "Openings",
+			"paramType": "geometry",
+			"description": "",
+			"inputStructure": "list",
+			"geometryTypes": ["curve"],
+			"atMost": 2147483647
+		},
+		{
+			"id": "4f1c2a77-0c55-4c0e-9d1b-0c5a7a3f1e02",
+			"nickname": "Height",
+			"paramType": "number",
+			"description": "",
+			"default": 3,
+			"inputStructure": "item",
+			"atMost": 1
+		},
+		{
+			"id": "4f1c2a77-0c55-4c0e-9d1b-0c5a7a3f1e03",
+			"nickname": "Rows",
+			"paramType": "text",
+			"description": "",
+			"inputStructure": "tree",
+			"atMost": 1
+		}
+	],
+	"outputs": [
+		{
+			"id": "4f1c2a77-0c55-4c0e-9d1b-0c5a7a3f1e09",
+			"nickname": "Area",
+			"description": "",
+			"type": "number"
+		}
+	],
+	"layout": {
+		"type": "flat",
+		"groups": [
+			{
+				"id": "group-1",
+				"label": "Shape",
+				"items": [
+					{
+						"id": "item-height",
+						"type": "input",
+						"widgetType": "number",
+						"paramId": "4f1c2a77-0c55-4c0e-9d1b-0c5a7a3f1e02",
+						"config": {
+							"minimum": 0,
+							"maximum": 10
+						}
+					}
+				]
+			}
+		]
+	}
+}

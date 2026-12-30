@@ -67,7 +67,7 @@ function printHelp(): void {
 			'  --dir <path>   Target migrations dir (default: ./supabase/migrations)',
 			'  --force        Overwrite files that exist with differing content',
 			'',
-			'After syncing, apply with: npx supabase db push'
+			'After syncing, apply with: npx supabase db push --linked'
 		].join('\n')
 	);
 }
@@ -129,7 +129,7 @@ function main(): void {
 		process.exit(1);
 	}
 
-	console.log('\nNext: review the files, then run  npx supabase db push');
+	console.log('\nNext: review the files, then run  npx supabase db push --linked');
 }
 
 main();

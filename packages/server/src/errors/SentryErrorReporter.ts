@@ -19,6 +19,7 @@ export interface SentryLike {
 			fingerprint?: string[];
 		}
 	): unknown;
+	flush?(timeoutMs?: number): PromiseLike<boolean>;
 }
 
 interface SentryNodeLike extends SentryLike {
@@ -104,6 +105,14 @@ export class SentryErrorReporter implements IErrorReporter {
 			// Best-effort, and this sits on the error path — letting a second
 			// failure escape would mask the first.
 			console.error('[ErrorReporter] Failed to capture error:', err);
+		}
+	}
+
+	async flush(timeoutMs: number): Promise<void> {
+		try {
+			await this.sentry.flush?.(timeoutMs);
+		} catch (err) {
+			console.error('[ErrorReporter] Failed to flush:', err);
 		}
 	}
 }

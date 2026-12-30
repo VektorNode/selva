@@ -170,7 +170,7 @@ pnpm dev:selva              # Selva app, your own .env and .selva-data
 # The one throwaway setup, seeded with a fictional company: scripts/develop/LOCAL.md.
 pnpm sandbox <provider>     # local|supabase|header|entra, hot reload (:5273)
 pnpm sandbox <p> --docker   # real install in Docker under pm2 + Caddy, self-updates (:8180)
-pnpm compute:local          # Rhino.Compute as the GCP server runs it (:6510)
+pnpm compute:local          # Rhino.Compute as the server runs it (:6510)
 
 pnpm run build:plugin       # production .gha with embedded web assets
 pnpm generate               # regenerate TS + C# from ui-schema.json and wire-schema.json
@@ -208,4 +208,4 @@ The plugin UI needs none (WebSocket port comes from the `wsPort` query param, 87
 ## Requirements
 
 - Rhino 9 (primary) or Rhino 8.21+ (Rhino 7 is not supported)
-- Rhino.Compute: the [VektorNode fork](https://github.com/VektorNode/compute.rhino3d) is required for block instance support
+- Rhino.Compute: the [Selva compute fork](https://github.com/VektorNode/compute.rhino3d) is required for block instance support

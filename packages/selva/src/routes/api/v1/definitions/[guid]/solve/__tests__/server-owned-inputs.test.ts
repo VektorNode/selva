@@ -74,12 +74,20 @@ afterEach(async () => {
 	tp = null;
 });
 
-async function solveWith(body: Record<string, unknown>, stored: UISchema = schema) {
+async function solveWith(
+	body: Record<string, unknown>,
+	stored: UISchema = schema,
+	savedValues?: Record<string, unknown>
+) {
 	tp = await freshProviders();
 	const { alice, alicesPrivate } = await seedAcme(tp);
 	const def = await seedDefinition(tp, { projectId: alicesPrivate.id, ownerId: alice.id });
 	const locals = await actAs(tp, alice.id);
-	await tp.config.data.definitions.setVersionSchema(locals.ctx, def.version.id, stored);
+	const { definitions } = tp.config.data;
+	await definitions.setVersionSchema(locals.ctx, def.version.id, stored);
+	if (savedValues) {
+		await definitions.setVersionSavedValues(locals.ctx, def.version.id, savedValues);
+	}
 
 	const res = await call(POST, { locals, params: { guid: def.record.guid }, body });
 	return { res, sent: solve.mock.calls[0]?.[0] };
@@ -108,6 +116,26 @@ describe('POST /api/v1/definitions/{guid}/solve — inputs', () => {
 		const { sent } = await solveWith({ values: {} });
 
 		expect(sent.inputs[0]).toMatchObject({ id: 'width', default: 10 });
+	});
+
+	it('takes a default from the values saved in the file, over the older one in the schema', async () => {
+		const { sent } = await solveWith({ values: {} }, schema, { width: 42 });
+
+		expect(sent.inputs[0]).toMatchObject({ id: 'width', default: 42 });
+	});
+});
+
+describe('POST /api/v1/definitions/{guid}/solve — model units', () => {
+	it('solves in the units the stored schema names', async () => {
+		const { sent } = await solveWith({ values: {} }, { ...schema, modelUnits: 'Meters' });
+
+		expect(sent.modelUnits).toBe('Meters');
+	});
+
+	it('names none for a schema without them, whatever the request says', async () => {
+		const { sent } = await solveWith({ values: {}, modelUnits: 'Meters' });
+
+		expect(sent.modelUnits).toBeUndefined();
 	});
 });
 

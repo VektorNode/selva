@@ -42,7 +42,7 @@ Version gates are additive within the geometry blob: each SLVA bump so far only 
 
 The blob travels inside a `DisplayBatch` JSON envelope (`types.ts`): base64 over HTTP from Rhino.Compute, raw binary over the plugin's WebSocket.
 
-Producing these payloads requires the VektorNode Rhino.Compute fork.
+Producing these payloads requires the Selva Rhino.Compute fork.
 
 This is the stage to look at when a scene is slow to _appear_ but fast to _interact with_. Check the payload size with the **Display Size** component. If it's large, the usual causes are meshing too finely, or emitting geometry the user can't see.
 

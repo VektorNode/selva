@@ -39,9 +39,10 @@ export function postedServerSourcedIds(
 }
 
 /**
- * The input tree a solve sends: each input's value, or its schema default when it has none. A
+ * The input trees a solve sends: each input's value, or its schema default when it has none. A
  * server-sourced input takes its value from `boundValues` (what the host resolved), never from
- * `values`.
+ * `values`. Every input is in the result, one with neither value nor default as an empty tree:
+ * an input missing from the request keeps the last solve's value (see `TreeBuilder.fromValues`).
  */
 export function buildSolveInputTree(
 	inputs: SolveInput[],
@@ -49,19 +50,19 @@ export function buildSolveInputTree(
 	boundValues: Record<string, unknown> = {}
 ): DataTree[] {
 	return TreeBuilder.fromValues(
-		inputs
+		inputs.map((input) => {
+			const from = input.serverSourced ? boundValues : values;
 			// Stored schemas are validated at upload only, so an older one can lack `paramType`.
-			.filter((input) => input.paramType)
-			.map((input) => {
-				const from = input.serverSourced ? boundValues : values;
-				return {
-					paramName: input.nickname,
-					paramType: input.paramType,
-					// `hasOwn`: an input id of `constructor` would read the inherited function.
-					value: (Object.hasOwn(from, input.id) ? from[input.id] : undefined) ?? input.default,
-					minimum: input.minimum,
-					maximum: input.maximum
-				};
-			})
+			// Nothing would coerce or clamp a posted value then, so it solves on its default.
+			// `hasOwn`: an input id of `constructor` would read the inherited function.
+			const given = input.paramType && Object.hasOwn(from, input.id) ? from[input.id] : undefined;
+			return {
+				paramName: input.nickname,
+				paramType: input.paramType ?? 'generic',
+				value: given ?? input.default,
+				minimum: input.minimum,
+				maximum: input.maximum
+			};
+		})
 	);
 }

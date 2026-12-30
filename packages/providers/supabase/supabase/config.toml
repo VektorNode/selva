@@ -35,7 +35,7 @@ sql_paths = ["./seed.sql"]
 enabled = true
 port = 54423
 
-[inbucket]
+[local_smtp]
 enabled = true
 port = 54424
 

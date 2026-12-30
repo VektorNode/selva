@@ -4,6 +4,7 @@ import { createFakeSource, type FakeSource } from '#lib/schema-source/fake-sourc
 import {
 	createInitialBuilderState,
 	handleInitialData,
+	handleOutputs,
 	handleSchemaUpdated,
 	handleSchemaSaveRejected,
 	handleParametersAdded,
@@ -103,6 +104,19 @@ describe('handleInitialData', () => {
 		const { state, deps } = setup();
 		handleInitialData(state, deps, { sessionId: SESSION, type: 'initialData', schema: schema() });
 		expect(state.error).toMatch(/No parameters or outputs/);
+	});
+});
+
+describe('handleOutputs', () => {
+	it('remembers the document units and leaves the draft and its setting alone', () => {
+		const { state, deps } = setup();
+		state.draft = schema({ modelUnits: 'Meters' });
+		handleOutputs(state, deps, { type: 'outputs', sessionId: SESSION, modelUnits: 'Inches' });
+		handleOutputs(state, deps, { type: 'outputs', sessionId: SESSION, outputs: {} });
+
+		expect(state.documentUnits).toBe('Inches');
+		expect(state.draft?.modelUnits).toBe('Meters');
+		expect(state.isDirty).toBe(false);
 	});
 });
 

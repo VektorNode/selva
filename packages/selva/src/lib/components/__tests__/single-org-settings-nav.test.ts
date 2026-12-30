@@ -6,8 +6,7 @@ const base = {
 	orgPermissions: [],
 	mayHoldApiTokens: false,
 	enableSharing: false,
-	auditAvailable: false,
-	platformProjectsEnabled: false
+	auditAvailable: false
 };
 
 describe('single-org settings', () => {
@@ -39,6 +38,12 @@ describe('single-org settings', () => {
 			['Organization', '/team/settings'],
 			['System', '/admin/system']
 		]);
+	});
+
+	it('keeps Projects active on a platform project page', () => {
+		const nav = singleOrgSettingsNav({ ...base, platformPermissions: ['instance_admin'] });
+		const active = nav.filter((i) => isActiveLink(i, '/admin/projects/p1'));
+		expect(active.map((i) => i.label)).toEqual(['Projects']);
 	});
 
 	it('sends an org admin without instance rights to the org pages', () => {

@@ -108,7 +108,7 @@ Not a result cache. Selva uploads the `.gh` once, gets a key back, and sends onl
 - Doesn't skip the solve, only the upload.
 - If the server forgot the key, Selva re-uploads automatically.
 - Only on a server that reports a forgotten key correctly. Selva turns pointer reuse on when the
-  server answers `/limits` (the VektorNode fork does) and off otherwise, because elsewhere a
+  server answers `/limits` (the Selva compute fork does) and off otherwise, because elsewhere a
   forgotten key could return empty geometry.
 
 ### `cachesolve` (Rhino.Compute)
@@ -178,17 +178,17 @@ Counters are per Selva instance and reset on restart.
 
 For one request, read the `Server-Timing` header on the solve response:
 
-| What you see                             | Means                                                                          |
-| ---------------------------------------- | ------------------------------------------------------------------------------ |
-| No request in the network panel          | The browser had the result and answered itself.                                |
-| `selva_cache;dur=1`                      | Solve cache hit; Selva answered without calling Rhino.                         |
-| `selva_cache;dur=0`                      | Solve cache miss; the request went to Rhino.                                   |
-| `def_bytes;desc=hit`                     | Definition cache hit; no storage read.                                         |
-| `def_bytes;desc=miss`                    | Definition cache miss; the `.gh` was read from storage.                        |
-| `def_bytes;desc=skipped`                 | A pointer-known re-solve moved no bytes.                                       |
-| `def_reupload;dur=1`                     | The server had forgotten the pointer, so the `.gh` went up again.              |
-| `rhino_cache;dur=1`                      | `cachesolve` hit on the compute server (reported by the VektorNode fork only). |
-| Small outgoing body carrying a `pointer` | Pointer reuse is working.                                                      |
+| What you see                             | Means                                                                             |
+| ---------------------------------------- | --------------------------------------------------------------------------------- |
+| No request in the network panel          | The browser had the result and answered itself.                                   |
+| `selva_cache;dur=1`                      | Solve cache hit; Selva answered without calling Rhino.                            |
+| `selva_cache;dur=0`                      | Solve cache miss; the request went to Rhino.                                      |
+| `def_bytes;desc=hit`                     | Definition cache hit; no storage read.                                            |
+| `def_bytes;desc=miss`                    | Definition cache miss; the `.gh` was read from storage.                           |
+| `def_bytes;desc=skipped`                 | A pointer-known re-solve moved no bytes.                                          |
+| `def_reupload;dur=1`                     | The server had forgotten the pointer, so the `.gh` went up again.                 |
+| `rhino_cache;dur=1`                      | `cachesolve` hit on the compute server (reported by the Selva compute fork only). |
+| Small outgoing body carrying a `pointer` | Pointer reuse is working.                                                         |
 
 For more detail set `SELVA_FLAG_COMPUTE_DEBUG=on` (`off` | `on` | `verbose`). The server then logs a
 per-solve phase breakdown, running definition-cache hit/miss/dropped counts, and each time a solve

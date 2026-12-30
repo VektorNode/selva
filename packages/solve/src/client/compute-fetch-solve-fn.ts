@@ -431,7 +431,7 @@ export function createComputeFetchSolveFn<TMesh = unknown>(
 				warnedNoRhinoTiming = true;
 				log(
 					'[Compute]   └─ note: Rhino.Compute sent no timing of its own, so `compute` above ' +
-						'is Grasshopper, definition load and queue wait together. A recent VektorNode fork ' +
+						'is Grasshopper, definition load and queue wait together. A recent Selva compute fork ' +
 						'sends it, with the slowest components.'
 				);
 			}

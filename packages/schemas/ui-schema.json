@@ -735,6 +735,23 @@
 			"enum": ["item", "list", "tree"],
 			"description": "Data access mode for the input parameter: 'item' = single value, 'list' = flat list, 'tree' = branching data tree"
 		},
+		"ModelUnits": {
+			"type": "string",
+			"enum": [
+				"Microns",
+				"Millimeters",
+				"Centimeters",
+				"Decimeters",
+				"Meters",
+				"Kilometers",
+				"Mils",
+				"Inches",
+				"Feet",
+				"Yards",
+				"Miles"
+			],
+			"description": "Model units by their Rhino UnitSystem name, limited to those with a fixed length that Compute, the viewer and the sketch tools all know."
+		},
 		"SchemaInput": {
 			"type": "object",
 			"properties": {
@@ -750,7 +767,7 @@
 				"inputStructure": {
 					"$ref": "#/definitions/InputStructure",
 					"default": "item",
-					"description": "Data access mode: 'item' = single value, 'list' = flat list, 'tree' = branching data tree. Defaults to 'item'."
+					"description": "What the param takes, re-read from it whenever the plugin validates or saves the schema: 'tree' with Tree Access on, 'list' when atMost is above 1, else 'item'. Absent means unknown: a schema saved before 2.24.0 says 'item' for every input, and loading it drops that."
 				},
 				"geometryTypes": {
 					"type": "array",
@@ -760,7 +777,7 @@
 				"atMost": {
 					"type": "integer",
 					"minimum": 1,
-					"description": "For a geometry, point, line or plane input: the most objects the param takes, re-read from it like geometryTypes; 2147483647 is no limit. Absent on other inputs and on a schema saved before 2.22.0."
+					"description": "The most values the param takes, re-read from it like inputStructure; 2147483647 is no limit. Absent on a schema saved before 2.24.0, except on its geometry, point, line and plane inputs, which carry it since 2.22.0."
 				}
 			},
 			"required": ["id", "nickname", "paramType"],
@@ -883,6 +900,10 @@
 					"type": "string",
 					"description": "Version of Selva plugin that created/last modified this schema"
 				},
+				"modelUnits": {
+					"$ref": "#/definitions/ModelUnits",
+					"description": "Units Selva solves the definition in. The author picks them in the builder; they are never read from the open Rhino document. Absent means millimeters."
+				},
 				"tags": {
 					"type": "array",
 					"items": { "type": "string" },
@@ -903,7 +924,7 @@
 				"schemaVersion": {
 					"type": "string",
 					"pattern": "^\\d+\\.\\d+\\.\\d+$",
-					"default": "2.23.0",
+					"default": "2.24.0",
 					"description": "Semantic version of the schema format (MAJOR.MINOR.PATCH)"
 				},
 				"minPluginVersion": {

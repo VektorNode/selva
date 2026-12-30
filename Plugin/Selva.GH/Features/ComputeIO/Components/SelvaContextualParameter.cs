@@ -91,10 +91,14 @@ public abstract class SelvaContextualParameter<T> : GH_Param<T>, IGH_ContextualP
         ExpireSolution(false);
     }
 
+    /// <summary>
+    ///     A solve request names every input, and one without a value arrives as an empty tree. That
+    ///     means "nothing assigned", so the param falls back to what is wired in or its own default.
+    /// </summary>
     public void AssignContextualDataTree(DataTree<GH_String> data)
     {
         _contextual = null;
-        if (data != null)
+        if (data is { DataCount: > 0 })
         {
             var tree = new DataTree<object>();
             for (var i = 0; i < data.BranchCount && tree.DataCount < Limit; i++)
@@ -147,8 +151,22 @@ public abstract class SelvaContextualParameter<T> : GH_Param<T>, IGH_ContextualP
     {
     }
 
+    /// <summary>
+    ///     Solves the wired sources. Grasshopper leaves this to the param that reads them: without
+    ///     it, a source that hasn't solved yet has empty <see cref="IGH_Param.VolatileData" />, and
+    ///     the param solves as if nothing were wired.
+    /// </summary>
+    protected void SolveSources()
+    {
+        foreach (var source in Sources)
+        {
+            source.CollectData();
+        }
+    }
+
     protected override void CollectVolatileData_FromSources()
     {
+        SolveSources();
         m_data.Clear();
         BeforeCollect();
         if (_contextual != null)

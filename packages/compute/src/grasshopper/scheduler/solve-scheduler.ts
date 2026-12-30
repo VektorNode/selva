@@ -12,6 +12,7 @@ import type {
 import { isDefinitionUrl, type SolveDefinition } from '@/core/definition-ref';
 import { ResponseCache } from './response-cache';
 import { withSolveMode } from './solve-mode-key';
+import { withModelUnits } from './model-units-key';
 import { hashSolveInputForDefinition, hashDefinition } from './stable-hash';
 
 import type {
@@ -40,6 +41,7 @@ interface PendingItem {
 	selvaevents?: SelvaEventTarget;
 	sessionId?: string;
 	solveMode?: SchedulerSolveOptions['solveMode'];
+	modelunits?: SchedulerSolveOptions['modelunits'];
 	headers?: Record<string, string>;
 	onServerTiming?: SchedulerSolveOptions['onServerTiming'];
 	/** On `externalSignal`: aborts a running item, settles a queued one as ABORTED. */
@@ -369,7 +371,7 @@ export class SolveScheduler {
 		let key = '';
 		if (this.cache.enabled || this.onStart || this.onSettle || this.onSuperseded) {
 			try {
-				key = withSolveMode(hashes.key, options?.solveMode);
+				key = withSolveMode(withModelUnits(hashes.key, options?.modelunits), options?.solveMode);
 			} catch (error) {
 				// A tree too deep or too large to stringify can't be sent either.
 				return Promise.reject(
@@ -421,6 +423,7 @@ export class SolveScheduler {
 				selvaevents: options?.selvaevents,
 				sessionId: options?.sessionId,
 				solveMode: options?.solveMode,
+				modelunits: options?.modelunits,
 				headers: options?.headers,
 				onServerTiming: options?.onServerTiming
 			};
@@ -576,6 +579,7 @@ export class SolveScheduler {
 				...(item.selvaevents !== undefined && { selvaevents: item.selvaevents }),
 				...(item.sessionId !== undefined && { sessionId: item.sessionId }),
 				...(item.solveMode !== undefined && { solveMode: item.solveMode }),
+				...(item.modelunits !== undefined && { modelunits: item.modelunits }),
 				...(item.headers !== undefined && {
 					headers: mergeUnder(this.baseConfig.headers, item.headers)
 				})

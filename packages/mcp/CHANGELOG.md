@@ -1,5 +1,13 @@
 # @selvajs/mcp
 
+## 0.3.1-beta.0
+
+### Patch Changes
+
+- Dependency updates, including SvelteKit 3.5, Svelte 5.61, Vite 8.4 and the MCP SDK 2.6.
+- Updated dependencies
+  - @selvajs/visualization@1.8.4-beta.0
+
 ## 0.3.0
 
 ### Minor Changes

@@ -1,5 +1,38 @@
 # @selvajs/cli
 
+## 4.23.0-beta.6
+
+### Patch Changes
+
+- 140b1b5: The pinned pm2 moves from 7.1.2 to 7.1.4, which picks up its latest dependency and bug fixes. `npm run update` installs it and swaps the running daemon. Under systemd the in-app update can't swap it: run `npx pm2 update` from a shell afterwards.
+
+## 4.23.0-beta.5
+
+No changes in this release.
+
+## 4.23.0-beta.4
+
+No changes in this release.
+
+## 4.23.0-beta.3
+
+No changes in this release.
+
+## 4.23.0-beta.2
+
+### Patch Changes
+
+- bbd07af: Generate the Entra CLI bundle during packaging so migration and recovery commands ship with the bundle built from the release source.
+- 121b77b: Tell operators to run `npx supabase db push --linked`. From Supabase CLI 3 a bare `db push` migrates the local stack and leaves the hosted project untouched. `--linked` targets the hosted project on versions 2 and 3.
+
+## 4.23.0-beta.1
+
+No changes in this release.
+
+## 4.23.0-beta.0
+
+No changes in this release.
+
 ## 4.22.0
 
 ### Minor Changes

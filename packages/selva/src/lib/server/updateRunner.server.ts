@@ -652,7 +652,7 @@ if [ -s "$HEALTH_BODY" ]; then
     echo "[FATAL]   cd $(dirname "$ECOSYSTEM")"
     echo "[FATAL]   npm install --prefer-online @selvajs/supabase-provider@$TAG"
     echo "[FATAL]   npx selva-supabase"
-    echo "[FATAL]   npx supabase db push"
+    echo "[FATAL]   npx supabase db push --linked"
     echo "[FATAL] The provider install is not optional: the migration SQL ships inside that"
     echo "[FATAL] package, and the update only moves @selvajs/cli and @selvajs/selva — so a sync"
     echo "[FATAL] without it copies 0 files and the push reports 'up to date' having done nothing."

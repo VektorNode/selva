@@ -1,6 +1,6 @@
 {
 	"name": "@selvajs/ui",
-	"version": "7.1.1",
+	"version": "7.2.0-beta.4",
 	"description": "Shared UI components and utilities for Selva applications",
 	"license": "MIT",
 	"author": "VektorNode",
@@ -82,7 +82,7 @@
 		"@sveltejs/kit": "^2 || ^3",
 		"bits-ui": "^2.18.0",
 		"svelte": "^5",
-		"tailwind-variants": "^3.3.1",
+		"tailwind-variants": "^3.3.1 || ^4",
 		"three": "catalog:"
 	},
 	"peerDependenciesMeta": {

@@ -14,6 +14,7 @@ import {
 import type {
 	DataTree,
 	GrasshopperComputeResponse,
+	RhinoModelUnit,
 	SelvaEventTarget,
 	SolveMode
 } from '@selvajs/compute/grasshopper';
@@ -42,6 +43,8 @@ export interface SolvePipelineArgs {
 	sessionId?: string;
 	/** In the coalesce key: a preview carries no deferred files, so a full solve must never join one. */
 	solveMode?: SolveMode;
+	/** In the coalesce key too: the same inputs in another unit are another solve. */
+	modelUnits?: RhinoModelUnit;
 	/** Request headers for this solve only, e.g. `X-Selva-Definition`. */
 	headers?: Record<string, string>;
 	/**
@@ -180,6 +183,7 @@ export async function runSolvePipeline(
 				selvaevents: args.selvaEvents,
 				sessionId: args.sessionId,
 				solveMode: args.solveMode,
+				modelunits: args.modelUnits,
 				headers: args.headers,
 				onServerTiming: (t) => {
 					rhino = t;

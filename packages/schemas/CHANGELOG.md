@@ -1,5 +1,21 @@
 # Schema Changelog
 
+## 5.6.0-beta.0
+
+### Minor Changes
+
+- 1aa144a: The schema says which inputs take a list or a tree. The plugin saved `inputStructure: "item"` for every input; from schema 2.24.0 it follows the param, and `atMost` is saved for every input. Comparing with a version saved before that reports no structure change, since the older schema never knew. Update Selva before the Selva plugin on the Compute server: an older Selva refuses a schema from the newer plugin.
+
+  The MCP form text names inputs that take a list, with their limit, or a data tree. In the solve view, checklists and lists holding one value keep their control. A number or text list holding several values no longer gets one, since solving from the view sent it as one broken value.
+
+- 1aa144a: A definition can name the units Selva solves it in. The author picks them under **Solve in** in the builder's app settings, and the 3D view, measuring and drawn inputs follow. Without a choice it solves in millimeters, as before. A definition drawn in meters keeps solving in millimeters until its author picks meters, saves and uploads a new version. Comparing versions lists a change of units.
+
+  `@selvajs/schemas`: the schema gains an optional `modelUnits`.
+
+  `@selvajs/compute`: `modelunits` can be set per solve, on `GrasshopperClient.solve` and the scheduler, and is part of the solve cache key (`withModelUnits`). A response reports the units that were sent, because Rhino.Compute answers `Millimeters` whatever it solved in.
+
+  `@selvajs/solve`: `SolveEngine.solve` takes `modelUnits`.
+
 ## 5.5.0
 
 ### Minor Changes

@@ -1,5 +1,5 @@
-# Secret scanning (gitleaks): the pre-commit hook and CI run it. VektorNode convention:
-# vektornode-infra/docs/env.md › Secret scanning. Allowlist only what is provably not a secret.
+# Secret scanning (gitleaks): the pre-commit hook and CI run it.
+# Allowlist only what is provably not a secret.
 
 [extend]
 useDefault = true

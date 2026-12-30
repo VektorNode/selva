@@ -29,6 +29,7 @@ namespace Selva.Schema.Models
     // ParamType valid values: "number", "integer", "boolean", "text", "valueList", "dynamicValueList", "file", "color", "generic", "geometry", "point", "line", "plane"
     // GeometryKind valid values: "point", "pointCloud", "curve", "surface", "polysurface", "extrusion", "mesh", "subd", "block"
     // InputStructure valid values: "item", "list", "tree"
+    // ModelUnits valid values: "Microns", "Millimeters", "Centimeters", "Decimeters", "Meters", "Kilometers", "Mils", "Inches", "Feet", "Yards", "Miles"
 
 // ============================================================================
     // UISchema
@@ -64,6 +65,12 @@ namespace Selva.Schema.Models
 /// </summary>
         [JsonProperty("pluginVersion")]
         public string PluginVersion { get; set; }
+
+/// <summary>
+/// Units Selva solves the definition in. The author picks them in the builder; they are never read from the open Rhino document. Absent means millimeters.
+/// </summary>
+        [JsonProperty("modelUnits")]
+        public string ModelUnits { get; set; }
 
 /// <summary>
 /// Tags for the Selva library (e.g., ['architecture', 'facade']). Selva copies them into the definition when it is uploaded; after that the definition's own tags win. At most MAX_TAGS, none containing a comma.
@@ -592,7 +599,7 @@ namespace Selva.Schema.Models
         public object Default { get; set; }
 
 /// <summary>
-/// Data access mode: 'item' = single value, 'list' = flat list, 'tree' = branching data tree. Defaults to 'item'.
+/// What the param takes, re-read from it whenever the plugin validates or saves the schema: 'tree' with Tree Access on, 'list' when atMost is above 1, else 'item'. Absent means unknown: a schema saved before 2.24.0 says 'item' for every input, and loading it drops that.
 /// </summary>
         [JsonProperty("inputStructure", DefaultValueHandling = DefaultValueHandling.Ignore)]
         public string InputStructure { get; set; } = "item";
@@ -604,7 +611,7 @@ namespace Selva.Schema.Models
         public List<string> GeometryTypes { get; set; } = new List<string>();
 
 /// <summary>
-/// For a geometry, point, line or plane input: the most objects the param takes, re-read from it like geometryTypes; 2147483647 is no limit. Absent on other inputs and on a schema saved before 2.22.0.
+/// The most values the param takes, re-read from it like inputStructure; 2147483647 is no limit. Absent on a schema saved before 2.24.0, except on its geometry, point, line and plane inputs, which carry it since 2.22.0.
 /// </summary>
         [JsonProperty("atMost")]
         public int? AtMost { get; set; }

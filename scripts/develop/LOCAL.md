@@ -90,8 +90,8 @@ person's first Microsoft sign-in lands on their old account.
 
 ## Compute
 
-Same image as the server (pushed `9.x.selva`), your Release Selva build, limits from
-`vektornode-infra/servers/selva-gcp/.env`. Local: 2 cores, children exit after 60 s idle. Key in
+Same image as the server (pushed `9.x.selva`), your Release Selva build, limits from the
+server's `.env` in `COMPUTE_SERVER_DIR` (required). Local: 2 cores, children exit after 60 s idle. Key in
 `.selva-data/compute-local/compute-key`.
 
 ```bash
@@ -99,3 +99,23 @@ pnpm compute:local [--no-build]   # (re)start
 pnpm compute:local --local        # Compute from the compute.rhino3d checkout, uncommitted edits too
 pnpm compute:local status | logs | down
 ```
+
+### On Windows, without Docker
+
+With Rhino 9 installed, Compute runs straight on Windows: no Docker, no `RHINO_TOKEN`, no
+`COMPUTE_SERVER_DIR`. It uses the Rhino licence and the Grasshopper plugins, Selva included, already
+on the machine. Needs the .NET 10 SDK.
+
+```powershell
+git clone -b 9.x.selva https://github.com/VektorNode/compute.rhino3d ../compute.rhino3d
+cd ../compute.rhino3d/src
+dotnet build rhino.compute/rhino.compute.csproj -c Release
+dotnet build compute.geometry/compute.geometry.csproj -c Release
+./bin/Release/rhino.compute/rhino.compute.exe --port 6510 --childcount 1 --spawn-on-startup
+```
+
+Start it before `pnpm sandbox`, which uses whatever answers on `6510`. It has no key and listens on
+this machine only; the Docker sandbox still reaches it.
+
+This solves with your installed Selva, not the build in this tree, and on Windows rather than the
+server's Linux. Check anything that depends on either with `pnpm compute:local`.

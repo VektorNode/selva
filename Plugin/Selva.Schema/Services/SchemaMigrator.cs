@@ -40,7 +40,8 @@ public static class SchemaMigrator
             { new Version(2, 20, 0), MigrateTo_2_20_0 },
             { new Version(2, 21, 0), MigrateTo_2_21_0 },
             { new Version(2, 22, 0), MigrateTo_2_22_0 },
-            { SchemaVersion.CURRENT, MigrateTo_2_23_0 }
+            { new Version(2, 23, 0), MigrateTo_2_23_0 },
+            { SchemaVersion.CURRENT, MigrateTo_2_24_0 }
         };
 
     /// <summary>
@@ -453,10 +454,28 @@ public static class SchemaMigrator
 
     private static UISchema MigrateTo_2_23_0(UISchema schema)
     {
-        schema.SchemaVersion = SchemaVersion.CURRENT_STRING;
+        schema.SchemaVersion = "2.23.0";
 
         // The schema gains an optional 'viewerOptions.camera'. Absent means the viewer's iso view;
         // nothing is rewritten.
+
+        return schema;
+    }
+
+    private static UISchema MigrateTo_2_24_0(UISchema schema)
+    {
+        schema.SchemaVersion = SchemaVersion.CURRENT_STRING;
+
+        // 'inputStructure' now says what the param takes; until here it said 'item' for a list or a
+        // tree too. This migrator has no document to ask, so it drops the value: kept, the next save
+        // from the canvas would look like a breaking change of the input.
+        foreach (var input in schema.Inputs ?? [])
+        {
+            if (input.InputStructure == "item")
+            {
+                input.InputStructure = null;
+            }
+        }
 
         return schema;
     }

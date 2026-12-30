@@ -161,6 +161,13 @@ export function startStub(port = STUB_PORT): WebSocketServer {
 						currentValues: { 'in-count': 3 },
 						isSolving: false
 					});
+					// The plugin follows with the last solve's outputs.
+					send(ws, {
+						type: 'outputs',
+						sessionId,
+						outputs: { 'out-area': 9 },
+						modelUnits: 'Meters'
+					});
 					break;
 
 				case 'saveSchema':

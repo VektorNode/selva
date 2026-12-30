@@ -151,7 +151,7 @@ Three of the ten cache-adjacent vars disappear — every one of them a gate. The
 renamed so each says what it holds. `COMPUTE_REUSE_DEFINITION_CACHE` and
 `COMPUTE_SERVER_CACHESOLVE` stay as env vars: they are **flags sent to Rhino.Compute**, not Selva
 caches, and `COMPUTE_REUSE_DEFINITION_CACHE` in particular is a genuine compatibility switch — a
-stock rhino.compute (rather than the VektorNode fork) silently returns empty geometry on a stale
+stock rhino.compute (rather than the Selva compute fork) silently returns empty geometry on a stale
 pointer, so an operator must be able to turn it off. They move under a **Rhino.Compute server**
 heading in `.env.example`, away from Selva's own caching.
 

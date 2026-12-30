@@ -1,5 +1,46 @@
 # @selvajs/ui
 
+## 7.2.0-beta.4
+
+### Patch Changes
+
+- 909a9f6: Single-org instances now have one Projects page: instance admins see and create platform projects there instead of on a separate page. With several orgs, Admin → Platform projects still lists them across all orgs, and Team → Projects no longer repeats them. The delete button only appears on projects you may delete, and project links open the right project when two orgs use the same slug.
+
+## 7.2.0-beta.3
+
+### Minor Changes
+
+- 4fffdb4: A definition page says when results are missing because the Compute server lacks a plugin, and names the plugin. Before, the page could stay blank with only a warning count in the footer. The notice goes away once the plugin is installed and the definition solves again.
+
+  `@selvajs/ui`: `ComputeApp` takes `missingPlugins`, the names in a version's `inventorySummary.missingPlugins`.
+
+## 7.2.0-beta.2
+
+### Minor Changes
+
+- 5394346: Accept `tailwind-variants` 4 next to 3.3 in `@selvajs/ui`, and update Selva to `tailwind-variants` 4 and `nodemailer` 11.
+
+  `nodemailer` 11 refuses malformed addresses it used to repair. If mail stops sending with `EENVELOPE`, check that `SMTP_FROM` is a plain address or `Name <address>`.
+
+## 7.1.2-beta.1
+
+### Patch Changes
+
+- Updated dependencies
+  - @selvajs/visualization@1.8.4-beta.0
+  - @selvajs/sketch@0.1.1-beta.0
+
+## 7.1.2-beta.0
+
+### Patch Changes
+
+- Updated dependencies [1aa144a]
+- Updated dependencies [1aa144a]
+- Updated dependencies [1aa144a]
+  - @selvajs/schemas@5.6.0-beta.0
+  - @selvajs/compute@5.2.0-beta.0
+  - @selvajs/solve@2.2.0-beta.0
+
 ## 7.1.1
 
 ### Patch Changes

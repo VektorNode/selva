@@ -38,7 +38,7 @@ system: it isn't a neutral default we can adopt later without cost.
 
 - The **definition pointer cache** (`COMPUTE_REUSE_DEFINITION_CACHE`) is per-VM. Round-robin sends
   every other solve to a VM without the cached definition, causing transparent re-upload thrash on the
-  VektorNode fork, or the **silent-empty-geometry** failure mode on a standard rhino.compute
+  Selva compute fork, or the **silent-empty-geometry** failure mode on a standard rhino.compute
   ([limits.ts](../../packages/server/src/compute/limits.ts)). An LB without affinity
   turns a known edge case into routine behavior.
 - The **`cachesolve` result cache** is per-VM, so hit rate is divided by N under random routing.
@@ -111,6 +111,6 @@ member and the header is inert metadata.
   for that `id`** (dispose its scheduler):
   [`evictChangedServers`](../../packages/server/src/compute/evict-changed-servers.ts) diffs the old and
   new server sets, and the admin and org compute write routes call it.
-- **`X-Selva-Definition` is a new outbound header.** It must not collide with anything the VektorNode
+- **`X-Selva-Definition` is a new outbound header.** It must not collide with anything the Selva compute
   fork already reads; verified against the fork's request handling before shipping. Worst case it is
   ignored, which is the correct behavior for a single-member "pool".
