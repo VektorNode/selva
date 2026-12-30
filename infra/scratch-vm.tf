@@ -19,7 +19,7 @@ resource "google_compute_firewall" "scratch_ssh" {
     ports    = ["22"]
   }
 
-  source_ranges = ["0.0.0.0/0"]
+  source_ranges = [local.iap_range]
   target_tags   = ["selva-scratch"]
 }
 

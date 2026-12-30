@@ -33,11 +33,15 @@ locals {
   # create time avoids the "publickey rejected" race after every VM
   # recreate (gcloud's metadata sync is best-effort).
   ssh_pub_key = file(pathexpand("~/.ssh/google_compute_engine.pub"))
+
+  # Where Identity-Aware Proxy's TCP tunnels come from. Fixed by Google.
+  iap_range = "35.235.240.0/20"
 }
 
 # Firewall: only 80 (ACME HTTP-01 challenge + redirect) and 443 (HTTPS) are
-# public. The app process binds to 127.0.0.1:3000 inside the VM — never
-# reachable from the network. Caddy is the single ingress.
+# public; SSH goes through Identity-Aware Proxy. The app process binds to
+# 127.0.0.1:3000 inside the VM — never reachable from the network. Caddy is the
+# single ingress.
 resource "google_compute_firewall" "selva_web" {
   name    = "selva-allow-web"
   network = "default"
@@ -52,7 +56,7 @@ resource "google_compute_firewall" "selva_web" {
 }
 
 resource "google_compute_firewall" "selva_ssh" {
-  name    = "selva-allow-ssh"
+  name    = "selva-allow-ssh-iap"
   network = "default"
 
   allow {
@@ -60,8 +64,26 @@ resource "google_compute_firewall" "selva_ssh" {
     ports    = ["22"]
   }
 
-  source_ranges = ["0.0.0.0/0"]
+  source_ranges = [local.iap_range]
   target_tags   = ["selva-compute"]
+}
+
+# GCP's `default` network comes with default-allow-ssh and default-allow-rdp at
+# priority 65534, outside this state. This outranks them for these VMs only, so
+# other VMs in the project keep their access. It has to stay above 1000, the
+# priority of the allow rules, or it blocks the IAP tunnel too.
+resource "google_compute_firewall" "selva_deny_admin" {
+  name     = "selva-deny-admin"
+  network  = "default"
+  priority = 1100
+
+  deny {
+    protocol = "tcp"
+    ports    = ["22", "3389"]
+  }
+
+  source_ranges = ["0.0.0.0/0"]
+  target_tags   = ["selva-compute", "selva-scratch"]
 }
 
 # VM instance
