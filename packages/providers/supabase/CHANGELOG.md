@@ -1,5 +1,13 @@
 # @selvajs/supabase-provider
 
+## 0.21.2
+
+### Patch Changes
+
+- 121b77b: Tell operators to run `npx supabase db push --linked`. From Supabase CLI 3 a bare `db push` migrates the local stack and leaves the hosted project untouched. `--linked` targets the hosted project on versions 2 and 3.
+- Updated dependencies [b83e0eb]
+  - @selvajs/platform@1.3.0
+
 ## 0.21.2-beta.1
 
 ### Patch Changes

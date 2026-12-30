@@ -1,5 +1,12 @@
 # @selvajs/visualization
 
+## 1.8.4
+
+### Patch Changes
+
+- 4303059: Call the required Rhino.Compute fork "the Selva compute fork" in docs, type comments and the Compute admin page.
+- Dependency updates, including SvelteKit 3.5, Svelte 5.61, Vite 8.4 and the MCP SDK 2.6.
+
 ## 1.8.4-beta.1
 
 ### Patch Changes
