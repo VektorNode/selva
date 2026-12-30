@@ -175,6 +175,7 @@ public class GetDynamicValueListParameter : SelvaContextualParameter<GH_ValueLis
 
     protected override void CollectVolatileData_FromSources()
     {
+        SolveSources();
         TableStep = ReadTableStep();
         if (TableStep != null)
         {

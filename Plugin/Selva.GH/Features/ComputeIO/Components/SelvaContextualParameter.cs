@@ -151,8 +151,22 @@ public abstract class SelvaContextualParameter<T> : GH_Param<T>, IGH_ContextualP
     {
     }
 
+    /// <summary>
+    ///     Solves the wired sources. Grasshopper leaves this to the param that reads them: without
+    ///     it, a source that hasn't solved yet has empty <see cref="IGH_Param.VolatileData" />, and
+    ///     the param solves as if nothing were wired.
+    /// </summary>
+    protected void SolveSources()
+    {
+        foreach (var source in Sources)
+        {
+            source.CollectData();
+        }
+    }
+
     protected override void CollectVolatileData_FromSources()
     {
+        SolveSources();
         m_data.Clear();
         BeforeCollect();
         if (_contextual != null)

@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - An input that Selva sends empty falls back to what is wired into it, or to its first option, on Get Color, Get File, Get Image, Get Value List and Get Dynamic Value List. It solved with no data before.
+- Get File, Get Image, Get Server File, Get Value List and Get Dynamic Value List wait for what is wired into them. When the input solved before its source, it solved as if nothing were wired.
 
 ## [0.27.0-beta.1] - 2026-12-03
 
