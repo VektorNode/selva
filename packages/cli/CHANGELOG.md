@@ -1,5 +1,11 @@
 # @selvajs/cli
 
+## 4.23.0-beta.6
+
+### Patch Changes
+
+- 140b1b5: The pinned pm2 moves from 7.1.2 to 7.1.4, which picks up its latest dependency and bug fixes. `npm run update` installs it and swaps the running daemon. Under systemd the in-app update can't swap it: run `npx pm2 update` from a shell afterwards.
+
 ## 4.23.0-beta.5
 
 No changes in this release.
