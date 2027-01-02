@@ -56,6 +56,28 @@ export {
 	projectScopeTarget,
 	definitionScopeTarget
 } from './scope.js';
+export type {
+	CheckVersionResponse,
+	CreateDefinitionResponse,
+	DefinitionImageResponse,
+	DefinitionListItem,
+	DefinitionResponse,
+	InventoryReading,
+	InventoryReport,
+	PageResponse,
+	PluginRequirement,
+	ProjectListItem,
+	ProjectMemberListItem,
+	ProjectResponse,
+	PublishDefinitionResponse,
+	UploadVersionResponse,
+	VersionChangesResponse,
+	VersionListItem,
+	VersionRef,
+	VersionResponse,
+	VersionScriptDiffResponse,
+	VersionSummary
+} from './response-types.js';
 export { mapCoreError } from './map-core-error.js';
 export {
 	buildOpenApiDocument,

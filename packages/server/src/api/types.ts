@@ -35,10 +35,11 @@ export interface ApiRequest {
  * choose its own serialization; a handler that built its own `Response` would
  * force every host to accept web-standard `Response` semantics.
  */
-export interface ApiResponse {
+export interface ApiResponse<T = unknown> {
 	status?: number;
-	body?: unknown;
+	body?: T;
 	headers?: Record<string, string>;
 }
 
-export type ApiHandler = (req: ApiRequest) => Promise<ApiResponse | Response>;
+/** `T` is the JSON body the handler answers with; `response-types.ts` names them. */
+export type ApiHandler<T = unknown> = (req: ApiRequest) => Promise<ApiResponse<T> | Response>;

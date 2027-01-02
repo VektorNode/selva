@@ -13,10 +13,11 @@
  */
 
 import type { ZodType } from 'zod';
+import type { PageResponse } from './response-types.js';
 import type { ApiResponse } from './types.js';
 
 /** Serialize a payload through an explicit response schema. */
-export function shaped<T>(schema: ZodType<T>, payload: unknown, status = 200): ApiResponse {
+export function shaped<T>(schema: ZodType<T>, payload: unknown, status = 200): ApiResponse<T> {
 	// A response failing its own schema is a bug in the handler, not bad caller
 	// input — let it surface as a 500 rather than ship a half-valid body.
 	return { status, body: schema.parse(payload) };
@@ -25,8 +26,8 @@ export function shaped<T>(schema: ZodType<T>, payload: unknown, status = 200): A
 /** `shaped`, mapped over a page of records. */
 export function shapedCollection<T>(
 	schema: ZodType<T>,
-	page: { items: unknown[]; nextCursor?: string }
-): ApiResponse {
+	page: PageResponse<unknown>
+): ApiResponse<PageResponse<T>> {
 	return {
 		body: {
 			items: page.items.map((item) => schema.parse(item)),
