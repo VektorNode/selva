@@ -34,6 +34,29 @@ interface DefinitionsConfig {
 // so a shared singleton here would let one read's mutations pollute the next.
 const empty = (): DefinitionsConfig => ({ definitions: {}, definitionVersions: {} });
 
+/** Every field `update` may write. One missing here doesn't compile; a caller can't patch any other. */
+const PATCHABLE: Record<keyof DefinitionRecordPatch, true> = {
+	displayName: true,
+	description: true,
+	category: true,
+	tags: true,
+	coverImage: true,
+	projectId: true,
+	computeServerId: true,
+	solveCacheLimit: true,
+	status: true,
+	ownerId: true,
+	sourceDocumentId: true
+};
+
+/** `undefined` leaves a field alone, `null` clears it. */
+function applyPatch(record: DefinitionRecord, patch: DefinitionRecordPatch): DefinitionRecord {
+	const changes = Object.entries(patch)
+		.filter(([field, value]) => Object.hasOwn(PATCHABLE, field) && value !== undefined)
+		.map(([field, value]) => [field, value ?? undefined]);
+	return { ...record, ...Object.fromEntries(changes) };
+}
+
 export class LocalDefinitionStore implements IDefinitionStore {
 	private readonly file: CachedJsonFile<DefinitionsConfig>;
 	private readonly events: IEventSink;
@@ -230,32 +253,8 @@ export class LocalDefinitionStore implements IDefinitionStore {
 		const existing = config.definitions[guid];
 		if (!this.live(existing)) throw new ProviderError(`Definition '${guid}' not found`, 404);
 
-		const clearable = (v: unknown) => (v === null ? undefined : v);
 		config.definitions[guid] = {
-			...existing,
-			...(patch.displayName !== undefined && { displayName: patch.displayName }),
-			...(patch.description !== undefined && {
-				description: clearable(patch.description) as string | undefined
-			}),
-			...(patch.category !== undefined && {
-				category: clearable(patch.category) as string | undefined
-			}),
-			...(patch.tags !== undefined && { tags: clearable(patch.tags) as string[] | undefined }),
-			...(patch.coverImage !== undefined && {
-				coverImage: clearable(patch.coverImage) as string | undefined
-			}),
-			...(patch.projectId !== undefined && { projectId: patch.projectId }),
-			...(patch.computeServerId !== undefined && {
-				computeServerId: clearable(patch.computeServerId) as string | undefined
-			}),
-			...(patch.solveCacheLimit !== undefined && {
-				solveCacheLimit: clearable(patch.solveCacheLimit) as number | undefined
-			}),
-			...(patch.status !== undefined && { status: patch.status }),
-			...(patch.ownerId !== undefined && { ownerId: patch.ownerId }),
-			...(patch.sourceDocumentId !== undefined && {
-				sourceDocumentId: clearable(patch.sourceDocumentId) as string | undefined
-			}),
+			...applyPatch(existing, patch),
 			...auditUpdate(ctx, existing.updatedBy ?? existing.ownerId)
 		};
 		await this.writeConfig(config);
