@@ -3,9 +3,7 @@ using System.Collections.Generic;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
-using Grasshopper.Kernel;
 using Newtonsoft.Json;
-using Rhino;
 using Selva.Schema.Models;
 using Selva.GH.Config;
 using Selva.GH.Features.SolveRuntime.Services;
@@ -28,7 +26,8 @@ public class SchemaSaveRequest
 }
 
 /// <summary>
-///     Handles WebSocket communication with the web UI.
+///     Handles WebSocket communication with the web UI. Everything it needs from Rhino is passed in,
+///     so the tests can drive its ordering and threading over a real socket.
 /// </summary>
 public class WebSocketTransport : IDisposable
 {
@@ -43,6 +42,8 @@ public class WebSocketTransport : IDisposable
     private readonly InboundMessageParser _inboundParser = new InboundMessageParser(WireJson.Serializer);
 
     private readonly HostFileCoordinator _hostFiles;
+    private readonly Action<Action> _invokeOnUiThread;
+    private readonly Func<string> _modelUnits;
 
     // Guards all mutable state touched from multiple threads.
     private readonly object _stateLock = new object();
@@ -78,12 +79,20 @@ public class WebSocketTransport : IDisposable
     // turns a running player session into an author one.
     private Func<BridgeRole> _role = () => BridgeRole.Author;
 
-    public WebSocketTransport(string sessionId, string bridgeSecret, int port = AppConfig.WebSocket.DefaultPort)
+    /// <param name="invokeOnUiThread">
+    ///     Runs the action on Rhino's UI thread. It may return before the action has run (Windows) or
+    ///     only after (Mac).
+    /// </param>
+    /// <param name="modelUnits">The active document's unit system, null when none is open.</param>
+    internal WebSocketTransport(string sessionId, string bridgeSecret, Action<Action> invokeOnUiThread,
+        Func<string> modelUnits, IHostFileDialogs fileDialogs, int port = AppConfig.WebSocket.DefaultPort)
     {
         _sessionId = sessionId;
         _bridgeSecret = bridgeSecret ?? throw new ArgumentNullException(nameof(bridgeSecret));
+        _invokeOnUiThread = invokeOnUiThread ?? throw new ArgumentNullException(nameof(invokeOnUiThread));
+        _modelUnits = modelUnits ?? throw new ArgumentNullException(nameof(modelUnits));
         _port = port;
-        _hostFiles = new HostFileCoordinator(new EtoHostFileDialogs(), ModalGate.Shared, MarshalToMainThread,
+        _hostFiles = new HostFileCoordinator(fileDialogs, ModalGate.Shared, MarshalToMainThread,
             sessionId, AppConfig.ValueLimits.MaxFileSizeBytes);
     }
 
@@ -338,8 +347,7 @@ public class WebSocketTransport : IDisposable
         bool includeDisplayData = true,
         SolveDiagnostics diagnostics = null)
     {
-        var doc = RhinoDoc.ActiveDoc;
-        var modelUnits = doc?.ModelUnitSystem.ToString() ?? "Meters";
+        var modelUnits = _modelUnits() ?? "Meters";
 
         // DisplayBatch blobs travel as binary WebSocket frames instead of base64-in-JSON; the SLVA
         // blob already embeds materials/groups/batchId, so no separate envelope is needed.
@@ -505,18 +513,18 @@ public class WebSocketTransport : IDisposable
         return envelope == null ? Task.CompletedTask : BroadcastAsync(envelope);
     }
 
-    public Task BroadcastRuntimeMessage(GH_RuntimeMessageLevel level, string messageText)
+    public Task BroadcastRuntimeMessage(RuntimeMessageLevel level, string messageText)
     {
         return BroadcastAsync(OutboundEnvelopes.RuntimeMessage(
             _sessionId, LevelName(level), messageText, DateTime.UtcNow));
     }
 
-    private static string LevelName(GH_RuntimeMessageLevel level)
+    private static string LevelName(RuntimeMessageLevel level)
     {
         return level switch
         {
-            GH_RuntimeMessageLevel.Error => "error",
-            GH_RuntimeMessageLevel.Warning => "warning",
+            RuntimeMessageLevel.Error => "error",
+            RuntimeMessageLevel.Warning => "warning",
             _ => "info"
         };
     }
@@ -536,8 +544,7 @@ public class WebSocketTransport : IDisposable
             return Task.CompletedTask;
         }
 
-        var doc = RhinoDoc.ActiveDoc;
-        var modelUnits = doc?.ModelUnitSystem.ToString() ?? "Meters";
+        var modelUnits = _modelUnits() ?? "Meters";
 
         return BroadcastAsync(OutboundEnvelopes.Outputs(
             _sessionId,
@@ -844,7 +851,7 @@ public class WebSocketTransport : IDisposable
                     // open prompt, and the clear would land in the middle of a pick.
                     if (!ModalGate.Shared.TryEnter())
                     {
-                        _ = BroadcastRuntimeMessage(GH_RuntimeMessageLevel.Warning, PromptOpenMessage);
+                        _ = BroadcastRuntimeMessage(RuntimeMessageLevel.Warning, PromptOpenMessage);
                         MarshalToMainThread(() => OnClearGeometryRefused?.Invoke(this, inbound.ParamId));
                         break;
                     }
@@ -1032,12 +1039,11 @@ public class WebSocketTransport : IDisposable
             TaskScheduler.Default);
     }
 
-    // RhinoApp.InvokeOnUiThread is always safe to call — no thread-ID check needed.
-    private static void InvokeOnUiThread(Action callback)
+    private void InvokeOnUiThread(Action callback)
     {
         try
         {
-            RhinoApp.InvokeOnUiThread(callback);
+            _invokeOnUiThread(callback);
         }
         catch (Exception ex)
         {
