@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { isPublicRoute, isStaticAsset, isSelfGatingApiRoute } from '../hooks.server.js';
+import {
+	isPublicRoute,
+	isStaticAsset,
+	isSelfGatingApiRoute
+} from '#lib/server/hooks/publicRoutes.server.js';
 
 /**
  * `hooks.server.ts` runs deny-by-default: any path not classified as public
@@ -39,7 +43,11 @@ describe('isPublicRoute', () => {
 		// per-asset-class auth itself (public branding for guests, 401 for
 		// org/project assets without a session).
 		['/api/files/orgs/abc/branding/logo.webp'],
-		['/api/files/definitions/00000000-0000-0000-0000-000000000000/cover.webp']
+		['/api/files/definitions/00000000-0000-0000-0000-000000000000/cover.webp'],
+		// The API reference reads no tenant data.
+		['/docs/api'],
+		// An MCP solve's output files, served by an unguessable token.
+		['/mcp/files/some-token/part.dwg']
 	])('classifies %j as public', (path) => {
 		expect(isPublicRoute(path)).toBe(true);
 	});
@@ -63,6 +71,8 @@ describe('isPublicRoute', () => {
 		['/billing/invoice/123'],
 		['/help'],
 		['/whatever'],
+		['/docsX'],
+		['/mcp/other'],
 		['/.well-known/anything-else'],
 		['/oauth/other'],
 		// Consent needs the user's session.

@@ -167,7 +167,9 @@ external `selva.config.js` for a provider not bundled in the app. Not switchable
 [hooks.server.ts](../../packages/selva/src/hooks.server.ts) builds the `RequestContext` for every
 request. A bearer API token is resolved first (`resolveApiToken`) and decides the request on its
 own; otherwise the session cookie goes through `providers.auth.verifyToken`, and `attachSession`
-loads the profile and platform permissions and calls `buildRequestContext`. `actingOrgId` is the
+loads the profile and platform permissions and calls `buildRequestContext`. The hook file keeps the auth
+gate as one sequence, because its order is the security property; the public-route lists, startup and
+shutdown, and response headers are in [`lib/server/hooks/`](../../packages/selva/src/lib/server/hooks). `actingOrgId` is the
 user's first org membership; an instance admin with none falls back to the first org.
 
 **`RequestContext` is the security currency.** Every store method takes it first, and adapters must
