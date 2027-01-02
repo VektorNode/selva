@@ -247,7 +247,7 @@ const selvaTargetsSchema = baseEnvelope.extend({
 
 const selvaUploadProgressSchema = baseEnvelope.extend({
 	type: z.literal('selvaUploadProgress'),
-	progress: z.object({ stage: z.enum(['preparing', 'uploading', 'publishing']) })
+	progress: z.object({ stage: z.enum(['preparing', 'creatingProject', 'uploading', 'publishing']) })
 });
 
 const selvaUploadResultSchema = baseEnvelope.extend({

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { SelvaUploadProgress } from '@selvajs/schemas';
 import { validateInboundMessage } from '../messageSchemas';
 
 const SID = 'session-1';
@@ -229,5 +230,19 @@ describe('validateInboundMessage — canvas placement', () => {
 	it('canvasSelection and revealItem accept their flat envelopes', () => {
 		expectOk({ type: 'canvasSelection', sessionId: SID, ids: [] });
 		expectOk({ type: 'revealItem', sessionId: SID, paramId: 'p' });
+	});
+});
+
+describe('validateInboundMessage — upload stages', () => {
+	// A Record, so a stage added to wire-schema.json doesn't compile until it is listed here.
+	const stages: Record<SelvaUploadProgress['stage'], true> = {
+		preparing: true,
+		creatingProject: true,
+		uploading: true,
+		publishing: true
+	};
+
+	it.each(Object.keys(stages))('lets %s through', (stage) => {
+		expectOk({ type: 'selvaUploadProgress', sessionId: SID, progress: { stage } });
 	});
 });
