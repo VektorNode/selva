@@ -48,11 +48,12 @@ const SUPABASE_STUBS = `
 	create table storage.objects (id uuid primary key, bucket_id text);
 `;
 
-export async function migratedDb(): Promise<PGlite> {
+/** `upTo` stops after that migration: a database an operator has not finished migrating. */
+export async function migratedDb(upTo?: string): Promise<PGlite> {
 	const db = new PGlite();
 	await db.exec(SUPABASE_STUBS);
 	const migrations = readdirSync(MIGRATIONS_DIR)
-		.filter((f) => f.endsWith('.sql'))
+		.filter((f) => f.endsWith('.sql') && (!upTo || f.slice(0, 14) <= upTo))
 		.sort();
 	for (const file of migrations) {
 		await db.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));

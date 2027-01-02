@@ -6,10 +6,9 @@
 export const EXPECTED_MIGRATION_HEAD = '20261120150000';
 
 /**
- * The oldest head this build runs on; the handshake fails below it. Behind
- * {@link EXPECTED_MIGRATION_HEAD} only while a migration has to land after the
- * app: `20261113120000` takes every write away from sessions, which an older
- * build still writes with, so the app updates first and `db push` follows.
- * Raise it to the newest head once nothing needs that order.
+ * The oldest head this build runs on; the handshake fails below it. Raise it with
+ * every migration that adds a column: the stores select columns by name, so an
+ * older database fails those reads. It may stay behind
+ * {@link EXPECTED_MIGRATION_HEAD} only for a migration the app runs without.
  */
-export const REQUIRED_MIGRATION_HEAD = '20261108140000';
+export const REQUIRED_MIGRATION_HEAD = '20261120150000';
