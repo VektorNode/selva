@@ -57,9 +57,10 @@ function buttonLabel(body: string) {
 	// Attributes are matched whole: a Tailwind class can contain a `>`.
 	const buttons = body.matchAll(/<button((?:\s[\w-]+(?:="[^"]*")?)*)\s*>(.*?)<\/button>/gs);
 	const [, , content] = [...buttons].find(([, attributes]) => attributes.includes('aria-busy'))!;
-	return content
-		.replace(/<(svg|kbd).*?<\/\1>/gs, '')
-		.replace(/<[^>]*>/g, '')
+	const withoutIcons = content.replace(/<(svg|kbd).*?<\/\1>/gs, '');
+	return [...`>${withoutIcons}<`.matchAll(/>([^<>]*)</g)]
+		.map(([, text]) => text)
+		.join('')
 		.trim();
 }
 

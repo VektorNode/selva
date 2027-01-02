@@ -96,7 +96,7 @@ const THREE = /^(@types\/)?three($|-)/;
 // Reading imports
 // ============================================================================
 
-const SCRIPT_BLOCK = /(<script\b[^>]*>)([\s\S]*?)<\/script>/g;
+const SCRIPT_BLOCK = /(<script\b[^>]*>)([\s\S]*?)<\/script\b[^>]*>/gi;
 const blank = (text) => text.replace(/[^\n]/g, ' ');
 
 // Both halves keep the file's line count, so reported line numbers stay right.
