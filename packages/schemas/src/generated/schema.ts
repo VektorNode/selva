@@ -289,7 +289,7 @@ export interface DropdownWidgetConfig {
 	 */
 	displayAs?: 'dropdown' | 'checklist' | 'segmented' | 'tiles';
 	/**
-	 * Icon and thumbnail per option, keyed by option name. Grasshopper owns options; this map is the author's and survives a re-sync.
+	 * Icon and thumbnail per option, keyed by option name. Grasshopper owns options; this map is the author's and survives a re-sync. Names without an entry show text only.
 	 */
 	optionMedia?: {
 		[k: string]: OptionMedia | undefined;
@@ -466,7 +466,7 @@ export interface SchemaInput {
 	 */
 	geometryTypes?: GeometryKind[];
 	/**
-	 * The most values the param takes, re-read from it like inputStructure; 2147483647 is no limit. Absent on a schema saved before 2.24.0, except on its geometry, point, line and plane inputs, which carry it since 2.22.0.
+	 * The most values the param takes, re-read from it like inputStructure; 2147483647 is no limit. Absent on a schema saved before 2.24.0, except on its geometry, point, line and plane inputs, which carry it since 2.22.0. Absent on one of those, a host takes any number of values.
 	 */
 	atMost?: number;
 }
@@ -574,7 +574,7 @@ export interface UISchema {
 	 */
 	organization?: string;
 	/**
-	 * Semantic version of the schema format (MAJOR.MINOR.PATCH)
+	 * Semantic version of the schema format (MAJOR.MINOR.PATCH). Required, because Selva compares it with its own to decide whether a stored schema has to be read from the .gh again.
 	 */
 	schemaVersion: string;
 	/**

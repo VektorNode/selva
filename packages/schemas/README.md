@@ -46,7 +46,7 @@ The `default` on `UISchema.properties.schemaVersion` versions the **saved-schema
 When you bump:
 
 1. Raise the `schemaVersion` default (e.g. `2.14.0` → `2.15.0`).
-2. Add a `MigrateTo_X_Y_Z` entry in `Plugin/Selva.Schema/Services/SchemaMigrator.cs` — a no-op entry documenting the change is fine when no data transform is needed.
+2. Only if saved data has to change, add a `MigrateTo_X_Y_Z` step in `Plugin/Selva.Schema/Services/SchemaMigrator.cs`. Loading stamps the current version either way. Say what an absent field means in its `description`.
 3. Add a changeset describing the change.
 
 Locally the guard compares against `HEAD`, so it fires before you commit. In CI the working tree always matches `HEAD`, so the workflow sets `SCHEMA_GUARD_BASE_REF` to the PR's base branch instead.

@@ -158,7 +158,7 @@ export function schemaGuardError(baseSchema, workingSchema, baseRef) {
 			`Current version: ${to}`,
 			'',
 			'Update the "schemaVersion" default in UISchema (e.g. 2.13.0 -> 2.14.0),',
-			'add a migration entry in SchemaMigrator.cs, and add a changeset.'
+			'add a step in SchemaMigrator.cs if saved data has to change, and add a changeset.'
 		].join('\n  ');
 	}
 	return null;
