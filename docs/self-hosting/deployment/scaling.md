@@ -47,8 +47,9 @@ Max out cores and children on one VM before adding VMs. Raise `RHINO_COMPUTE_MAX
 
 ## Running a second instance
 
-The solve queue, warm-client LRU, caches, rate limiter, live solve-event bus and compute idempotency store all live in process. What that costs on a second instance:
+**Run one instance.** pm2's cluster mode is not supported, on any provider. The solve queue, running solves and their results, warm-client LRU, caches, rate limiter, live solve-event bus and compute idempotency store all live in process. What breaks on a second instance:
 
+- **Solves fail.** The browser gets a solve ID and asks for the result separately. Another instance doesn't know that ID and answers 404; the browser sends the solve once more, then gives up.
 - **Caches** split and only lose hit rate.
 - **The rate limiter multiplies**: N instances enforce N times `COMPUTE_RATE_LIMIT_MAX`. Size it for that or move the limiter to a shared store.
 - **Live solve events need sticky sessions.** A solve's events reach only the browser stream that is open on the same instance.

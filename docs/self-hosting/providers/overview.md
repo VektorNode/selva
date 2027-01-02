@@ -24,7 +24,7 @@ The interfaces live in [`@selvajs/platform`](https://www.npmjs.com/package/@selv
 | Provider                                | Backend                                       | Best for                                  |
 | --------------------------------------- | --------------------------------------------- | ----------------------------------------- |
 | [`local`](./local.md)                   | Files (JSON) + HMAC sessions                  | Eval, single-instance                     |
-| [`supabase`](./supabase.md)             | Supabase Auth + Postgres + Storage            | Multi-instance, several tenants           |
+| [`supabase`](./supabase.md)             | Supabase Auth + Postgres + Storage            | Several tenants, database-enforced access |
 | [`header-auth`](./header-auth-entra.md) | Trusts reverse-proxy identity headers         | Existing SSO (Caddy, oauth2-proxy, Entra) |
 | [`entra`](./entra.md)                   | Microsoft Entra ID sign-in (OIDC), local data | Entra tenants, access by Entra group      |
 

@@ -13,7 +13,7 @@ Selva is the auth provider here, so `auth-users.json` holds emails and PBKDF2 pa
 
 ## When to pick it
 
-Use local for development, evaluation, or one instance on one VM. Use [Supabase](./supabase.md) for several instances, OAuth sign-in, or database-enforced access rules.
+Use local for development, evaluation, or one instance on one VM. Use [Supabase](./supabase.md) for OAuth sign-in or database-enforced access rules.
 
 ## Setup
 
