@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The sync preview in the builder opens for layouts with more than one line break. It failed with an error before.
 - Uploading to Selva into a new project shows the **Creating the project** step while it runs.
 - Hiding or disabling an input in the preview solves with its default right away. It solved once with the value set while the input was visible.
+- The builder's settings search finds **Make files on download**, **Default view** and **Keep exact position**.
+- A definition with no background colour opens on `#E6E6E6`, the colour the builder's settings show for it. It opened on a lighter grey before.
+- The preview redraws the 3D view only when a solve brings new geometry, not on every edit or progress message.
 
 ## [0.27.0-beta.1] - 2026-12-03
 
