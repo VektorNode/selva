@@ -59,8 +59,7 @@ export type BloomOptions = { strength: number; radius: number; threshold: number
 
 /**
  * The lighting/material dials a {@link Look} sets. It still never *drives* the edge overlay or the
- * grid; `requiresEdges` only states that a look is incomplete without edges, and the host decides
- * whether to honour it.
+ * grid; `requiresEdges` only states that a look is incomplete without edges.
  */
 export type LookPreset = {
 	toneMapping: THREE.ToneMapping;
@@ -107,12 +106,7 @@ export type LookPreset = {
 	/**
 	 * This look is a line drawing: without the edge overlay it renders as blank white shapes. Set
 	 * only by `lineart`. A declaration, not an action — `setLook` still touches no overlay, so a
-	 * host that ignores this gets a look that doesn't work rather than a broken invariant.
-	 *
-	 * A host honouring this must also turn `edges.distanceFade` off. The fade sets opacity per
-	 * overlay from its 15th-percentile segment length, so one finely-detailed mesh fades whole:
-	 * in a shaded look that softens some outlines, but here it erases parts of the only thing being
-	 * drawn, and the opacity is recomputed per frame so edges pop in and out while orbiting.
+	 * host without `createSolveDisplay` must turn the edges on itself.
 	 */
 	requiresEdges?: boolean;
 };
