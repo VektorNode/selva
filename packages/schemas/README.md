@@ -70,6 +70,8 @@ The JSON schemas themselves are published and importable: `@selvajs/schemas/ui-s
 UPDATE_WIRE_FIXTURES=1 dotnet test --filter WireFixtureContractTests
 ```
 
+`fixtures/wire-inbound/` is the other direction: one hand-written fixture per command the plugin accepts. `InboundMessageParserTests` parses each and checks its fields, and needs one per `InboundKind`. `plugin-ui`'s `wire-inbound-fixtures.test.ts` makes the real client send each command and compares. To add a command, add it to `plugin-ui`'s `commands.ts`, to `InboundKind` and here: type-check and both suites name what is still missing.
+
 `fixtures/slva/` carries golden binary mesh blobs, one per SLVA format variant (quantized, float32, UV/color chunks, uint32 indices, SLVZ container). The C# `SlvaWriter` produces them (`SlvaFixtureContractTests` byte-compares against the committed files) and `@selvajs/visualization`'s `slva-fixtures.test.ts` decodes them against the writer inputs recorded in each `.expected.json`. This is the only place the real C# encoder meets the real TS decoder — the other parser tests consume TS-built bytes. After an intentional format change:
 
 ```bash

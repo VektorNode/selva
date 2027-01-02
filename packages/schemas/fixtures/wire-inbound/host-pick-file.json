@@ -1,0 +1,6 @@
+{
+	"type": "hostPickFile",
+	"sessionId": "session-fixture",
+	"requestId": "1",
+	"accept": [".slvp", ".sps"]
+}

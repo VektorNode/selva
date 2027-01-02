@@ -19,20 +19,14 @@ public class BridgeInputFuzzTests
     private const string Session = "session-1";
     private const int Runs = 5000;
 
-    private static readonly string[] Types =
-    {
-        "valueUpdate", "requestCurrentValues", "cancelSolve", "requestInitialData", "saveSchema",
-        "requestSyncPreview", "applySyncChanges", "selvaGetAccount", "selvaConnect", "selvaSignIn",
-        "selvaUseApiKey", "selvaSignOut", "selvaListTargets", "selvaUpload", "selvaCancel", "hostSaveFile",
-        "hostPickFile", "pickGeometry", "clearGeometry", "trigger", "closeDefinition", "editInGrasshopper",
-        "exportApp", "nope"
-    };
+    private static readonly string[] Types = InboundFixtures.ByType.Keys.Append("nope").ToArray();
 
-    private static readonly string[] Fields =
-    {
-        "accept", "baseSchemaHash", "changes", "fileName", "key", "name", "origin", "paramId", "request",
-        "requestId", "schema", "schemaOnly", "values", "inputs", "id", "x"
-    };
+    private static readonly string[] Fields = InboundFixtures.ByType.Values
+        .SelectMany(json => JObject.Parse(json).Properties().Select(p => p.Name))
+        .Except(new[] { "type", "sessionId" })
+        .Concat(new[] { "inputs", "id", "x" })
+        .Distinct()
+        .ToArray();
 
     [Fact]
     public void Parse_NeverThrows_OnRandomMessages()

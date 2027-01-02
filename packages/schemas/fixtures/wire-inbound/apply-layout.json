@@ -1,0 +1,9 @@
+{
+	"type": "applyLayout",
+	"sessionId": "session-fixture",
+	"requestId": "1",
+	"spec": {
+		"name": "Tower",
+		"tabs": []
+	}
+}
