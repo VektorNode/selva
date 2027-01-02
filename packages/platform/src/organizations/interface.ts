@@ -21,7 +21,8 @@ export interface IOrgStore {
 	/**
 	 * Soft-deletes the org, cascading to org members, projects, project members and
 	 * definitions. Share links die with their definition. Hard-deletes its invites,
-	 * API tokens, compute servers and compute defaults.
+	 * API tokens, compute servers and compute defaults. Emits a `definition.deleted` for
+	 * each definition, then `org.deleted`.
 	 */
 	deleteOrg(ctx: RequestContext, id: string): Promise<void>;
 

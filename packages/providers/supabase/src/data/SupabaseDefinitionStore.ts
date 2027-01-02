@@ -16,6 +16,7 @@ import type {
 } from '@selvajs/platform';
 import { ERASED_ACTOR_ID, ProviderError, actorOf, NoopEventSink } from '@selvajs/platform';
 import type { ClientBundle } from './client.js';
+import { softDeleteDefinitions } from './definitionCascade.js';
 import { mapPostgrestError } from './errors.js';
 import { nextCursorFromRange, toRange } from './pagination.js';
 import { stampSoftDelete, stampUpdate } from './rowStamp.js';
@@ -219,23 +220,7 @@ export class SupabaseDefinitionStore implements IDefinitionStore {
 	}
 
 	async deleteByProject(ctx: RequestContext, projectId: string): Promise<void> {
-		// Cascade from `deleteProject`. `select('guid')` returns the affected rows
-		// so we can emit a `definition.deleted` per record, matching the local
-		// provider and the single-`delete` path above.
-		const { data, error } = await this.clients.serviceClient
-			.from('definitions')
-			.update(stampSoftDelete(ctx))
-			.eq('project_id', projectId)
-			.is('deleted_at', null)
-			.select('guid');
-		if (error) throw mapPostgrestError(error);
-		for (const row of data ?? []) {
-			await this.events.emit({
-				type: 'definition.deleted',
-				definitionId: row.guid,
-				...actorOf(ctx)
-			});
-		}
+		await softDeleteDefinitions(this.clients.serviceClient, this.events, ctx, [projectId]);
 	}
 
 	async incrementSolveCount(ctx: RequestContext, guid: string): Promise<void> {

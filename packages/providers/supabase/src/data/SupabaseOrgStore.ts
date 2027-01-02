@@ -18,6 +18,7 @@ import {
 } from '@selvajs/platform';
 import type { ClientBundle } from './client.js';
 import { SupabasePlatformProjectGrantStore } from './SupabasePlatformProjectGrantStore.js';
+import { softDeleteDefinitions } from './definitionCascade.js';
 import { mapPostgrestError } from './errors.js';
 import { nextCursorFromRange, orderColumn, toRange } from './pagination.js';
 import { stampSoftDelete, stampUpdate } from './rowStamp.js';
@@ -184,14 +185,8 @@ export class SupabaseOrgStore implements IOrgStore {
 				.in('project_id', projectIds)
 				.is('deleted_at', null);
 			if (pmErr) throw mapPostgrestError(pmErr);
-
-			const { error: defErr } = await client
-				.from('definitions')
-				.update(stampRow)
-				.in('project_id', projectIds)
-				.is('deleted_at', null);
-			if (defErr) throw mapPostgrestError(defErr);
 		}
+		await softDeleteDefinitions(client, this.events, ctx, projectIds);
 
 		// These tables have no `deleted_at` column, and the org soft-delete above
 		// doesn't trigger their FK CASCADE, so clean them up explicitly. Pending

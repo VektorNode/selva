@@ -129,6 +129,39 @@ export function runEventSinkConformance(opts: EventSinkConformanceOptions): void
 			expect(sink.ofType('org.deleted')).toMatchObject([{ orgId, actorId }]);
 		});
 
+		it('deleteOrg emits definition.deleted for each live definition, then org.deleted', async () => {
+			const orgId = makeUuid();
+			await provider.orgs.createOrg(ctx, makeOrg({ id: orgId, ownerId: actorId }));
+			const guids: string[] = [];
+			for (let i = 0; i < 2; i++) {
+				const projectId = makeUuid();
+				const definitionId = makeUuid();
+				await provider.projects.createProject(
+					ctx,
+					makeProject({ id: projectId, orgId, ownerId: actorId })
+				);
+				await provider.definitions.create(
+					ctx,
+					makeDefinition({ guid: definitionId, projectId, ownerId: actorId })
+				);
+				guids.push(definitionId);
+				const goneId = makeUuid();
+				await provider.definitions.create(
+					ctx,
+					makeDefinition({ guid: goneId, projectId, ownerId: actorId })
+				);
+				await provider.definitions.delete(ctx, goneId);
+			}
+			sink.clear();
+
+			await provider.orgs.deleteOrg(ctx, orgId);
+
+			const deleted = sink.ofType('definition.deleted');
+			expect(deleted.map((e) => e.definitionId).sort()).toEqual([...guids].sort());
+			expect(deleted.every((e) => e.actorId === actorId)).toBe(true);
+			expect(sink.last()).toMatchObject({ type: 'org.deleted', orgId });
+		});
+
 		it('addOrgMember emits org_member.added', async () => {
 			const orgId = makeUuid();
 			const { userId: newMemberId } = await createActorId();
