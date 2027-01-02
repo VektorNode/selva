@@ -1,4 +1,7 @@
 ---
+'@selvajs/schemas': patch
+'@selvajs/ui': patch
+'@selvajs/selva': patch
 ---
 
-Param and widget types are checked for completeness at compile time. Nothing changes at runtime.
+Inputs and outputs of a type without a control now fail the type check when Selva is built. Nothing behaves differently.
