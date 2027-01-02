@@ -62,7 +62,7 @@
 	"devDependencies": {
 		"@selvajs/config": "workspace:*",
 		"@types/node": "catalog:",
-		"json-schema-to-typescript": "^16.0.0",
+		"json-schema-to-typescript": "^18.2.0",
 		"prettier": "catalog:",
 		"typescript": "catalog:",
 		"vitest": "catalog:"
