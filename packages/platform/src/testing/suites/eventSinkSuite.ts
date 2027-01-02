@@ -65,7 +65,7 @@ export interface EventSinkConformanceOptions {
 	cleanup?: () => Promise<void> | void;
 	/** Denials assert the `ProviderError` status (409 for a duplicate id), not just a rejection. */
 	strictDenials?: boolean;
-	/** A delete that changes nothing (a missing or already-deleted definition) emits nothing. */
+	/** A removal that changes nothing (an already-deleted definition, a non-member) emits nothing. */
 	silentNoops?: boolean;
 	/**
 	 * The adapter's own sink, with its backend broken so writes fail. When present, a
@@ -279,6 +279,36 @@ export function runEventSinkConformance(opts: EventSinkConformanceOptions): void
 				await provider.definitions.delete(ctx, makeUuid());
 
 				expect(sink.ofType('definition.deleted')).toHaveLength(0);
+			});
+
+			it('removing a project member emits once, and never for a non-member', async () => {
+				const orgId = makeUuid();
+				const projectId = makeUuid();
+				const { userId: memberId } = await createActorId();
+				const { userId: strangerId } = await createActorId();
+				await provider.orgs.createOrg(ctx, makeOrg({ id: orgId, ownerId: actorId }));
+				await provider.projects.createProject(
+					ctx,
+					makeProject({ id: projectId, orgId, ownerId: actorId })
+				);
+				const now = nowIso();
+				await provider.projects.addProjectMember(ctx, {
+					projectId,
+					userId: memberId,
+					role: 'viewer',
+					joinedAt: now,
+					updatedAt: now,
+					updatedBy: actorId
+				});
+				sink.clear();
+
+				await provider.projects.removeProjectMember(ctx, projectId, memberId);
+				await provider.projects.removeProjectMember(ctx, projectId, memberId);
+				await provider.projects.removeProjectMember(ctx, projectId, strangerId);
+
+				expect(sink.ofType('project_member.removed')).toMatchObject([
+					{ projectId, userId: memberId, actorId }
+				]);
 			});
 		}
 

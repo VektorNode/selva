@@ -355,13 +355,16 @@ export class SupabaseProjectStore implements IProjectStore {
 	}
 
 	async removeProjectMember(ctx: RequestContext, projectId: string, userId: string): Promise<void> {
-		const { error } = await this.clients.serviceClient
+		const { data, error } = await this.clients.serviceClient
 			.from('project_members')
 			.update(stampSoftDelete(ctx))
 			.eq('project_id', projectId)
 			.eq('user_id', userId)
-			.is('deleted_at', null);
+			.is('deleted_at', null)
+			.select('user_id');
 		if (error) throw mapPostgrestError(error);
+		// No row: not a member. Not a removal to record.
+		if (!data || data.length === 0) return;
 		await this.events.emit({
 			type: 'project_member.removed',
 			projectId,
