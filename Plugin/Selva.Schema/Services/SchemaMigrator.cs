@@ -41,7 +41,7 @@ public static class SchemaMigrator
             { new Version(2, 21, 0), MigrateTo_2_21_0 },
             { new Version(2, 22, 0), MigrateTo_2_22_0 },
             { new Version(2, 23, 0), MigrateTo_2_23_0 },
-            { SchemaVersion.CURRENT, MigrateTo_2_24_0 }
+            { new Version(2, 24, 0), MigrateTo_2_24_0 }
         };
 
     /// <summary>

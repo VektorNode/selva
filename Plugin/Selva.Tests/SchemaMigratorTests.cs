@@ -352,6 +352,22 @@ public class SchemaMigratorTests
         Assert.Equal(SchemaMigrator.GetMigrationPath(new Version(2, 17, 0), SchemaVersion.CURRENT).Count, changes.Count);
     }
 
+    // Each step runs for files older than it, never for a file already saved at its version.
+    [Fact]
+    public void MigrateWithTracking_2_24_0_KeepsInputStructure()
+    {
+        var schema = new UISchema
+        {
+            Id = "s",
+            SchemaVersion = "2.24.0",
+            Inputs = [new SchemaInput { Id = Guid.NewGuid(), InputStructure = "item" }]
+        };
+
+        var (migratedSchema, _) = SchemaMigrator.MigrateWithTracking(schema, new Version(99, 0, 0));
+
+        Assert.Equal("item", migratedSchema.Inputs[0].InputStructure);
+    }
+
     [Fact]
     public void MigrateJson_FutureSchemaVersion_IsLeftAlone()
     {
