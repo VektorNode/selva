@@ -845,3 +845,49 @@ describe('createSolveSession.setValue with an unchanged value', () => {
 		expect(driver.solves.length).toBe(solvesBefore + 1);
 	});
 });
+
+describe('createSolveSession adjustValues', () => {
+	// `b` only counts while `a` is 'on'.
+	const adjustValues = (_: UISchema, values: Record<string, unknown>) =>
+		values.a === 'on' || values.b === 0 ? {} : { b: 0 };
+
+	function setup(instanceSolve: boolean) {
+		const driver = recordingDriver();
+		const session = createSolveSession({
+			schema: {
+				...schema(instanceSolve),
+				inputs: [
+					{ id: 'a', paramType: 'text', default: 'on' },
+					{ id: 'b', paramType: 'number', default: 0 }
+				]
+			} as unknown as UISchema,
+			scopeKey: 's',
+			driver,
+			adjustValues
+		});
+		return { driver, session };
+	}
+
+	it('sends the adjusted values with the change that caused them', () => {
+		const { driver, session } = setup(true);
+		session.setValue('b', 7);
+		session.setValue('a', 'off');
+		expect(driver.solves.at(-1)).toEqual({ a: 'off', b: 0 });
+		expect(session.values.b).toBe(0);
+		expect(driver.solves).toHaveLength(2);
+	});
+
+	it('shows them in manual mode before anything is sent', () => {
+		const { driver, session } = setup(false);
+		session.setValue('b', 7);
+		session.setValue('a', 'off');
+		expect(session.values.b).toBe(0);
+		expect(driver.solves).toHaveLength(0);
+	});
+
+	it('applies to loaded values', () => {
+		const { driver, session } = setup(true);
+		session.loadValues({ a: 'off', b: 7 });
+		expect(driver.solves).toEqual([{ a: 'off', b: 0 }]);
+	});
+});

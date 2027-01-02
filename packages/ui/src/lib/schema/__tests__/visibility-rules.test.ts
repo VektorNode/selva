@@ -5,6 +5,7 @@ import {
 	evaluateGroupVisibility,
 	buildVisibilityMap,
 	hasVisibleItems,
+	hiddenInputDefaults,
 	isTabVisible,
 	itemKey,
 	visibleInputItems
@@ -333,5 +334,45 @@ describe('visibleInputItems', () => {
 		const flat = schema({ type: 'flat', groups: [{ id: 'g', items: [input('a')] }] });
 		expect(visibleInputItems(flat, {}).map((i) => i.paramId)).toEqual(['a']);
 		expect(visibleInputItems(schema(undefined), {})).toEqual([]);
+	});
+});
+
+describe('hiddenInputDefaults', () => {
+	const hideUnless = (paramId: string, value: unknown, defaultValue: unknown) => ({
+		action: 'hide',
+		mode: 'all',
+		defaultValue,
+		rules: [{ paramId, operator: 'notEquals', value }]
+	});
+	const form = (items: unknown[]) =>
+		({
+			inputs: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+			outputs: [],
+			layout: { type: 'tabbed', tabs: [{ groups: [{ items }] }] }
+		}) as unknown as UISchema;
+	const item = (paramId: string, visibilityCondition?: unknown) => ({
+		type: 'input',
+		paramId,
+		visibilityCondition
+	});
+
+	it('resets an input its rule hides, and leaves a visible one alone', () => {
+		const schema = form([item('a'), item('b', hideUnless('a', 'on', 0))]);
+		expect(hiddenInputDefaults(schema, { a: 'off', b: 7 })).toEqual({ b: 0 });
+		expect(hiddenInputDefaults(schema, { a: 'on', b: 7 })).toEqual({});
+		expect(hiddenInputDefaults(schema, { a: 'off', b: 0 })).toEqual({});
+	});
+
+	it('follows a reset that hides the next input', () => {
+		const schema = form([
+			item('c', hideUnless('b', 7, 'none')),
+			item('b', hideUnless('a', 'on', 0))
+		]);
+		expect(hiddenInputDefaults(schema, { a: 'off', b: 7, c: 'x' })).toEqual({ b: 0, c: 'none' });
+	});
+
+	it('stops on rules that undo each other', () => {
+		const schema = form([item('a', hideUnless('b', 1, 0)), item('b', hideUnless('a', 1, 0))]);
+		expect(hiddenInputDefaults(schema, { a: 1, b: 2 })).toEqual({ a: 0, b: 0 });
 	});
 });

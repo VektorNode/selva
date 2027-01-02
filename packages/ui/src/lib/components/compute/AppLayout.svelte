@@ -17,7 +17,7 @@
 	import ParameterPresetManager from './ParameterPresetManager.svelte';
 	import { runPanelAction } from '../../compute/run-panel-action';
 	import { getLocaleContext } from '../../i18n/localeContext.svelte';
-	import { buildVisibilityMap, isTabVisible, itemKey } from '../../schema/visibility-rules';
+	import { hiddenInputDefaults, isTabVisible } from '../../schema/visibility-rules';
 	import { DEFAULT_PRESET_LABELS } from '../../types/presetLabels';
 
 	const locale = getLocaleContext();
@@ -121,26 +121,10 @@
 			? schema.layout.tabs.filter((tab) => isTabVisible(tab, values))
 			: []
 	);
-	// A hidden or disabled input still solves, so reset it to its default — otherwise the
-	// value the user last set while it was visible keeps feeding the definition. Lives here,
-	// not in TabLayout: a panel whose tabs all hide unmounts and would miss the reset.
+	// A session from `useSolveSession` already did this before it solved. This covers a host that
+	// passes its own `values`, and a rule that reads an output.
 	$effect(() => {
-		if (schema.layout.type !== 'tabbed') return;
-		const updates: Record<string, unknown> = {};
-		schema.layout.tabs.forEach((tab) =>
-			tab.groups.forEach((group) => {
-				const visibilityMap = buildVisibilityMap(group.items, values);
-				group.items.forEach((layoutItem) => {
-					if (layoutItem.type === 'linebreak') return;
-					const { visible, disabled, defaultValue } = visibilityMap[itemKey(layoutItem)];
-					const input = schema.inputs.find((i) => i.id === layoutItem.paramId);
-					if (!input || defaultValue === undefined) return;
-					if ((!visible || disabled) && values[input.id] !== defaultValue) {
-						updates[input.id] = defaultValue;
-					}
-				});
-			})
-		);
+		const updates = hiddenInputDefaults(schema, values);
 		if (Object.keys(updates).length > 0) Object.assign(values, updates);
 	});
 

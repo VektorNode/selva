@@ -8,6 +8,7 @@ import type { SupportedTypes } from '@selvajs/schemas';
 import type { WsOutputsMessage } from '#lib/websocket/websocket.svelte.js';
 import {
 	createSolveSession,
+	hiddenInputDefaults,
 	valuelessInputIds,
 	EMPTY_LIVE_SOLVE,
 	type SolvePhase,
@@ -85,7 +86,12 @@ export function usePreviewState(getSessionId: () => string, source?: SchemaSourc
 				() => reporter,
 				() => (state.schema ? valuelessInputIds(state.schema) : NO_INPUTS)
 			);
-			session = createSolveSession({ schema, scopeKey: getSessionId(), driver });
+			session = createSolveSession({
+				schema,
+				scopeKey: getSessionId(),
+				driver,
+				adjustValues: hiddenInputDefaults
+			});
 			unsubscribeSession = session.subscribe(() => {
 				sessionVersion += 1;
 			});

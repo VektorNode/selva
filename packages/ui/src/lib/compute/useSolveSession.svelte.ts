@@ -4,6 +4,7 @@
 
 import type { SolveSession, SolveSessionArgs } from '@selvajs/solve/client';
 import { createSolveSession } from '@selvajs/solve/client';
+import { hiddenInputDefaults } from '../schema/visibility-rules';
 
 /**
  * Wraps a Solve Session so its state reads reactively inside Svelte components. Use this in
@@ -14,7 +15,7 @@ import { createSolveSession } from '@selvajs/solve/client';
  * so teardown follows the owning component's lifecycle.
  */
 export function useSolveSession(args: SolveSessionArgs): SolveSession {
-	const session = createSolveSession(args);
+	const session = createSolveSession({ adjustValues: hiddenInputDefaults, ...args });
 
 	// Reading this inside a getter is what registers the dependency; the value never matters.
 	let version = $state(0);
