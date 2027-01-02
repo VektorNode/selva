@@ -120,12 +120,7 @@ export class LocalDefinitionStore implements IDefinitionStore {
 		records: DefinitionRecord[],
 		opts?: DefinitionListOptions
 	): DefinitionRecord[] {
-		const defaulted: DefinitionListOptions = {
-			...opts,
-			orderBy: opts?.orderBy ?? 'name',
-			orderDir: opts?.orderDir ?? 'asc'
-		};
-		return applyOrder([...records], defaulted, (r, field) => {
+		return applyOrder([...records], opts, (r, field) => {
 			if (field === 'name') return r.displayName.toLowerCase();
 			if (field === 'solveCount') return r.solveCount ?? 0;
 			return (r as unknown as Record<string, unknown>)[field];

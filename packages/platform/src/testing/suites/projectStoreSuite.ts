@@ -149,6 +149,16 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 			expect(got).toBeNull();
 		});
 
+		it('getProjectBySlug finds the live project when a deleted one had the slug', async () => {
+			const { store, orgId, ownerId } = await createStore();
+			const deleted = project(orgId, ownerId, { slug: 'reused' });
+			const live = project(orgId, ownerId, { slug: 'reused' });
+			await store.createProject(ctx(ownerId), deleted);
+			await store.deleteProject(ctx(ownerId), deleted.id);
+			await store.createProject(ctx(ownerId), live);
+			expect((await store.getProjectBySlug(ctx(ownerId), orgId, 'reused'))?.id).toBe(live.id);
+		});
+
 		it('updateProject modifies name, slug, description, visibility', async () => {
 			const { store, orgId, ownerId } = await createStore();
 			const p = project(orgId, ownerId, { slug: 'old', visibility: 'private' });

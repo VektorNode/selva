@@ -86,8 +86,8 @@ export class LocalProjectStore implements IProjectStore {
 		slug: string
 	): Promise<Project | null> {
 		const { projects } = await this.loader.get();
-		const p = projects.find((p) => p.orgId === orgId && p.slug === slug);
-		return p && isLive(p) ? p : null;
+		// A deleted project frees its slug, so several rows can carry it.
+		return projects.find((p) => p.orgId === orgId && p.slug === slug && isLive(p)) ?? null;
 	}
 
 	async createProject(ctx: RequestContext, project: Project): Promise<void> {
