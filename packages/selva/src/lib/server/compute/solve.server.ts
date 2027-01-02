@@ -1,83 +1,41 @@
 /**
- * The body-independent core of a solve request, shared by `POST /api/v1/compute`
- * (share-token and remote-URL capable) and `POST /api/v1/definitions/{guid}/solve`
- * (tenant-scoped, cookie or PAT).
- *
- * **Share-token resolution stays outside this module, in the route.** The caller
- * hands in an already-decided `SolveAccess`; the definition-addressed route only
- * ever constructs the `user` variant, so it cannot inherit the anonymous branch
- * by accident. Adding a token lookup here would silently give it one.
- *
- * What lives here: rate limiting, definition/version resolution, access checks,
- * compute-server routing, schema backfill, the engine call, metric recording, the
- * debug breakdown. What stays in a route: parsing its own body shape and deciding
- * who the caller is.
+ * The HTTP side of a solve, shared by `POST /api/v1/compute` (share-token and remote-URL
+ * capable) and `POST /api/v1/definitions/{guid}/solve` (tenant-scoped, cookie or PAT): rate
+ * limits, the share link's cap, metrics, the debug breakdown and the response. What it solves on
+ * is `solveTarget.server.ts`, running it `executeSolve.server.ts`, a failure's answer
+ * `solveErrors.server.ts`. What stays in a route: parsing its own body shape and deciding who
+ * the caller is.
  */
 
 import { apiError, ApiErrorCode } from '#lib/server/api-errors.js';
 import {
 	ApiError,
-	assertScope,
 	chargeApiRateLimit,
-	isApiError,
 	rateLimitedResponse,
 	toErrorBody,
 	withRateLimitHeaders
 } from '@selvajs/server/api';
-import { isHttpError } from '@sveltejs/kit';
 import type { SolveMode } from '@selvajs/compute/grasshopper';
-import { GuidSchema } from '@selvajs/platform';
-import type { ComputeServerConfig, RequestContext, SolveFailureKind } from '@selvajs/platform';
-import { serverResolver } from './serverResolver.server';
-import { engine, COMPUTE_DEBUG } from '#lib/server/compute/engine.server.js';
-import { solveSessionId } from '#lib/server/compute/sessionId.server.js';
-import { solveOutcomeResponse } from '#lib/server/compute/solveErrors.server.js';
-import { loadRemoteDefinition } from '#lib/server/compute/remoteDefinition.server.js';
+import type { SolveFailureKind } from '@selvajs/platform';
+import { renderThrown } from '@selvajs/server/logging';
 import {
 	COMPUTE_PROFILE_HEADER,
 	computeProfileHeader,
-	postedServerSourcedIds,
-	solveInputsFromSchema,
-	type ByteCacheRef,
-	type SolveDefinition,
-	type SolveEnvelope,
-	type SolveInput
+	type SolveEngineOutcome,
+	type SolveEnvelope
 } from '@selvajs/solve/server';
-import type { UISchema } from '@selvajs/schemas';
+import { engine, COMPUTE_DEBUG } from '#lib/server/compute/engine.server.js';
+import { solveOutcomeResponse } from '#lib/server/compute/solveErrors.server.js';
 import { apiRateLimiter, checkComputeRateLimit } from '#lib/server/computeRateLimit.server.js';
+import { getSolveMetricSink, providers } from '#lib/server/providers.server.js';
+import { executeSolve } from './executeSolve.server';
 import {
-	flag,
-	getStorageProvider,
-	getSolveMetricSink,
-	providers
-} from '#lib/server/providers.server.js';
-import { requireCanSolve, requireCanEditDefinition, scoped } from '#lib/server/access.server.js';
-import {
-	applySavedValues,
-	fetchSchemaFromCompute,
-	savedValuesFromRecord
-} from '@selvajs/server/definitions';
-import { renderThrown } from '@selvajs/server/logging';
-import type { ShareLink } from '@selvajs/platform';
-import { MAX_SOLVE_DEADLINE_MS } from '@selvajs/solve/server';
-import {
-	bindLiveSolve,
-	liveOwnerKey,
-	solveEndedKind
-} from '#lib/server/solveEvents/liveSolve.server.js';
-
-export type SolveChannel = 'live' | 'draft';
-
-/**
- * Who is solving, and under whose authority.
- *
- * `user` — a logged-in caller; the per-definition access rules run.
- * `share` — a share-link token; the token already encodes the grant, so the
- * rules are skipped and the link's solve cap is charged instead.
- */
-export type SolveAccess =
-	| { kind: 'user'; ctx: RequestContext; rateLimitKey: string }
-	| { kind: 'share'; ctx: RequestContext; link: ShareLink; rateLimitKey: string };
+	parseDefinitionUrl,
+	resolveSolveTarget,
+	type SolveAccess,
+	type SolveChannel,
+	type SolveTarget
+} from './solveTarget.server';
 
 export interface SolveParams {
 	access: SolveAccess;
@@ -125,43 +83,6 @@ export interface SolveParams {
 	tokenCharged?: boolean;
 }
 
-function readRemoteInputs(inputs: unknown): SolveInput[] {
-	const valid =
-		Array.isArray(inputs) &&
-		inputs.every(
-			(input) =>
-				typeof input === 'object' &&
-				input !== null &&
-				typeof (input as SolveInput).id === 'string' &&
-				typeof (input as SolveInput).nickname === 'string'
-		);
-	if (!valid) {
-		apiError(
-			400,
-			ApiErrorCode.VALIDATION_FAILED,
-			'A remote definitionUrl needs inputs: a list of { id, nickname, paramType }.'
-		);
-	}
-	return inputs as SolveInput[];
-}
-
-function admittedSolveInputs(
-	schema: UISchema | undefined,
-	inputs: unknown,
-	values: Record<string, unknown>
-): SolveInput[] {
-	const solveInputs = schema ? solveInputsFromSchema(schema) : readRemoteInputs(inputs);
-	const serverOnly = postedServerSourcedIds(solveInputs, values);
-	if (serverOnly.length > 0) {
-		apiError(
-			400,
-			ApiErrorCode.VALIDATION_FAILED,
-			`These inputs are filled on the server and may not be posted in values: ${serverOnly.join(', ')}.`
-		);
-	}
-	return solveInputs;
-}
-
 /**
  * Run a solve and return the HTTP response.
  *
@@ -170,26 +91,7 @@ function admittedSolveInputs(
  * that mapping through `mapSolveError` in `solveErrors.server.ts`.
  */
 export async function runSolve(params: SolveParams): Promise<Response> {
-	const {
-		access,
-		definitionUrl,
-		inputs,
-		values,
-		channel,
-		versionId: explicitVersionId,
-		request,
-		signal = request.signal,
-		locals,
-		loadStart,
-		prepMarks,
-		concealAccessFailure = false,
-		streamId = null,
-		solveMode = 'full',
-		tokenCharged = false
-	} = params;
-	const storage = getStorageProvider();
-	const sharedAccess = access.kind === 'share' ? access : null;
-	const solveCtx = access.ctx;
+	const { access, definitionUrl, values, channel, request, locals, loadStart, prepMarks } = params;
 
 	let prevMark = performance.now();
 	const mark = (label: string) => {
@@ -197,332 +99,70 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 		prevMark = performance.now();
 	};
 
-	// Local definitions solve by reference: a byte-cache `DefinitionRef` whose
-	// bytes the scheduler loads ONLY when an upload is unavoidable (pointer-known
-	// re-solves move zero bytes). Remote-URL definitions carry raw fetched bytes.
-	let definitionSource: SolveDefinition;
-	// `.load()` materializes bytes for schema backfill; `.outcome` drives the
-	// `def_bytes` Server-Timing verdict. Null for remote-URL solves.
-	let localDefinitionRef: ByteCacheRef | null = null;
-	let localVersionForBackfill: { id: string; hasSchema: boolean } | null = null;
-	let storedSchema: UISchema | undefined;
-	// BYO compute routing per org; null for remote definitions.
-	let solveOrgId: string | null = null;
-	let definitionPin: string | null = null;
-	// Started once the project is known; null for remote definitions.
-	let pendingServer: Promise<ComputeServerConfig> | null = null;
-	// Solve-metric attribution; null for remote-URL solves.
-	let metricDefinitionId: string | null = null;
-	let metricVersionId: string | null = null;
-
-	const isLocal = definitionUrl.startsWith('local:');
-	const guidResult = isLocal ? GuidSchema.safeParse(definitionUrl.substring(6)) : null;
-	if (guidResult && !guidResult.success) {
-		apiError(404, ApiErrorCode.NOT_FOUND, 'Definition not found.');
-	}
-	const guid = guidResult?.data ?? null;
-	if (!isLocal && !flag('ALLOW_REMOTE_DEFINITIONS')) {
-		apiError(403, ApiErrorCode.FORBIDDEN, 'Remote definitions are disabled on this instance.');
-	}
-
-	// One row per solve attempt, including attempts rejected before the solve
-	// runs — reads the attribution `let`s at call time, so definition/version
-	// are null when a record fires pre-resolution. Fire-and-forget: the sink
-	// never throws (ISolveMetricSink contract).
-	const recordMetric = (
-		failureKind: SolveFailureKind,
-		extra: { durationMs?: number; errorCount?: number; warningCount?: number } = {}
-	) => {
-		getSolveMetricSink()
-			.record(solveCtx, {
-				definitionUrl,
-				definitionId: metricDefinitionId,
-				versionId: metricVersionId,
-				channel,
-				orgId: solveOrgId,
-				durationMs: extra.durationMs ?? 0,
-				ok: failureKind === 'ok',
-				failureKind,
-				errorCount: extra.errorCount ?? 0,
-				warningCount: extra.warningCount ?? 0
-			})
-			// Sinks are contracted not to throw, but nothing enforces it — a bad sink
-			// must surface as a log line, not an unhandled rejection.
-			.catch((err) =>
-				locals.log.error('Solve-metric record failed', {
-					component: 'API/Compute',
-					err: renderThrown(err)
-				})
-			);
-	};
+	const guid = parseDefinitionUrl(definitionUrl);
 
 	// Both limits run before DB reads so throttled callers don't burn quota. A
 	// token pays its own request bucket and its owner's compute bucket, so ten
 	// keys of one user never buy ten times the compute.
-	const tokenVerdict = tokenCharged
+	const tokenVerdict = params.tokenCharged
 		? undefined
 		: await chargeApiRateLimit(access.ctx, apiRateLimiter);
 	if (tokenVerdict && !tokenVerdict.allowed) {
-		recordMetric('rate_limited');
+		recordMetric(params, null, 'rate_limited');
 		return rateLimitedResponse(tokenVerdict);
 	}
 	const rateLimit = checkComputeRateLimit(access.rateLimitKey);
 	if (!rateLimit.allowed) {
-		recordMetric('rate_limited');
-		const retryAfter = String(rateLimit.retryAfter ?? 1);
-		const err = new ApiError(
-			429,
-			ApiErrorCode.RATE_LIMITED,
-			`Too many compute requests. Retry in ${retryAfter}s.`,
-			undefined,
-			{ retryAfter }
-		);
-		return withRateLimitHeaders(
-			new Response(JSON.stringify(toErrorBody(err)), {
-				status: 429,
-				headers: { 'Content-Type': 'application/json', 'Retry-After': retryAfter }
-			}),
-			tokenVerdict
-		);
+		recordMetric(params, null, 'rate_limited');
+		return withRateLimitHeaders(computeRateLimitedResponse(rateLimit.retryAfter), tokenVerdict);
 	}
 
-	if (isLocal && guid) {
-		let record;
-		try {
-			record = await providers.data.definitions.get(solveCtx, guid);
-		} catch (err) {
-			locals.log.error('Failed to load local definition', {
-				component: 'API/Compute',
-				guid,
-				err: renderThrown(err)
-			});
-			apiError(404, ApiErrorCode.NOT_FOUND, `Definition '${guid}' not found`);
-		}
-		if (!record) apiError(404, ApiErrorCode.NOT_FOUND, `Definition '${guid}' not found`);
-		mark('defRecord');
-
-		// The version and the server need only the record and its project, so they are read
-		// while access is checked, and awaited after it in their old order: a caller refused
-		// access learns nothing from a missing version or server.
-		const versionId =
-			explicitVersionId ?? (channel === 'live' ? record.liveVersionId : record.draftVersionId);
-		const pendingVersion = versionId
-			? providers.data.definitions.getVersion(solveCtx, versionId)
-			: null;
-		pendingVersion?.catch(() => {});
-		const project = await providers.data.projects.getProject(solveCtx, record.projectId);
-		solveOrgId = project?.orgId ?? null;
-		definitionPin = record.computeServerId ?? null;
-		pendingServer = serverResolver.resolve(
-			solveCtx,
-			solveOrgId,
-			locals.providers.data.computeServer,
-			{ definitionPin }
-		);
-		pendingServer.catch(() => {});
-		mark('project');
-
-		if (!sharedAccess) {
-			try {
-				assertScope(access.ctx, 'solve', { projectId: record.projectId, definitionId: guid });
-				if (channel === 'draft' || explicitVersionId) {
-					await requireCanEditDefinition(scoped(locals), record.projectId, guid, {
-						project,
-						definition: record
-					});
-				} else {
-					await requireCanSolve(scoped(locals), record.projectId, project ?? undefined);
-				}
-			} catch (err) {
-				// The guards raise `ApiError`, but `requireCanEditDefinition` may still
-				// surface an `HttpError` — matching only one shape would let the
-				// other's 403 leak through, confirming a guid the caller can't reach.
-				const status = isApiError(err) ? err.status : isHttpError(err) ? err.status : undefined;
-				if (concealAccessFailure && status === 403) {
-					apiError(404, ApiErrorCode.NOT_FOUND, `Definition '${guid}' not found`);
-				}
-				throw err;
-			}
-		}
-		mark('access');
-
-		if (!versionId || !pendingVersion) {
-			apiError(404, ApiErrorCode.NOT_FOUND, `Definition '${guid}' has no ${channel} version yet`);
-		}
-		const version = await pendingVersion;
-		if (!version || version.definitionId !== guid) {
-			apiError(404, ApiErrorCode.NOT_FOUND, `Definition '${guid}' version is missing`);
-		}
-		localVersionForBackfill = { id: version.id, hasSchema: version.schema !== undefined };
-		// An input the caller leaves out solves on its default. When an upload answers before Compute
-		// has read the file's saved values, they are stored beside the schema, not in it.
-		storedSchema =
-			version.schema && version.savedValues
-				? applySavedValues(version.schema, savedValuesFromRecord(version.savedValues))
-				: version.schema;
-		metricDefinitionId = guid;
-		metricVersionId = version.id;
-		mark('version');
-
-		// Keyed on the immutable version id, NEVER the fileKey — a
-		// delete-latest-then-reupload can reuse a fileKey for different content.
-		// A missing blob surfaces at solve time (compute_error → 500) rather than
-		// an upfront 404, since it's no longer read eagerly here.
-		localDefinitionRef = engine.definitionRef(version.id, async () => {
-			const bytes = await storage.get(version.fileKey);
-			if (!bytes) throw new Error(`Version blob missing: ${version.fileKey}`);
-			return bytes;
-		});
-		definitionSource = localDefinitionRef;
-		mark('blob');
-	} else {
-		// A remote URL names no project, so only an org-wide key may solve it.
-		assertScope(access.ctx, 'solve');
-		readRemoteInputs(inputs);
-		try {
-			definitionSource = await loadRemoteDefinition(definitionUrl);
-		} catch (err) {
-			locals.log.error('Failed to fetch remote definition', {
-				component: 'API/Compute',
-				definitionUrl,
-				err: renderThrown(err)
-			});
-			apiError(400, ApiErrorCode.VALIDATION_FAILED, 'Failed to load definition.');
-		}
-		mark('remoteDef');
-	}
+	const target = await resolveSolveTarget({
+		access,
+		guid,
+		definitionUrl,
+		channel,
+		versionId: params.versionId,
+		inputs: params.inputs,
+		values,
+		concealAccessFailure: params.concealAccessFailure ?? false,
+		locals,
+		mark
+	});
 
 	// Everything above (auth, DB, blob/remote fetch) is the "load" phase; tree
 	// build and solve are measured inside the pipeline.
 	const defLoadMs = performance.now() - loadStart;
 
-	// Checked before the share cap, so a request refused for its values spends no
-	// solve. A version without a stored schema is checked after the backfill below.
-	let solveInputs =
-		storedSchema || !isLocal ? admittedSolveInputs(storedSchema, inputs, values) : null;
-
 	// Atomic check-and-increment; runs before solve to avoid wasting compute.
-	if (sharedAccess) {
-		const next = await providers.data.shareLinks.tryIncrementSolveCount(
-			solveCtx,
-			sharedAccess.link.id
-		);
+	if (access.kind === 'share') {
+		const next = await providers.data.shareLinks.tryIncrementSolveCount(access.ctx, access.link.id);
 		if (next === null) {
-			recordMetric('share_cap');
+			recordMetric(params, target, 'share_cap');
 			apiError(429, ApiErrorCode.RATE_LIMITED, 'Share link solve cap reached.');
 		}
 		mark('shareCap');
 	}
 
-	const serverConfig = await (pendingServer ??
-		serverResolver.resolve(solveCtx, solveOrgId, locals.providers.data.computeServer, {
-			definitionPin
-		}));
-	mark('resolveServer');
-
-	// BRIDGE: remove ~2026-09 — lazy backfill for versions uploaded before schema
-	// caching existed. Best-effort. Removing it: delete this block, tighten
-	// `DefinitionVersion.schema` to required in platform types + Zod, and drop the
-	// live-fetch fallback in loadForRender.server.ts.
-	if (localVersionForBackfill && !localVersionForBackfill.hasSchema && localDefinitionRef) {
-		const versionId = localVersionForBackfill.id;
-		try {
-			// Warms the byte-cache entry the upcoming solve's `load()` would hit anyway.
-			const bytes = await localDefinitionRef.load();
-			storedSchema = await fetchSchemaFromCompute(bytes, serverConfig);
-			await providers.data.definitions.setVersionSchema(solveCtx, versionId, storedSchema);
-		} catch (err) {
-			locals.log.warn('Schema backfill failed', {
-				component: 'API/Compute',
-				versionId,
-				err: renderThrown(err)
-			});
-		}
-		// Backfill calls the compute server — seconds when it fires. If this shows
-		// up repeatedly for the same definition, setVersionSchema isn't sticking.
-		mark('schemaBackfill');
-	}
-
-	if (isLocal && !storedSchema) {
-		apiError(
-			503,
-			ApiErrorCode.COMPUTE_UNAVAILABLE,
-			"This version's inputs could not be read. Retry shortly."
-		);
-	}
-	solveInputs ??= admittedSolveInputs(storedSchema, inputs, values);
-
-	// `SolveEngine.solve` owns warm-client lookup, input-tree build, single-flight
-	// coalescing (a coalesced solve aborts only when its last caller leaves), and
-	// per-caller encoding. Remote-URL solves have no version id, so the URL stands
-	// in as coalesce-key identity (`definitionKey`); local solves already carry
-	// that identity on `localDefinitionRef.key`.
-	const live = bindLiveSolve({
-		ownerKey: liveOwnerKey(access.kind === 'user' ? access.ctx.userId : null),
-		streamId,
-		// Outlives any server's deadline by a margin, so a callback racing the response is not
-		// refused. Minted before the warm client that knows this server's deadline.
-		tokenTtlMs: MAX_SOLVE_DEADLINE_MS + 60_000
+	const outcome = await executeSolve({
+		target,
+		access,
+		values,
+		signal: params.signal ?? request.signal,
+		solveMode: params.solveMode ?? 'full',
+		streamId: params.streamId ?? null,
+		accept: request.headers.get('accept') ?? '',
+		acceptEncoding: request.headers.get('accept-encoding') ?? '',
+		loadStartMs: loadStart,
+		defLoadMs,
+		prepMarks,
+		log: locals.log,
+		mark
 	});
 
-	let outcome: Awaited<ReturnType<typeof engine.solve>> | undefined;
-	try {
-		outcome = await engine.solve({
-			server: serverConfig,
-			definitionSource,
-			definitionKey: isLocal ? undefined : definitionUrl,
-			inputs: solveInputs,
-			values,
-			signal,
-			accept: request.headers.get('accept') ?? '',
-			acceptEncoding: request.headers.get('accept-encoding') ?? '',
-			definitionGuid: guid ?? undefined,
-			loadStartMs: loadStart,
-			defLoadMs,
-			prepMarks,
-			selvaEvents: live.selvaEvents,
-			sessionId: solveSessionId(access, guid),
-			solveMode,
-			modelUnits: storedSchema?.modelUnits
-		});
-	} finally {
-		live.end(outcome ? solveEndedKind(outcome) : 'error');
-	}
-	mark('solve');
+	recordOutcome(params, target, outcome);
 
-	// Metric recording is app policy — the engine only maps outcome to HTTP.
-	// These branches don't return; `solveOutcomeResponse` below does.
-	if (outcome.kind === 'timeout') {
-		recordMetric('timeout', { durationMs: outcome.durationMs });
-	} else if (outcome.kind === 'client_abort') {
-		recordMetric('client_abort', { durationMs: outcome.durationMs });
-	} else if (outcome.kind === 'too_large') {
-		recordMetric('too_large');
-	} else if (outcome.kind === 'request_too_large') {
-		recordMetric('request_too_large', { durationMs: outcome.durationMs });
-	} else if (outcome.kind === 'shed') {
-		recordMetric('shed', { durationMs: outcome.durationMs });
-	} else if (outcome.kind === 'compute_error') {
-		recordMetric('compute_error', { durationMs: outcome.durationMs });
-	} else if (outcome.kind === 'ok') {
-		recordMetric('ok', {
-			durationMs: outcome.solveMs,
-			errorCount: outcome.errorCount,
-			warningCount: outcome.warningCount
-		});
-		// Best-effort: the solve already succeeded, so a failed counter write
-		// must not turn into a request error. Local definitions only — remote
-		// URLs have no record to bump.
-		if (metricDefinitionId) {
-			providers.data.definitions.incrementSolveCount(solveCtx, metricDefinitionId).catch((err) =>
-				locals.log.warn('solveCount increment failed', {
-					component: 'API/Compute',
-					definitionId: metricDefinitionId,
-					err: renderThrown(err)
-				})
-			);
-		}
-
+	if (outcome.kind === 'ok') {
 		// Component names describe the definition's insides: a share-link viewer only runs it.
 		const profile = outcome.envelope.metrics.rhino?.profile;
 		if (profile && access.kind === 'user') {
@@ -536,6 +176,84 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 	// which `apiError` cannot set) and still throws `compute_error` through to
 	// the caller's outer catch.
 	return withRateLimitHeaders(solveOutcomeResponse(outcome), tokenVerdict);
+}
+
+function computeRateLimitedResponse(retryAfterSeconds: number | undefined): Response {
+	const retryAfter = String(retryAfterSeconds ?? 1);
+	const err = new ApiError(
+		429,
+		ApiErrorCode.RATE_LIMITED,
+		`Too many compute requests. Retry in ${retryAfter}s.`,
+		undefined,
+		{ retryAfter }
+	);
+	return new Response(JSON.stringify(toErrorBody(err)), {
+		status: 429,
+		headers: { 'Content-Type': 'application/json', 'Retry-After': retryAfter }
+	});
+}
+
+/**
+ * One row per solve attempt, including attempts rejected before the solve runs: `target` is null
+ * for one refused before its definition was read. Fire-and-forget: the sink never throws
+ * (ISolveMetricSink contract).
+ */
+function recordMetric(
+	{ access, definitionUrl, channel, locals }: SolveParams,
+	target: SolveTarget | null,
+	failureKind: SolveFailureKind,
+	extra: { durationMs?: number; errorCount?: number; warningCount?: number } = {}
+): void {
+	getSolveMetricSink()
+		.record(access.ctx, {
+			definitionUrl,
+			definitionId: target?.guid ?? null,
+			versionId: target?.versionId ?? null,
+			channel,
+			orgId: target?.orgId ?? null,
+			durationMs: extra.durationMs ?? 0,
+			ok: failureKind === 'ok',
+			failureKind,
+			errorCount: extra.errorCount ?? 0,
+			warningCount: extra.warningCount ?? 0
+		})
+		// Sinks are contracted not to throw, but nothing enforces it — a bad sink
+		// must surface as a log line, not an unhandled rejection.
+		.catch((err) =>
+			locals.log.error('Solve-metric record failed', {
+				component: 'API/Compute',
+				err: renderThrown(err)
+			})
+		);
+}
+
+function recordOutcome(
+	params: SolveParams,
+	target: SolveTarget,
+	outcome: SolveEngineOutcome
+): void {
+	if (outcome.kind !== 'ok') {
+		const durationMs = 'durationMs' in outcome ? outcome.durationMs : undefined;
+		recordMetric(params, target, outcome.kind, { durationMs });
+		return;
+	}
+	recordMetric(params, target, 'ok', {
+		durationMs: outcome.solveMs,
+		errorCount: outcome.errorCount,
+		warningCount: outcome.warningCount
+	});
+	// Best-effort: the solve already succeeded, so a failed counter write
+	// must not turn into a request error. Local definitions only — remote
+	// URLs have no record to bump.
+	const { guid } = target;
+	if (!guid) return;
+	providers.data.definitions.incrementSolveCount(params.access.ctx, guid).catch((err) =>
+		params.locals.log.warn('solveCount increment failed', {
+			component: 'API/Compute',
+			definitionId: guid,
+			err: renderThrown(err)
+		})
+	);
 }
 
 /**
