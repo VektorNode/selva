@@ -12,6 +12,7 @@ import type {
 import { ERASED_ACTOR_ID, ProviderError, actorOf, NoopEventSink } from '@selvajs/platform';
 import type { ClientBundle } from './client.js';
 import { SupabasePlatformProjectGrantStore } from './SupabasePlatformProjectGrantStore.js';
+import { softDeleteDefinitions } from './definitionCascade.js';
 import { mapPostgrestError } from './errors.js';
 import { nextCursorFromRange, orderColumn, toRange } from './pagination.js';
 import { stampSoftDelete, stampUpdate } from './rowStamp.js';
@@ -160,23 +161,7 @@ export class SupabaseProjectStore implements IProjectStore {
 			.is('deleted_at', null);
 		if (pmErr) throw mapPostgrestError(pmErr);
 
-		// Cascades to definitions inline instead of delegating to the definition
-		// store, to avoid a cross-store constructor dependency. Must stay in sync
-		// with SupabaseDefinitionStore.deleteByProject.
-		const { data: deletedDefs, error: defErr } = await client
-			.from('definitions')
-			.update(stampRow)
-			.eq('project_id', id)
-			.is('deleted_at', null)
-			.select('guid');
-		if (defErr) throw mapPostgrestError(defErr);
-		for (const row of deletedDefs ?? []) {
-			await this.events.emit({
-				type: 'definition.deleted',
-				definitionId: row.guid,
-				...actorOf(ctx)
-			});
-		}
+		await softDeleteDefinitions(client, this.events, ctx, [id]);
 
 		await this.grants.deleteByProject(ctx, id);
 
