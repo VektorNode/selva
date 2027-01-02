@@ -21,7 +21,10 @@ import {
 	requireParams,
 	CreateProjectBodySchema,
 	UpdateProjectBodySchema,
-	type ApiHandler
+	type ApiHandler,
+	type PageResponse,
+	type ProjectListItem,
+	type ProjectResponse
 } from '../api/index.js';
 import {
 	canCreateDefinition,
@@ -33,6 +36,7 @@ import {
 	outsideTokenOrg,
 	scopeAllows,
 	validateProjectFlags,
+	type Project,
 	type ProjectVisibility
 } from '@selvajs/platform';
 import { resolveAccessibleProjects } from '../definitions/index.js';
@@ -51,7 +55,7 @@ import { reconcileDepsOf } from '../provisioning/index.js';
  * `POST /definitions` would take this project from this caller: the same rule
  * as the route, and for an API token its `upload` scope there.
  */
-export const listProjects: ApiHandler = async (req) => {
+export const listProjects: ApiHandler<PageResponse<ProjectListItem>> = async (req) => {
 	const { ctx } = requireCaller(req);
 
 	const set = await resolveAccessibleProjects(ctx, req.deps);
@@ -85,7 +89,7 @@ export const listProjects: ApiHandler = async (req) => {
 	});
 };
 
-export const createProject: ApiHandler = async (req) => {
+export const createProject: ApiHandler<Project> = async (req) => {
 	const { ctx, user } = requireCaller(req);
 	if (!ctx.actingOrgId) apiError(400, ApiErrorCode.VALIDATION_FAILED, 'No active organization');
 	// Throws SvelteKit's `error()`; the host binding folds that into the
@@ -148,7 +152,7 @@ export const createProject: ApiHandler = async (req) => {
  * A project the caller cannot view returns 404, not 403 — `403` would confirm
  * the id exists to anyone probing.
  */
-export const getProject: ApiHandler = async (req) => {
+export const getProject: ApiHandler<ProjectResponse> = async (req) => {
 	const { id } = requireParams(req.params, 'id');
 	const { ctx } = requireCaller(req);
 
