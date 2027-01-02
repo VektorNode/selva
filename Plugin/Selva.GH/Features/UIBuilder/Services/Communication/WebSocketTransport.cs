@@ -927,6 +927,10 @@ public class WebSocketTransport : IDisposable
                 case InboundKind.Malformed:
                     Logger.Warn("[WebSocketTransport] Received a malformed message (bad JSON or no type).");
                     break;
+
+                default:
+                    Logger.Warn($"[WebSocketTransport] Nothing handles {inbound.Kind}.");
+                    break;
             }
         }
         catch (Exception ex)
