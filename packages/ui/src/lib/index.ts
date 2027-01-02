@@ -40,6 +40,7 @@ export * from './compute/solving.svelte';
 // plugin-ui's WebSocket driver — can satisfy SolveDriver and drive a session.
 // See CONTEXT.md.
 export { useSolveSession } from './compute/useSolveSession.svelte';
+export { reactiveSession } from './compute/reactiveSession.svelte';
 export {
 	createSolveSession,
 	createRequestResponseDriver,

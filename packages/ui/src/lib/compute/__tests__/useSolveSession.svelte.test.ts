@@ -1,30 +1,10 @@
 import { flushSync } from 'svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import type { UISchema } from '@selvajs/schemas';
 import type { SolveDriver, SolveSession } from '@selvajs/solve/client';
 
 import { useSolveSession } from '../useSolveSession.svelte';
-
-const schema = {
-	id: 'test',
-	name: 'Test',
-	inputs: [{ id: 'a', paramId: 'a', paramType: 'text', default: 'x' }],
-	outputs: [],
-	layout: { type: 'flat', groups: [{ items: [] }] }
-} as unknown as UISchema;
-
-function fakeDriver() {
-	const stopEvents = vi.fn();
-	return {
-		isSolving: false as boolean,
-		solve: vi.fn(),
-		cancel: vi.fn(),
-		reset: vi.fn(),
-		onEvent: () => stopEvents,
-		stopEvents
-	} satisfies SolveDriver & Record<string, unknown>;
-}
+import { fakeDriver, schema } from './session-fixtures';
 
 /** Mounts the hook the way a component would, recording what one effect reads on each run. */
 function mount<T>(driver: SolveDriver, read: (session: SolveSession) => T) {
