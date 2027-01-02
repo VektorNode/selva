@@ -514,8 +514,13 @@ function placeInput(paramId: string, extra: Record<string, unknown> = {}): Layou
 		case 'line':
 		case 'plane':
 			return { ...base, type: 'input', widgetType: 'text' };
-		default:
+		case 'text':
+		case 'generic':
 			return { ...base, type: 'input', widgetType: 'text' };
+		default: {
+			const _unhandled: never = p.type;
+			return { ...base, type: 'input', widgetType: 'text' };
+		}
 	}
 }
 
@@ -530,7 +535,7 @@ function placeOutput(paramId: string, extra: Record<string, unknown> = {}): Layo
 			config: { targetInputId: p.targetInputId! }
 		};
 	}
-	return { ...base, type: 'output', widgetType: p.type } as LayoutItem;
+	return { ...base, type: 'output', widgetType: p.type };
 }
 
 let breakCount = 0;
@@ -972,6 +977,7 @@ function signedOut(origin: string | null, message: string | null = null): WireNu
 		expiresAt: null,
 		extraScopes: [],
 		storage: 'keychain',
+		verified: null,
 		message,
 		apiKeys: true
 	};
@@ -1018,7 +1024,9 @@ function sendAccount(ws: WebSocket, sessionId: string) {
 function targets(): WireNulls<SelvaTargets> {
 	return {
 		origin: account.origin!,
+		tokenId: 'mock-key',
 		projects: PROJECTS,
+		canCreateProjects: false,
 		suggestion,
 		matches,
 		defaults: {
