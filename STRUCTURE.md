@@ -240,14 +240,23 @@ The plugin (C#) and UI (TS) are two implementations of one contract over WebSock
 - **One canonical location per concept.** Outputs live in `schema.Outputs`, canonicalized by `SchemaOutputCanonicalizer` at the boundary. Readers never tolerate "either/or".
 - **Keep decisions out of Rhino types.** Pull pure logic into Rhino-free classes (see `OutputPayloadBuilder`, `SchemaOutputCanonicalizer` in `Selva.GH/Features/UIBuilder/Services/`, exercised by `*ContractTests`/`*CanonicalizerTests` in `Selva.Tests`); leave only unwrap/IO in GH-typed shells.
 
+### Adding a new input type
+
+1. **Schema**: in `ui-schema.json`, add it to `ParamType` and give it a row in `constants.paramTypeTraits`. If it needs its own control, add an `Input…LayoutItem` variant to `LayoutItem`. Raise `schemaVersion`, run `pnpm generate`. `SchemaMigrator.cs` only changes when saved data has to.
+2. **Plugin**: map the param's class name in `SchemaSynchronizer.ParameterTypeKeywords` (first match wins) and add a converter to `ValueApplicator.TypeHandlers`. **Nothing fails without these two**: the input is discovered as `generic`, or its value is dropped with a warning on the canvas.
+3. **Selva's solve**: add a case where `TreeBuilder` in `packages/compute` reads `paramType`, only if the value needs converting. An unknown type passes through as it is.
+4. **TS**: `pnpm generate && pnpm build && pnpm check && pnpm type-check` names the rest, such as the default value, the visibility operators, the MCP form text and the mock Grasshopper.
+
 ### Adding a new output type
 
-1. **Schema**: add to `ui-schema.json`, run `pnpm generate` at the repo root.
+1. **Schema**: add it to `SchemaOutput.type` in `ui-schema.json` **and** `DiscoveredOutput.type` in `wire-schema.json`, and an `Output…LayoutItem` variant to `LayoutItem` if it needs its own widget. Raise `schemaVersion`, run `pnpm generate`.
 2. **C# Goo**: `*Goo : ISelvaSerializableGoo` with a Rhino-free payload type for the wire shape.
-3. **C# collect**: branch in `OutputPayloadBuilder` + golden row in `OutputPayloadContractTests`. Don't add a new extractor in `ValueCollector`.
-4. **C# canonicalize**: if it can appear in layout, mirror into `schema.Outputs` in `SchemaOutputCanonicalizer` + invariant test.
-5. **TS**: handle the new payload in the UI consumer + a vitest.
-6. `dotnet test` and `pnpm test` must both be green.
+3. **C# detect**: add it to `SchemaOutputCanonicalizer.BakeOutputTypes` and its detector to `ParameterTypeHelper.IsBakeOutputOfType`. Discovery, the post-solve sync and the value collector follow from there.
+4. **C# collect**: unwrap the goo in `ValueCollector.ProjectGoo`, branch in `OutputPayloadBuilder` (`Build` and `ClassifyType`), and add a row to `OutputPayloadContractTests`.
+5. **Default widget**: `LayoutSpec.DefaultWidgetFor`, `OUTPUT_WIDGET_TYPES` in `plugin-ui` and `packages/schemas/fixtures/widget-mapping.json`, which pins the two.
+6. **TS**: `pnpm check` names the rest, such as `OutputDisplay.svelte` and `host-support.ts`. Add a vitest for the payload.
+
+For both, `dotnet test` and `pnpm test` must be green.
 
 ## File formats Selva owns
 
