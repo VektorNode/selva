@@ -9,6 +9,10 @@
 // check fails a PR that modifies a publishable package's shipped surface
 // without naming that package in a changeset.
 //
+// @selvajs/selva ships its workspace packages compiled in, and an installation
+// updates only when selva itself gets a new version. So a change in one of them
+// needs a changeset naming @selvajs/selva too, also when the package is private.
+//
 //   node scripts/release/check-changesets.mjs --base <ref>
 //
 // <ref> is the base to diff against (CI passes the PR base; the checkout is
@@ -53,22 +57,45 @@ export function diffFiles(baseRef, headRef) {
 		.filter(Boolean);
 }
 
+const APP = '@selvajs/selva';
+
+// In selva's devDependencies for its lint, build and test config. Nothing of it runs in the app.
+const TOOLING = new Set(['@selvajs/config']);
+
+// selva's workspace devDependencies and what those depend on: @selvajs/sketch arrives through
+// @selvajs/ui. A library's own devDependencies are left out, they only test it.
+export function bundledInApp(packages = readWorkspacePackages()) {
+	const byName = new Map(packages.map((p) => [p.name, p]));
+	const bundled = new Set();
+	const queue = Object.keys(byName.get(APP)?.devDependencies ?? {});
+	while (queue.length > 0) {
+		const name = queue.pop();
+		if (!byName.has(name) || TOOLING.has(name) || bundled.has(name)) continue;
+		bundled.add(name);
+		const { dependencies, peerDependencies } = byName.get(name);
+		queue.push(...Object.keys(dependencies), ...Object.keys(peerDependencies));
+	}
+	return bundled;
+}
+
 // package name -> changed shipped files. The changeset guard and the Dependabot
 // changeset author must agree on this set exactly: if the author writes a
 // changeset for a different set than the guard demands, the PR deadlocks.
 export function touchedPublishablePackages(changedFiles) {
-	const publishable = readWorkspacePackages().filter((p) => !p.private);
+	const packages = readWorkspacePackages();
+	const bundled = bundledInApp(packages);
 	// Longest prefix wins, so nested package dirs never misattribute.
-	const byPrefixDesc = [...publishable].sort((a, b) => b.relDir.length - a.relDir.length);
+	const byPrefixDesc = [...packages].sort((a, b) => b.relDir.length - a.relDir.length);
 
 	const touched = new Map();
+	const touch = (name, file) => touched.set(name, [...(touched.get(name) ?? []), file]);
 	for (const file of changedFiles) {
 		const pkg = byPrefixDesc.find((p) => file.startsWith(p.relDir + '/'));
 		if (!pkg) continue;
 		const inPackage = file.slice(pkg.relDir.length + 1);
 		if (!shipsToConsumers(inPackage)) continue;
-		if (!touched.has(pkg.name)) touched.set(pkg.name, []);
-		touched.get(pkg.name).push(file);
+		if (!pkg.private) touch(pkg.name, file);
+		if (bundled.has(pkg.name)) touch(APP, file);
 	}
 	return touched;
 }
@@ -76,6 +103,50 @@ export function touchedPublishablePackages(changedFiles) {
 // ============================================================================
 // Guard
 // ============================================================================
+
+/**
+ * @param {string[]} changedFiles
+ * @param {(file: string) => string | null} readChangeset null for a deleted file
+ * @param {Set<string>} ignored package names `changeset version` skips
+ */
+export function evaluate(changedFiles, readChangeset, ignored) {
+	const touched = touchedPublishablePackages(changedFiles);
+
+	// Which packages do the PR's changesets cover? A pre-release moves consumed changesets into
+	// .changeset/pre/, where they stay as the stable changelog: an edit there covers its packages,
+	// and a beta-to-main PR carries only those.
+	const covered = new Set();
+	let hasEmptyChangeset = false;
+	const noOpChangesets = []; // { file, packages } — every package ignored
+	for (const file of changedFiles) {
+		if (!/^\.changeset\/(pre\/)?[^/]+\.md$/.test(file) || file.endsWith('README.md')) continue;
+		const content = readChangeset(file);
+		if (content === null) continue; // deleted in this PR (e.g. consumed by a version commit)
+		const frontmatter = content.match(/^---\n([\s\S]*?)\n?---/);
+		if (!frontmatter) continue;
+		const entries = [...frontmatter[1].matchAll(/^\s*['"]?(@?[\w./-]+)['"]?\s*:/gm)];
+		if (entries.length === 0) hasEmptyChangeset = true;
+		const named = entries.map((e) => e[1]);
+		for (const name of named) covered.add(name);
+		// A changeset naming only ignored packages bumps nothing. `changeset
+		// version` consumes it and writes no diff, so the release action opens a
+		// PR with no commits and dies on "No commits between main and
+		// changeset-release/main" — far from the PR that introduced it. Use an
+		// empty changeset to say "no release" instead.
+		if (named.length > 0 && named.every((name) => ignored.has(name))) {
+			noOpChangesets.push({ file, packages: named });
+		}
+	}
+
+	// A package whose CHANGELOG changes in this diff was versioned here, which consumed its
+	// changesets: a PR carrying a version commit has the release but no changeset files left.
+	for (const pkg of readWorkspacePackages()) {
+		if (changedFiles.includes(`${pkg.relDir}/CHANGELOG.md`)) covered.add(pkg.name);
+	}
+
+	const missing = [...touched.entries()].filter(([name]) => !covered.has(name));
+	return { touched, missing, noOpChangesets, hasEmptyChangeset };
+}
 
 // Imported for its exports by changed-publishable-packages.mjs — argv parsing
 // and process.exit below must not run on import.
@@ -102,48 +173,22 @@ function runGuard() {
 		JSON.parse(readFileSync(join(repoRoot, '.changeset', 'config.json'), 'utf8')).ignore ?? []
 	);
 
-	const touched = touchedPublishablePackages(changedFiles);
-
-	// Which packages do the PR's changesets cover? A pre-release moves consumed changesets into
-	// .changeset/pre/, where they stay as the stable changelog: an edit there covers its packages,
-	// and a beta-to-main PR carries only those.
-	const covered = new Set();
-	let hasEmptyChangeset = false;
-	const noOpChangesets = []; // { file, packages } — every package ignored
-	for (const file of changedFiles) {
-		if (!/^\.changeset\/(pre\/)?[^/]+\.md$/.test(file) || file.endsWith('README.md')) continue;
-		let content;
+	const readChangeset = (file) => {
 		try {
-			content = execFileSync('git', ['show', `${headRef}:${file}`], {
+			return execFileSync('git', ['show', `${headRef}:${file}`], {
 				cwd: repoRoot,
-				encoding: 'utf8'
+				encoding: 'utf8',
+				stdio: ['ignore', 'pipe', 'ignore']
 			});
 		} catch {
-			continue; // deleted in this PR (e.g. consumed by a version commit)
+			return null;
 		}
-		const frontmatter = content.match(/^---\n([\s\S]*?)\n?---/);
-		if (!frontmatter) continue;
-		const entries = [...frontmatter[1].matchAll(/^\s*['"]?(@?[\w./-]+)['"]?\s*:/gm)];
-		if (entries.length === 0) hasEmptyChangeset = true;
-		const named = entries.map((e) => e[1]);
-		for (const name of named) covered.add(name);
-		// A changeset naming only ignored packages bumps nothing. `changeset
-		// version` consumes it and writes no diff, so the release action opens a
-		// PR with no commits and dies on "No commits between main and
-		// changeset-release/main" — far from the PR that introduced it. Use an
-		// empty changeset to say "no release" instead.
-		if (named.length > 0 && named.every((name) => ignored.has(name))) {
-			noOpChangesets.push({ file, packages: named });
-		}
-	}
-
-	// A package whose CHANGELOG changes in this diff was versioned here, which consumed its
-	// changesets: a PR carrying a version commit has the release but no changeset files left.
-	for (const pkg of readWorkspacePackages()) {
-		if (changedFiles.includes(`${pkg.relDir}/CHANGELOG.md`)) covered.add(pkg.name);
-	}
-
-	const missing = [...touched.entries()].filter(([name]) => !covered.has(name));
+	};
+	const { touched, missing, noOpChangesets, hasEmptyChangeset } = evaluate(
+		changedFiles,
+		readChangeset,
+		ignored
+	);
 
 	// Checked before the empty-changeset waiver: that waiver forgives a missing
 	// version bump, but a no-op changeset still breaks the release job.
@@ -182,6 +227,10 @@ function runGuard() {
 	}
 	console.error('');
 	console.error('  Add one with `pnpm changeset` — without it this change never releases.');
+	if (missing.some(([name]) => name === APP)) {
+		console.error(`  ${APP} bundles the workspace packages it uses, so a change in one of them`);
+		console.error(`  reaches installations only through a changeset that names ${APP}.`);
+	}
 	console.error('  For changes that genuinely need no release: `pnpm changeset --empty`.');
 	process.exit(1);
 }
