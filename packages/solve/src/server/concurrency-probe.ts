@@ -15,6 +15,12 @@ const FALLBACK_CONCURRENCY = 1;
  */
 const CONCURRENCY_PROBE_INTERVAL_MS = 5 * 60 * 1000;
 
+/**
+ * The same, after a read that gave no usable count. A sleeping server reports 0 until the first
+ * solve wakes it, so waiting out the full interval would run its solves one at a time for minutes.
+ */
+const UNKNOWN_COUNT_RETRY_MS = 15 * 1000;
+
 export interface ConcurrencyProbe {
 	readonly maxConcurrent: number;
 	/** One blocking read at connect, so the first solves already use the right cap. */
@@ -38,7 +44,7 @@ export function createConcurrencyProbe(
 	debugLog: (message: string) => void
 ): ConcurrencyProbe {
 	let maxConcurrent = FALLBACK_CONCURRENCY;
-	let lastProbeAt = 0;
+	let nextProbeAt = 0;
 	let probing = false;
 
 	/** `initialize: false` keeps this from spawning children on an idle server, so a cold one reports 0. */
@@ -49,8 +55,9 @@ export function createConcurrencyProbe(
 			const children = await Promise.resolve(
 				client.serverStats?.getActiveChildren({ initialize: false })
 			).catch(() => null);
-			lastProbeAt = Date.now();
-			const next = !children || children <= 0 ? FALLBACK_CONCURRENCY : children;
+			const known = !!children && children > 0;
+			nextProbeAt = Date.now() + (known ? CONCURRENCY_PROBE_INTERVAL_MS : UNKNOWN_COUNT_RETRY_MS);
+			const next = known ? children : FALLBACK_CONCURRENCY;
 			if (next === maxConcurrent) return;
 			debugLog(
 				`[Compute/client-cache] concurrency ${maxConcurrent} → ${next} (server child count)`
@@ -68,7 +75,7 @@ export function createConcurrencyProbe(
 		},
 		refresh: () => refresh(),
 		refreshIfDue(scheduler) {
-			if (Date.now() - lastProbeAt >= CONCURRENCY_PROBE_INTERVAL_MS) void refresh(scheduler);
+			if (Date.now() >= nextProbeAt) void refresh(scheduler);
 		}
 	};
 }

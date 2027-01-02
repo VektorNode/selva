@@ -30,6 +30,7 @@ const disposedSchedulers: { disposed: boolean }[] = [];
 // Child count the mocked server reports from `/activechildren`. `null` stands in
 // for a server that cannot answer (stock McNeel build, network blip).
 let activeChildren: number | null = null;
+const childCountRequests: unknown[] = [];
 
 // What the mocked server reports from `/limits`. `null` is a server without the route.
 let reportedLimits: Recorded | null = null;
@@ -53,7 +54,10 @@ vi.mock('@selvajs/compute/grasshopper', () => {
 		}
 		constructor(public config: Recorded) {}
 		serverStats = {
-			getActiveChildren: async () => activeChildren,
+			getActiveChildren: async (options: unknown) => {
+				childCountRequests.push(options);
+				return activeChildren;
+			},
 			getLimits: async () => reportedLimits
 		};
 		createScheduler(options: Recorded) {
@@ -134,6 +138,7 @@ beforeEach(() => {
 	createdSchedulerOptions.length = 0;
 	disposedSchedulers.length = 0;
 	activeChildren = null;
+	childCountRequests.length = 0;
 	reportedLimits = null;
 	createFailure = null;
 	createCalls = 0;
@@ -391,6 +396,43 @@ describe('createClientCache — concurrency vs. the server child count', () => {
 			entry.scheduler.settle({ status: 'success', fromCache: false, durationMs: 1 });
 		}
 		expect(probes).toBe(0);
+	});
+
+	it.each([
+		['asleep', 0],
+		['not answering', null]
+	])('re-reads the count of a server that was %s with the next solves', async (_name, count) => {
+		vi.useFakeTimers();
+		try {
+			activeChildren = count;
+			const cache = createClientCache(baseConfig());
+			const entry = (await cache.getClient(server('a'))) as unknown as {
+				scheduler: { maxConcurrent: number; settle(r: Recorded): void };
+			};
+			expect(entry.scheduler.maxConcurrent).toBe(1);
+
+			// The first solve woke it.
+			activeChildren = 4;
+			vi.advanceTimersByTime(10_000);
+			entry.scheduler.settle({ status: 'success', fromCache: false, durationMs: 1 });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(entry.scheduler.maxConcurrent).toBe(1);
+
+			vi.advanceTimersByTime(5_000);
+			expect(entry.scheduler.maxConcurrent).toBe(1);
+			entry.scheduler.settle({ status: 'success', fromCache: false, durationMs: 1 });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(entry.scheduler.maxConcurrent).toBe(4);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('reads the count without waking the server', async () => {
+		activeChildren = 0;
+		const cache = createClientCache(baseConfig());
+		await cache.getClient(server('a'));
+		expect(childCountRequests).toEqual([{ initialize: false }]);
 	});
 
 	it('spends no probe on a cache hit, which never reached the server', async () => {
