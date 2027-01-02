@@ -21,6 +21,36 @@ namespace Selva.Schema.Models
         public static readonly string[] Values = new string[] { ".3dm", ".stp", ".step", ".fbx", ".obj", ".dxf", ".stl" };
     }
 
+    public sealed class ParamTypeTraits
+    {
+        public string DefaultWidget { get; private set; }
+        public bool HoldsValue { get; private set; }
+        public bool ResendUnchanged { get; private set; }
+
+        private static readonly Dictionary<string, ParamTypeTraits> Rows = new Dictionary<string, ParamTypeTraits>
+        {
+            ["number"] = new ParamTypeTraits { DefaultWidget = "number", HoldsValue = true, ResendUnchanged = false },
+            ["integer"] = new ParamTypeTraits { DefaultWidget = "number", HoldsValue = true, ResendUnchanged = false },
+            ["boolean"] = new ParamTypeTraits { DefaultWidget = "checkbox", HoldsValue = true, ResendUnchanged = false },
+            ["text"] = new ParamTypeTraits { DefaultWidget = "text", HoldsValue = true, ResendUnchanged = false },
+            ["valueList"] = new ParamTypeTraits { DefaultWidget = "dropdown", HoldsValue = true, ResendUnchanged = false },
+            ["dynamicValueList"] = new ParamTypeTraits { DefaultWidget = "dynamicValueList", HoldsValue = true, ResendUnchanged = true },
+            ["file"] = new ParamTypeTraits { DefaultWidget = "file", HoldsValue = true, ResendUnchanged = true },
+            ["color"] = new ParamTypeTraits { DefaultWidget = "color", HoldsValue = true, ResendUnchanged = false },
+            ["generic"] = new ParamTypeTraits { DefaultWidget = "text", HoldsValue = true, ResendUnchanged = false },
+            ["geometry"] = new ParamTypeTraits { DefaultWidget = "text", HoldsValue = false, ResendUnchanged = false },
+            ["point"] = new ParamTypeTraits { DefaultWidget = "text", HoldsValue = false, ResendUnchanged = false },
+            ["line"] = new ParamTypeTraits { DefaultWidget = "text", HoldsValue = false, ResendUnchanged = false },
+            ["plane"] = new ParamTypeTraits { DefaultWidget = "text", HoldsValue = false, ResendUnchanged = false }
+        };
+
+        /// <summary>Null for a key this build doesn't know, such as one from a newer schema.</summary>
+        public static ParamTypeTraits For(string key)
+        {
+            return key != null && Rows.TryGetValue(key, out var row) ? row : null;
+        }
+    }
+
 // ============================================================================
     // TYPE ALIASES
     // ============================================================================

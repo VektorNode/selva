@@ -7,7 +7,7 @@
 // subscriber set; every decision lives here, which is what makes it directly testable.
 
 import type { UISchema } from '@selvajs/schemas';
-import { getDefaultValue } from '@selvajs/schemas';
+import { getDefaultValue, paramTypeTraits } from '@selvajs/schemas';
 import { getExternalInputs, type ExternalValueRef } from '../external-storage.js';
 import { serverSourcedInputIds } from '../../shared/server-sourced.js';
 import { stableInputKey } from '../solve-memo.js';
@@ -157,10 +157,6 @@ export function applyLoadedValues(
 	return false;
 }
 
-// Worth sending even unchanged: a dynamic list's options can change under the same selection, and
-// a file can be picked again after its parameter was cleared.
-const RESEND_UNCHANGED = new Set(['dynamicValueList', 'file']);
-
 /**
  * Whether setting `value` would solve again for nothing: it is what the last solve sent and what
  * the session holds, and nothing failed or aborted since (`lastSent` is null then). A field that
@@ -178,7 +174,9 @@ export function isRepeatOfLastSolve(
 	if (value !== null && typeof value === 'object') return false;
 	if (!Object.is(lastSent[id], value) || !Object.is(values[id], value)) return false;
 	const paramType = schema.inputs.find((input) => input.id === id)?.paramType;
-	return !RESEND_UNCHANGED.has(paramType ?? '');
+	// A dynamic list's options can change under the same selection, and a file can be picked again
+	// after its parameter was cleared.
+	return !paramTypeTraits(paramType)?.resendUnchanged;
 }
 
 /**

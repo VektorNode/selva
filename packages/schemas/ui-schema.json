@@ -6,7 +6,27 @@
 	"constants": {
 		"acceptedFileFormats": [".3dm", ".stp", ".step", ".fbx", ".obj", ".dxf", ".stl"],
 		"maxTags": 5,
-		"maxCategoryLength": 40
+		"maxCategoryLength": 40,
+		"//_PARAM_TYPE_TRAITS": "One row per ParamType. defaultWidget: the widget an input gets when it is placed; the geometry types have none of their own, so they carry 'text', which every plugin version reads back. holdsValue: false for geometry picked in the Rhino viewport, which stays on the Grasshopper param: the page never sends it and the plugin never reports it back. resendUnchanged: true where sending the same value again still counts as a change.",
+		"paramTypeTraits": {
+			"number": { "defaultWidget": "number", "holdsValue": true, "resendUnchanged": false },
+			"integer": { "defaultWidget": "number", "holdsValue": true, "resendUnchanged": false },
+			"boolean": { "defaultWidget": "checkbox", "holdsValue": true, "resendUnchanged": false },
+			"text": { "defaultWidget": "text", "holdsValue": true, "resendUnchanged": false },
+			"valueList": { "defaultWidget": "dropdown", "holdsValue": true, "resendUnchanged": false },
+			"dynamicValueList": {
+				"defaultWidget": "dynamicValueList",
+				"holdsValue": true,
+				"resendUnchanged": true
+			},
+			"file": { "defaultWidget": "file", "holdsValue": true, "resendUnchanged": true },
+			"color": { "defaultWidget": "color", "holdsValue": true, "resendUnchanged": false },
+			"generic": { "defaultWidget": "text", "holdsValue": true, "resendUnchanged": false },
+			"geometry": { "defaultWidget": "text", "holdsValue": false, "resendUnchanged": false },
+			"point": { "defaultWidget": "text", "holdsValue": false, "resendUnchanged": false },
+			"line": { "defaultWidget": "text", "holdsValue": false, "resendUnchanged": false },
+			"plane": { "defaultWidget": "text", "holdsValue": false, "resendUnchanged": false }
+		}
 	},
 	"definitions": {
 		"//_PRIMITIVES": "--- PRIMITIVES ---",

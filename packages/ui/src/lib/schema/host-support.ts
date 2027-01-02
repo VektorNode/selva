@@ -9,7 +9,7 @@ import type {
 	UISchema,
 	CheckboxWidgetConfig
 } from '@selvajs/schemas';
-import { getGroups } from '@selvajs/schemas';
+import { getGroups, paramTypeTraits } from '@selvajs/schemas';
 
 /**
  * Where a UI runs: `rhino` is the plugin's page inside Rhino, solving in the user's own
@@ -36,8 +36,6 @@ const SUPPORT: Record<ElementKind, readonly UIHost[]> = {
 };
 
 export const HOST_LABELS: Record<UIHost, string> = { rhino: 'Rhino', selva: 'Selva' };
-
-const GEOMETRY_PARAM_TYPES: ReadonlySet<string> = new Set(['geometry', 'point', 'line', 'plane']);
 
 type WidgetTypeOf<T extends 'input' | 'output'> = Extract<LayoutItem, { type: T }>['widgetType'];
 
@@ -68,7 +66,7 @@ const KNOWN_WIDGETS: Record<'input' | 'output', ReadonlySet<string>> = {
 
 /** The control comes from this, whatever the saved widgetType says: saved ones hold `text`. */
 export function isGeometryParamType(paramType: string | undefined): boolean {
-	return paramType !== undefined && GEOMETRY_PARAM_TYPES.has(paramType);
+	return paramTypeTraits(paramType)?.holdsValue === false;
 }
 
 /** What can be drawn into an input: `curve` covers lines, polylines and free curves. */

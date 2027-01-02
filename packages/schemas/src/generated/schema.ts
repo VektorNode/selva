@@ -648,6 +648,73 @@ export const ACCEPTED_FILE_FORMATS = [
 ] as const;
 export const MAX_TAGS = 5 as const;
 export const MAX_CATEGORY_LENGTH = 40 as const;
+export const PARAM_TYPE_TRAITS = {
+	number: {
+		defaultWidget: 'number',
+		holdsValue: true,
+		resendUnchanged: false
+	},
+	integer: {
+		defaultWidget: 'number',
+		holdsValue: true,
+		resendUnchanged: false
+	},
+	boolean: {
+		defaultWidget: 'checkbox',
+		holdsValue: true,
+		resendUnchanged: false
+	},
+	text: {
+		defaultWidget: 'text',
+		holdsValue: true,
+		resendUnchanged: false
+	},
+	valueList: {
+		defaultWidget: 'dropdown',
+		holdsValue: true,
+		resendUnchanged: false
+	},
+	dynamicValueList: {
+		defaultWidget: 'dynamicValueList',
+		holdsValue: true,
+		resendUnchanged: true
+	},
+	file: {
+		defaultWidget: 'file',
+		holdsValue: true,
+		resendUnchanged: true
+	},
+	color: {
+		defaultWidget: 'color',
+		holdsValue: true,
+		resendUnchanged: false
+	},
+	generic: {
+		defaultWidget: 'text',
+		holdsValue: true,
+		resendUnchanged: false
+	},
+	geometry: {
+		defaultWidget: 'text',
+		holdsValue: false,
+		resendUnchanged: false
+	},
+	point: {
+		defaultWidget: 'text',
+		holdsValue: false,
+		resendUnchanged: false
+	},
+	line: {
+		defaultWidget: 'text',
+		holdsValue: false,
+		resendUnchanged: false
+	},
+	plane: {
+		defaultWidget: 'text',
+		holdsValue: false,
+		resendUnchanged: false
+	}
+} as const;
 
 /** Current UISchema format version (from ui-schema.json's schemaVersion default). */
 export const UI_SCHEMA_VERSION = '2.24.0';

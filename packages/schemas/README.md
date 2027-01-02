@@ -53,10 +53,11 @@ Locally the guard compares against `HEAD`, so it fires before you commit. In CI 
 
 ## Runtime exports
 
-Besides the generated types, the package exports two small modules every schema consumer shares:
+Besides the generated types, the package exports small modules every schema consumer shares:
 
 - `traversal.ts` — `getGroups` / `getLayoutItems` / `getInputItems`, the single place that knows how to walk a layout (tabbed vs flat). Readers are defensive: missing layout or groups yield empty results, never a throw.
 - `defaults.ts` — `getDefaultValue(paramType)`, the value an input carries when the schema provides none.
+- `param-type-traits.ts` — `paramTypeTraits(paramType)`, the row of `constants.paramTypeTraits` in `ui-schema.json`. C# reads the same rows through `ParamTypeTraits.For(paramType)`. A trait belongs there only when both stacks need it. Generation fails for a `ParamType` without a row.
 
 The JSON schemas themselves are published and importable: `@selvajs/schemas/ui-schema.json`, `@selvajs/schemas/wire-schema.json`, `@selvajs/schemas/preset-schema.json`.
 

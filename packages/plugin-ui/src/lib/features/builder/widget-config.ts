@@ -15,7 +15,7 @@ import type {
 	InputLayoutItem,
 	OutputLayoutItem
 } from '@selvajs/schemas';
-import { ACCEPTED_FILE_FORMATS } from '@selvajs/schemas';
+import { ACCEPTED_FILE_FORMATS, paramTypeTraits } from '@selvajs/schemas';
 
 // File input configuration constants
 export const FILE_INPUT_MODES = ['upload', 'url'] as const;
@@ -40,24 +40,6 @@ export type OutputWidgetConfig =
 	ChartWidgetConfig | ImageWidgetConfig | DynamicValueListOutputConfig | Record<string, never>;
 
 export type WidgetConfig = InputWidgetConfig | OutputWidgetConfig;
-
-const INPUT_WIDGET_TYPES = {
-	number: 'number',
-	integer: 'number',
-	boolean: 'checkbox',
-	text: 'text',
-	valueList: 'dropdown',
-	dynamicValueList: 'dynamicValueList',
-	file: 'file',
-	color: 'color',
-	generic: 'text',
-	// No geometry widget exists: the host renders these from paramType. 'text' is the
-	// placeholder because every plugin version can read it back.
-	geometry: 'text',
-	point: 'text',
-	line: 'text',
-	plane: 'text'
-} as const satisfies Record<ParamType, InputWidgetType>;
 
 const OUTPUT_WIDGET_TYPES = {
 	number: 'number',
@@ -86,9 +68,10 @@ export function mapParamTypeToWidgetType(
 	paramType: string,
 	category: 'input' | 'output'
 ): WidgetType {
-	const widgets: Record<string, WidgetType> =
-		category === 'input' ? INPUT_WIDGET_TYPES : OUTPUT_WIDGET_TYPES;
-	return Object.hasOwn(widgets, paramType) ? widgets[paramType] : 'text';
+	if (category === 'input') return paramTypeTraits(paramType)?.defaultWidget ?? 'text';
+	return Object.hasOwn(OUTPUT_WIDGET_TYPES, paramType)
+		? OUTPUT_WIDGET_TYPES[paramType as keyof typeof OUTPUT_WIDGET_TYPES]
+		: 'text';
 }
 
 export function createDefaultWidgetConfig(

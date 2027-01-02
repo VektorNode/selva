@@ -110,6 +110,15 @@ describe('host support', () => {
 		);
 	});
 
+	it('keeps the value of a param type it does not know', () => {
+		const future = {
+			id: COUNT,
+			nickname: 'Count',
+			paramType: 'hologram'
+		} as unknown as SchemaInput;
+		expect(valuelessInputIds({ ...schemaWith([countItem]), inputs: [future] })).toEqual(new Set());
+	});
+
 	it('lists what a host leaves out', () => {
 		const schema = schemaWith([curveItem, originItem, planeItem, bakeItem, countItem]);
 		expect(unsupportedItems(schema, 'selva').map((i) => i.id)).toEqual(['g', 'b']);
