@@ -7,9 +7,9 @@ import {
 	setTextureAnisotropy
 } from '@selvajs/visualization/parse';
 import {
+	createSolveDisplay,
 	initThree,
 	LOOKS,
-	updateScene,
 	type CameraView,
 	type Look,
 	type ThreeViewer,
@@ -468,9 +468,10 @@ window.selvaCapture = async (request) => {
 
 	let ready!: () => void;
 	const environment = new Promise<void>((resolve) => (ready = resolve));
+	// A saved schema can name a look this build lacks, and an unknown look throws.
+	const knownLook = LOOKS.includes(look as Look) ? (look as Look) : 'technical';
 	const viewer = initThree(canvas, {
-		// A saved schema can name a look this build lacks, and an unknown look throws.
-		look: LOOKS.includes(look as Look) ? (look as Look) : 'technical',
+		look: knownLook,
 		onMaxAnisotropy: setTextureAnisotropy,
 		environment: { hdrPath: hdr ?? false, ...(background && { backgroundColor: background }) },
 		events: { enableEventHandlers: false, onReady: () => ready() }
@@ -480,11 +481,13 @@ window.selvaCapture = async (request) => {
 	const objects = await getThreeObjectsFromComputeResponse(response as never, {
 		parsing: { material: viewer.getMaterialAppearance() }
 	});
-	updateScene(viewer.scene, objects, viewer.camera, viewer.controls, false);
 	if (!objects.length) return { images: [], drawn: 0, layers: [] };
+	// Before the display adds edge overlays, which are meshes too.
+	const parts = collectParts(objects);
+	const display = createSolveDisplay(viewer, { look: knownLook });
+	display.show(objects, { keepCamera: false });
 	viewer.grid?.setVisible(grid);
 
-	const parts = collectParts(objects);
 	const layers = [...new Set(parts.map((p) => p.layer).filter(Boolean))].sort();
 	const hide = request.hide ?? [];
 	const kept = parts.filter((p) => !matchesHide(p, hide));
@@ -505,7 +508,8 @@ window.selvaCapture = async (request) => {
 		viewer.updateGridScale();
 		viewer.updateShadowBounds();
 		viewer.syncEmissiveLights();
-		// Edges attach off-thread for large meshes; two frames let them land.
+		// A copy made for a partly hidden mesh has no edges yet.
+		await display.completeEdges();
 		await frame();
 		await frame();
 		const blob = await viewer.captureImage('image/png');

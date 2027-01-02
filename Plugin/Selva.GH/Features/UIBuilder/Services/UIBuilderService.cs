@@ -1,4 +1,5 @@
 using System;
+using Rhino;
 using Selva.GH.Features.UIBuilder.Services.Communication;
 using Selva.GH.Features.UIBuilder.Services.Schema;
 
@@ -61,7 +62,10 @@ public class UIBuilderService : IDisposable
         TriggerPresses = new TriggerPresses();
         ValueCollector = new ValueCollector(GeometryPicks);
         StateManager = new ComponentStateManager();
-        WebSocketTransport = new WebSocketTransport(SessionId, BridgeSecret);
+        WebSocketTransport = new WebSocketTransport(SessionId, BridgeSecret,
+            callback => RhinoApp.InvokeOnUiThread(callback),
+            () => RhinoDoc.ActiveDoc?.ModelUnitSystem.ToString(),
+            new EtoHostFileDialogs());
 
         WebServer = new LocalWebServer();
 

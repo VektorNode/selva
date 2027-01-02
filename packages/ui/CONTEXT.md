@@ -17,7 +17,11 @@ a result is later _reported_ back to it.
 > **The session itself lives in `@selvajs/solve/client`**, framework-free. What stays
 > here is `lib/compute/useSolveSession.svelte.ts`, the Svelte binding. **Use
 > `useSolveSession`, not `createSolveSession`, in a component.** Calling the raw factory
-> compiles and returns correct values, but nothing re-renders.
+> compiles and returns correct values, but nothing re-renders. A host that builds its session
+> outside component setup (the plugin's preview) wraps it in `reactiveSession` and disposes it itself.
+>
+> Hand the session to `AppLayout` and `SolveMessages` whole. A new session field then reaches
+> them without a prop in between.
 >
 > `isSolving` needs one extra wire: it forwards to the driver, which the session can't
 > observe. A driver owning its own in-flight flag must be constructed with

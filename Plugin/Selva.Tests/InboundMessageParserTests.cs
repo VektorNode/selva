@@ -6,8 +6,7 @@ namespace Selva.Tests;
 
 /// <summary>
 ///     Tests for InboundMessageParser — the pure parse/classify half of the WebSocket inbound path.
-///     No sockets, no Rhino. Mirrors the inbound message types guarded on the TS side in
-///     messageSchemas.ts.
+///     No sockets, no Rhino.
 /// </summary>
 public class InboundMessageParserTests
 {
@@ -15,6 +14,134 @@ public class InboundMessageParserTests
 
     private static InboundMessage Parse(string json, string session = Session) =>
         new InboundMessageParser(WireJson.Serializer).Parse(json, session);
+
+    // -------------------------------------------------------------------------
+    // The shared command fixtures
+    // -------------------------------------------------------------------------
+
+    private static readonly Guid ParamA = Guid.Parse("11111111-1111-4111-8111-111111111111");
+    private static readonly Guid ParamB = Guid.Parse("22222222-2222-4222-8222-222222222222");
+
+    private static readonly InboundKind[] Failures =
+        { InboundKind.SessionMismatch, InboundKind.MissingField, InboundKind.Unknown, InboundKind.Malformed };
+
+    private static void NoPayload(InboundMessage msg)
+    {
+    }
+
+    private static readonly Dictionary<InboundKind, Action<InboundMessage>> FixtureFields = new()
+    {
+        [InboundKind.ValueUpdate] = msg =>
+        {
+            Assert.Equal(2, msg.Values.Count);
+            Assert.Equal(5L, msg.Values[ParamA.ToString()]);
+            Assert.Equal("oak", msg.Values[ParamB.ToString()]);
+        },
+        [InboundKind.RequestCurrentValues] = NoPayload,
+        [InboundKind.RequestInitialData] = msg => Assert.True(msg.SchemaOnly),
+        [InboundKind.SaveSchema] = msg =>
+        {
+            Assert.Equal("schema-1", msg.Schema.Id);
+            Assert.Equal("Sample Schema", msg.Schema.Name);
+            Assert.Equal("hash-1", msg.BaseSchemaHash);
+        },
+        [InboundKind.RequestSyncPreview] = msg => Assert.Equal("schema-1", msg.Schema.Id),
+        [InboundKind.ApplySyncChanges] = msg =>
+        {
+            var change = Assert.Single(msg.Changes);
+            Assert.Equal(ParamA.ToString(), change.ParamId);
+            Assert.Equal("Count", change.ParamNickname);
+            Assert.Equal("nickname", change.Field);
+            Assert.Equal("Old", change.SchemaValue);
+            Assert.Equal("Count", change.GHValue);
+            Assert.Equal(SyncDirection.FromGH, change.Direction);
+        },
+        [InboundKind.CancelSolve] = NoPayload,
+        [InboundKind.SelvaGetAccount] = NoPayload,
+        [InboundKind.SelvaConnect] = msg => Assert.Equal("https://selva.example.com", msg.Origin),
+        [InboundKind.SelvaSignIn] = NoPayload,
+        [InboundKind.SelvaUseApiKey] = NoPayload,
+        [InboundKind.SelvaSignOut] = NoPayload,
+        [InboundKind.SelvaListTargets] = NoPayload,
+        [InboundKind.SelvaUpload] = msg =>
+        {
+            Assert.Equal("newDefinition", msg.UploadRequest.Kind);
+            Assert.Equal("https://selva.example.com", msg.UploadRequest.Origin);
+            Assert.Equal("token-1", msg.UploadRequest.TokenId);
+            Assert.Equal("Towers", msg.UploadRequest.NewProjectName);
+            Assert.Equal("Tower", msg.UploadRequest.DisplayName);
+            Assert.Equal("A tower", msg.UploadRequest.Description);
+            Assert.Equal("Massing", msg.UploadRequest.Category);
+            Assert.Equal(new[] { "demo" }, msg.UploadRequest.Tags);
+            Assert.True(msg.UploadRequest.MakeLive);
+        },
+        [InboundKind.SelvaCancel] = NoPayload,
+        [InboundKind.HostSaveFile] = msg =>
+        {
+            Assert.Equal("1", msg.RequestId);
+            Assert.Equal("facade.zip", msg.FileName);
+        },
+        [InboundKind.HostPickFile] = msg =>
+        {
+            Assert.Equal("1", msg.RequestId);
+            Assert.Equal(new[] { ".slvp", ".sps" }, msg.Accept);
+        },
+        [InboundKind.PickGeometry] = msg =>
+        {
+            Assert.Equal("1", msg.RequestId);
+            Assert.Equal(ParamA, msg.ParamId);
+        },
+        [InboundKind.ClearGeometry] = msg => Assert.Equal(ParamA, msg.ParamId),
+        [InboundKind.Trigger] = msg => Assert.Equal(ParamA, msg.ParamId),
+        [InboundKind.CloseDefinition] = NoPayload,
+        [InboundKind.EditInGrasshopper] = NoPayload,
+        [InboundKind.DraftLayout] = msg =>
+        {
+            Assert.Equal(2, msg.DraftLocations.Count);
+            Assert.Equal("General › Size", msg.DraftLocations[ParamA].Path);
+            Assert.Null(msg.DraftLocations[ParamB].TabLabel);
+            Assert.Equal("Results", msg.DraftLocations[ParamB].GroupLabel);
+        },
+        [InboundKind.ReadLayout] = msg => Assert.Equal("1", msg.RequestId),
+        [InboundKind.ApplyLayout] = msg =>
+        {
+            Assert.Equal("1", msg.RequestId);
+            Assert.Equal(@"{""name"":""Tower"",""tabs"":[]}", msg.LayoutSpec);
+        },
+        [InboundKind.ExportApp] = msg =>
+        {
+            Assert.Equal("1", msg.RequestId);
+            Assert.Equal("Tower", msg.AppName);
+            Assert.Equal("correct horse", msg.AppKey);
+            Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, msg.AppIcon);
+        },
+        [InboundKind.ReadAppIcon] = msg => Assert.Equal("1", msg.RequestId)
+    };
+
+    public static TheoryData<InboundKind> CommandKinds => new(Enum.GetValues<InboundKind>().Except(Failures));
+
+    [Theory]
+    [MemberData(nameof(CommandKinds))]
+    public void EveryKind_HasAFixture_ThatParses(InboundKind kind)
+    {
+        var type = char.ToLowerInvariant(kind.ToString()[0]) + kind.ToString().Substring(1);
+        Assert.True(InboundFixtures.ByType.TryGetValue(type, out var json),
+            $"No fixture for '{type}' in packages/schemas/fixtures/wire-inbound/.");
+        Assert.True(FixtureFields.TryGetValue(kind, out var assertFields), $"No field checks for {kind} in FixtureFields.");
+
+        var msg = Parse(json!, InboundFixtures.Session);
+
+        Assert.Equal(kind, msg.Kind);
+        Assert.Equal(type, msg.MessageType);
+        assertFields!(msg);
+    }
+
+    [Fact]
+    public void EveryFixture_BelongsToAKind()
+    {
+        Assert.All(InboundFixtures.ByType, fixture =>
+            Assert.DoesNotContain(Parse(fixture.Value, InboundFixtures.Session).Kind, Failures));
+    }
 
     // -------------------------------------------------------------------------
     // valueUpdate

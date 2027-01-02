@@ -59,6 +59,7 @@ Each plan below links to its tracking issue at the top of the file.
 | [notifications](./features/notifications.md)                                 | **unfiled** — package extracted; `notify()` and Selva-side magic links open     |
 | [local-bridge-perf-audit](./fixes/local-bridge-perf-audit.md)                | **unfiled**                                                                     |
 | [scaling-roadmap](./features/scaling-roadmap.md)                             | **unfiled** — design only; nothing built                                        |
+| [architecture-hardening](./features/architecture-hardening.md)               | **unfiled** — fewer hand-made copies, no silent misses                          |
 | [drawing-backlog](./fixes/drawing-backlog.md)                                | **unfiled** — three small items                                                 |
 | [deployment-config](./features/deployment-config.md)                         | **unfiled** — design only                                                       |
 | [canvas-add-to-ui](./features/canvas-add-to-ui.md)                           | **unfiled** — design only; hook and tab tested on Rhino 8 and 9 Mac             |

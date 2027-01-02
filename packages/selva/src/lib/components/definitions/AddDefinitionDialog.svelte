@@ -11,8 +11,9 @@
 		FilterableDropdown
 	} from '@selvajs/ui';
 	import { X } from '@lucide/svelte';
-	import { MAX_CATEGORY_LENGTH, MAX_TAGS } from '@selvajs/schemas';
+	import { MAX_CATEGORY_LENGTH, MAX_TAGS, type UISchema } from '@selvajs/schemas';
 	import ProjectPicker from './ProjectPicker.svelte';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface Project {
 		id: string;
@@ -137,32 +138,24 @@
 					? { projectId: selectedProjectId, computeServerId: selectedComputeServerId }
 					: { projectId: selectedProjectId }
 			).toString();
-			const response = await fetch(`/api/v1/compute/schema?${params}`, {
+			const res = await apiRequest<UISchema[]>(`/api/v1/compute/schema?${params}`, {
 				method: 'POST',
-				body: formData
-			});
-
-			if (!response.ok) {
-				const body = await response.json().catch(() => null);
-				// A 413 can come from the app's own size guard or from an upstream proxy /
-				// adapter-node BODY_SIZE_LIMIT — the latter returns a non-JSON body, so
-				// body.message may be absent. Either way the .gh exceeds the upload limit.
-				if (response.status === 413) {
-					validationError =
-						body?.message ??
-						`This Grasshopper file is too large to upload (${formatBytes(file.size)}). Reduce its size or raise the server's upload limit.`;
-					return;
+				body: formData,
+				// A 413 from a proxy or adapter-node's BODY_SIZE_LIMIT carries no message of ours.
+				fallback: (status) => {
+					if (status === 413)
+						return `This Grasshopper file is too large to upload (${formatBytes(file.size)}). Reduce its size or raise the server's upload limit.`;
+					if (status === 503 || status === null)
+						return 'Compute server is unreachable. It must be online to upload a definition.';
+					return 'Validation failed';
 				}
-				validationError =
-					body?.message ??
-					(response.status === 503
-						? 'Compute server is unreachable. It must be online to upload a definition.'
-						: 'Validation failed');
+			});
+			if (!res.ok) {
+				validationError = res.message;
 				return;
 			}
 
-			const body = await response.json();
-			const schema = body?.[0];
+			const schema = res.body?.[0];
 			if (!schema) {
 				validationError = 'No valid Selva schema found in this definition.';
 				return;
@@ -174,8 +167,6 @@
 			// The schema comes from an uploaded .gh, so it may hold more than this form allows.
 			if (schema.category) category = schema.category.slice(0, MAX_CATEGORY_LENGTH);
 			if (schema.tags?.length) tags = schema.tags.slice(0, MAX_TAGS);
-		} catch {
-			validationError = 'Compute server is unreachable. It must be online to upload a definition.';
 		} finally {
 			validating = false;
 		}

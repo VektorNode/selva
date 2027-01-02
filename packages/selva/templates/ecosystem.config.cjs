@@ -22,16 +22,18 @@ module.exports = {
 			cwd: '.',
 			node_args: '--env-file=.env',
 
-			// fork + 1 instance is required for the local provider — its JSON stores
-			// read-modify-write without file locking. Switch to instances: 'max',
-			// exec_mode: 'cluster' on Supabase or any provider with real concurrency
-			// control.
+			// Keep one instance in fork mode, on every provider. Running solves, their
+			// results and the live progress stream are held in this process, so a
+			// browser that reaches another worker gets a 404 for its solve.
 			instances: 1,
 			exec_mode: 'fork',
 
 			autorestart: true,
 			watch: false,
-			max_memory_restart: '1G',
+			// Past this, pm2 restarts the app and running solves are lost. The result and
+			// definition caches may hold 1.25 GB together with one Compute server, so keep
+			// it above that. Add COMPUTE_SOLVE_CACHE_MB for each further Compute server.
+			max_memory_restart: '2G',
 
 			// kill_timeout: graceful-drain budget on restart. PM2 sends SIGINT to
 			// the SvelteKit server, which stops accepting new connections and

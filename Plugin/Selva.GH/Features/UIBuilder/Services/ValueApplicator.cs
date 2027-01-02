@@ -97,7 +97,7 @@ public class ValueApplicator
                     continue;
                 }
 
-                // Skip dedup for file and dynamicValueList params:
+                // Some types apply even when unchanged:
                 //  - file: the same file can be re-submitted after the user clears the GH
                 //    parameter. ClearContextualData doesn't touch _lastAppliedValues, so
                 //    HasValueChanged would wrongly say nothing changed.
@@ -105,7 +105,7 @@ public class ValueApplicator
                 //    value can map to a different option, or get re-sent unchanged when the UI
                 //    reconciles a vanished selection. Deduping here would skip the re-apply and
                 //    freeze the output on the previous solve's value.
-                var skipDedup = input.ParamType == "file" || input.ParamType == "dynamicValueList";
+                var skipDedup = ParamTypeTraits.For(input.ParamType) is { ResendUnchanged: true };
                 if (!skipDedup && !HasValueChanged(inputKey, value))
                 {
                     continue;

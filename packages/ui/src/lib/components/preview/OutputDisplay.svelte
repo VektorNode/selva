@@ -431,6 +431,9 @@
 					</div>
 				{/if}
 			</div>
+		{:else}
+			<!-- Type check only: a schema from a newer version can still get here, and renders no value. -->
+			{@const _unhandled: never = item}
 		{/if}
 	</div>
 {/if}

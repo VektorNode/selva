@@ -109,7 +109,7 @@ async function sendValues(values) {
 	// The page's own socket is private, so this opens a second one, as the Rhino panel would.
 	await page.evaluate(
 		async ({ wsPort, secret, session, values }) => {
-			const ws = new WebSocket(`ws://localhost:${wsPort}`);
+			const ws = new WebSocket(`ws://127.0.0.1:${wsPort}`);
 			await new Promise((resolve, reject) => {
 				ws.onopen = resolve;
 				ws.onerror = reject;

@@ -96,3 +96,6 @@ export type {
 	ApiTokenStoreConformanceOptions,
 	ApiTokenTestScope
 } from './suites/apiTokenStoreSuite.js';
+
+export { runStoredFieldsConformance } from './suites/storedFieldsSuite.js';
+export type { StoredFieldsConformanceOptions } from './suites/storedFieldsSuite.js';

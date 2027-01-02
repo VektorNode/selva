@@ -8,6 +8,7 @@ import type {
 	TabConfig,
 	UISchema
 } from '@selvajs/schemas';
+import { getInputItems } from '@selvajs/schemas';
 import { isFileData } from '../utils/file-download';
 
 export interface VisibilityResult {
@@ -129,6 +130,35 @@ export function buildVisibilityMap(
 		map[itemKey(item)] = evaluateVisibility(item, values);
 	}
 	return map;
+}
+
+/**
+ * The defaults hidden and disabled inputs go back to, for the ones not at theirs yet. Such an
+ * input still solves, so without this the value last set while it was visible keeps feeding the
+ * definition.
+ */
+export function hiddenInputDefaults(
+	schema: UISchema,
+	values: Record<string, unknown>
+): Record<string, unknown> {
+	const inputIds = new Set(schema.inputs.map((input) => input.id));
+	const items = getInputItems(schema).filter((item) => inputIds.has(item.paramId));
+	const updates: Record<string, unknown> = {};
+	// One reset can hide the next input. Rules can also chase each other in a circle, so stop
+	// after as many passes as a chain could need.
+	for (let pass = 0; pass < items.length; pass++) {
+		const current = { ...values, ...updates };
+		let changed = false;
+		for (const item of items) {
+			const { visible, disabled, defaultValue } = evaluateVisibility(item, current);
+			if (defaultValue === undefined || (visible && !disabled)) continue;
+			if (current[item.paramId] === defaultValue) continue;
+			updates[item.paramId] = defaultValue;
+			changed = true;
+		}
+		if (!changed) break;
+	}
+	return updates;
 }
 
 export function evaluateGroupVisibility(

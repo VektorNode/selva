@@ -3,11 +3,13 @@
 	import { Upload, FileUp, LoaderCircle, CircleCheck } from '@lucide/svelte';
 	import { refreshAll } from '$app/navigation';
 	import { MAX_CHANGE_NOTE_LENGTH } from '@selvajs/platform';
-	import { inventoryDiffToMarkdown, schemaDiffToMarkdown, type SchemaDiff } from '@selvajs/schemas';
+	import type { CheckVersionResponse, UploadVersionResponse } from '@selvajs/server/api';
+	import { inventoryDiffToMarkdown, schemaDiffToMarkdown } from '@selvajs/schemas';
 	import VersionChanges from './VersionChanges.svelte';
 	import NoteEditor from './NoteEditor.svelte';
 	import InventorySection from './InventorySection.svelte';
-	import { refreshInventory, type InventoryReport } from './inventory.js';
+	import { refreshInventory } from './inventory.js';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface Props {
 		definitionGuid: string;
@@ -19,20 +21,10 @@
 
 	let { definitionGuid, nextVersionNumber, open, onOpenChange, onUploaded }: Props = $props();
 
-	interface CheckResult {
-		schema: { name: string; inputs: number; outputs: number };
-		base: { id: string; versionNumber: number } | null;
-		changes: SchemaDiff | null;
-		/** Compute had not read the file's saved values in time, so `changes` leaves defaults out. */
-		defaultsPending: boolean;
-		/** Null when the Compute server or its plugin cannot read what is inside a file. */
-		inventory: InventoryReport | null;
-	}
-
 	type Check =
 		| { state: 'idle' }
 		| { state: 'checking' }
-		| { state: 'valid'; result: CheckResult }
+		| { state: 'valid'; result: CheckVersionResponse }
 		| { state: 'invalid'; message: string };
 
 	const NOTE_PLACEHOLDER = [
@@ -68,11 +60,6 @@
 		if (fileInput) fileInput.value = '';
 	}
 
-	async function errorMessage(res: Response): Promise<string> {
-		const body = await res.json().catch(() => ({}));
-		return body.message || body.error || `The server answered ${res.status}`;
-	}
-
 	async function onFilePick() {
 		file = fileInput?.files?.[0] ?? null;
 		breakingAcknowledged = false;
@@ -85,18 +72,14 @@
 		check = { state: 'checking' };
 		const formData = new FormData();
 		formData.append('file', file);
-		try {
-			const res = await fetch(`/api/v1/definitions/${definitionGuid}/versions/check`, {
-				method: 'POST',
-				body: formData
-			});
-			if (run !== checkRun) return;
-			check = res.ok
-				? { state: 'valid', result: (await res.json()) as CheckResult }
-				: { state: 'invalid', message: await errorMessage(res) };
-		} catch {
-			if (run === checkRun) check = { state: 'invalid', message: 'Could not reach the server.' };
-		}
+		const res = await apiRequest<CheckVersionResponse>(
+			`/api/v1/definitions/${definitionGuid}/versions/check`,
+			{ method: 'POST', body: formData }
+		);
+		if (run !== checkRun) return;
+		check = res.ok
+			? { state: 'valid', result: res.body }
+			: { state: 'invalid', message: res.message };
 	}
 
 	const diff = $derived(check.state === 'valid' ? check.result.changes : null);
@@ -137,21 +120,22 @@
 		if (changeNote.trim()) formData.append('changeNote', changeNote.trim());
 		if (pluginsAccepted) formData.append('acceptMissingPlugins', 'true');
 		try {
-			const res = await fetch(`/api/v1/definitions/${definitionGuid}/versions`, {
-				method: 'POST',
-				body: formData
-			});
+			const res = await apiRequest<UploadVersionResponse>(
+				`/api/v1/definitions/${definitionGuid}/versions`,
+				{
+					method: 'POST',
+					body: formData,
+					fallback: (status) => (status ? `The server answered ${status}` : 'Upload failed')
+				}
+			);
 			if (!res.ok) {
-				toast.error(await errorMessage(res));
+				toast.error(res.message);
 				return;
 			}
-			const result = await res.json();
-			toast.success(`v${result.version?.versionNumber ?? nextVersionNumber} uploaded as draft`);
+			toast.success(`v${res.body.version.versionNumber} uploaded as draft`);
 			onUploaded();
 			await refreshAll();
 			onOpenChange(false);
-		} catch {
-			toast.error('Upload failed');
 		} finally {
 			uploading = false;
 		}

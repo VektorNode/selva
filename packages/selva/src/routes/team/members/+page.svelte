@@ -20,6 +20,7 @@
 	import { removalBlockReason } from '#lib/people/removal-gate.js';
 	import UserRowIdentity from '#lib/components/UserRowIdentity.svelte';
 	import { PERMISSION_LABELS, ROLE_TONE, ORG_ROLES } from '#lib/permission-labels.js';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface PageData {
 		members: MemberRow[];
@@ -52,20 +53,17 @@
 		if (!data.orgId) return;
 		savingId = userId;
 		try {
-			const res = await fetch(`/api/v1/orgs/${data.orgId}/members/${userId}`, {
+			const res = await apiRequest(`/api/v1/orgs/${data.orgId}/members/${userId}`, {
 				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(patch)
+				body: patch,
+				fallback: 'Could not update member'
 			});
 			if (res.ok) {
 				toast.success('Member updated');
 				await refreshAll();
 			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Could not update member');
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Could not update member');
 		} finally {
 			savingId = null;
 		}
@@ -138,19 +136,17 @@
 		const who = member.email ?? member.displayName ?? member.userId;
 		removingId = member.userId;
 		try {
-			const res = await fetch(`/api/v1/orgs/${data.orgId}/members/${member.userId}`, {
-				method: 'DELETE'
+			const res = await apiRequest(`/api/v1/orgs/${data.orgId}/members/${member.userId}`, {
+				method: 'DELETE',
+				fallback: 'Could not remove member'
 			});
 			if (res.ok) {
 				toast.success(`${who} removed from the organization`);
 				showRemoveConfirm = false;
 				await refreshAll();
 			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Could not remove member');
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Could not remove member');
 		} finally {
 			removingId = null;
 		}

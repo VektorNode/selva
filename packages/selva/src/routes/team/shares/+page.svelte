@@ -13,6 +13,7 @@
 	import { Link2, Trash2, ExternalLink } from '@lucide/svelte';
 	import { refreshAll } from '$app/navigation';
 	import type { ShareRow } from './+page.server';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface PageData {
 		rows: ShareRow[];
@@ -42,18 +43,16 @@
 		try {
 			// Revoking goes through the per-definition endpoint, which checks edit
 			// rights on the parent — reading this roster does not grant them.
-			const res = await fetch(`/api/v1/definitions/${row.definitionId}/share-links/${row.id}`, {
-				method: 'DELETE'
-			});
+			const res = await apiRequest(
+				`/api/v1/definitions/${row.definitionId}/share-links/${row.id}`,
+				{ method: 'DELETE', fallback: 'Failed to revoke share link' }
+			);
 			if (res.ok) {
 				toast.success('Share link revoked');
 				await refreshAll();
 			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Failed to revoke share link');
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Failed to revoke share link');
 		} finally {
 			revokingId = null;
 			confirmingRevoke = null;

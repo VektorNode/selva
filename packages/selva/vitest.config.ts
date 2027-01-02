@@ -18,7 +18,6 @@ export default createVitestConfig({
 		}
 	},
 	test: {
-		setupFiles: ['./src/lib/server/__tests__/setup.ts'],
 		testTimeout: 15000,
 		hookTimeout: 15000,
 		// Forks, not threads: the `currentTestProviders()` holder in
@@ -26,6 +25,27 @@ export default createVitestConfig({
 		// needs its own module registry. Files still run in parallel — each test
 		// roots itself in its own `fs.mkdtemp` directory, so there is nothing for
 		// concurrent files to contend over.
-		pool: 'forks'
+		pool: 'forks',
+		// `runes` runs `*.svelte.test.ts` against Svelte's browser build, because the server build
+		// never runs `$effect`. Everything else is `logic`.
+		projects: [
+			{
+				extends: true,
+				test: {
+					name: 'logic',
+					exclude: ['**/*.svelte.test.ts'],
+					setupFiles: ['./src/lib/server/__tests__/setup.ts']
+				}
+			},
+			{
+				extends: true,
+				resolve: { conditions: ['browser'] },
+				test: {
+					name: 'runes',
+					include: ['src/**/*.svelte.test.ts'],
+					environment: '../ui/src/test/runes-environment.ts'
+				}
+			}
+		]
 	}
 });

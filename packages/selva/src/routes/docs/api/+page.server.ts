@@ -23,7 +23,7 @@ export interface DocGroup {
 		summary: string;
 		paginated: boolean;
 		hasBody: boolean;
-		multipart: { field: string; required: boolean; description: string }[] | null;
+		multipart: NonNullable<Endpoint['multipart']> | null;
 		query: { name: string; description: string }[];
 		errors: number[];
 	}[];

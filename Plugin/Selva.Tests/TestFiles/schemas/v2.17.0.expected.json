@@ -1,0 +1,229 @@
+{
+	"id": "fixture-v2170",
+	"name": "Fixture v2.17.0",
+	"pluginVersion": "0.24.0",
+	"tags": [],
+	"minPluginVersion": "0.20.0",
+	"created": "2026-10-25T08:00:00Z",
+	"lastModified": "2026-10-26T16:45:00Z",
+	"viewerOptions": {
+		"enableLocal": true,
+		"enableRemote": true,
+		"backgroundColor": "#ffffff",
+		"look": "technical"
+	},
+	"instanceSolve": true,
+	"inputs": [
+		{
+			"id": "21700000-0000-4000-8000-000000000001",
+			"nickname": "Roof",
+			"paramType": "valueList",
+			"geometryTypes": []
+		},
+		{
+			"id": "21700000-0000-4000-8000-000000000002",
+			"nickname": "Facing",
+			"paramType": "valueList",
+			"geometryTypes": []
+		},
+		{
+			"id": "21700000-0000-4000-8000-000000000003",
+			"nickname": "Profile",
+			"paramType": "dynamicValueList",
+			"geometryTypes": []
+		},
+		{
+			"id": "21700000-0000-4000-8000-000000000004",
+			"nickname": "Site",
+			"paramType": "geometry",
+			"inputStructure": "list",
+			"geometryTypes": []
+		},
+		{
+			"id": "21700000-0000-4000-8000-000000000005",
+			"nickname": "Rebuild",
+			"paramType": "boolean",
+			"geometryTypes": []
+		},
+		{
+			"id": "21700000-0000-4000-8000-000000000006",
+			"nickname": "Sketch",
+			"paramType": "text",
+			"geometryTypes": []
+		}
+	],
+	"outputs": [
+		{
+			"id": "21700000-0000-4000-8000-0000000000b1",
+			"nickname": "Profiles",
+			"type": "dynamicValueList",
+			"targetInputId": "21700000-0000-4000-8000-000000000003"
+		},
+		{
+			"id": "21700000-0000-4000-8000-0000000000b2",
+			"nickname": "Area",
+			"type": "number"
+		}
+	],
+	"layout": {
+		"type": "tabbed",
+		"tabs": [
+			{
+				"id": "tab-design",
+				"label": "Design",
+				"order": 0,
+				"groups": [
+					{
+						"id": "g-roof",
+						"label": "Roof",
+						"order": 0,
+						"collapsed": false,
+						"columns": 1,
+						"items": [
+							{
+								"type": "input",
+								"widgetType": "dropdown",
+								"config": {
+									"options": {
+										"Flat": "flat",
+										"Gable": "gable"
+									},
+									"displayAs": "tiles",
+									"optionMedia": {
+										"Flat": {
+											"image": "roof-flat"
+										},
+										"Gable": {
+											"icon": "roof-gable",
+											"iconName": "lucide:house"
+										}
+									}
+								},
+								"id": "item-roof",
+								"paramId": "21700000-0000-4000-8000-000000000001",
+								"order": 0,
+								"span": 1,
+								"visible": true
+							},
+							{
+								"type": "input",
+								"widgetType": "dropdown",
+								"config": {
+									"options": {
+										"North": "n",
+										"South": "s"
+									},
+									"displayAs": "segmented"
+								},
+								"id": "item-facing",
+								"paramId": "21700000-0000-4000-8000-000000000002",
+								"order": 0,
+								"span": 1,
+								"visible": true
+							},
+							{
+								"type": "input",
+								"widgetType": "dynamicValueList",
+								"config": {
+									"emptyBehavior": "hide",
+									"displayAs": "dropdown"
+								},
+								"id": "item-profile",
+								"paramId": "21700000-0000-4000-8000-000000000003",
+								"order": 0,
+								"span": 1,
+								"visible": true
+							},
+							{
+								"type": "input",
+								"widgetType": "text",
+								"id": "item-site",
+								"paramId": "21700000-0000-4000-8000-000000000004",
+								"order": 0,
+								"span": 1,
+								"visible": true
+							},
+							{
+								"type": "input",
+								"widgetType": "checkbox",
+								"config": {
+									"displayAs": "button"
+								},
+								"id": "item-rebuild",
+								"paramId": "21700000-0000-4000-8000-000000000005",
+								"order": 0,
+								"span": 1,
+								"visible": true
+							},
+							{
+								"type": "input",
+								"widgetType": "text",
+								"id": "item-sketch",
+								"paramId": "21700000-0000-4000-8000-000000000006",
+								"order": 0,
+								"span": 1,
+								"visible": true,
+								"source": {
+									"kind": "client",
+									"key": "sketch-app",
+									"client": {
+										"presentation": "slot"
+									}
+								}
+							}
+						]
+					}
+				],
+				"position": "center",
+				"visible": true
+			},
+			{
+				"id": "tab-internal",
+				"label": "Internal",
+				"order": 0,
+				"groups": [
+					{
+						"id": "g-outputs",
+						"label": "Outputs",
+						"order": 0,
+						"collapsed": false,
+						"columns": 1,
+						"items": [
+							{
+								"type": "output",
+								"widgetType": "dynamicValueList",
+								"id": "item-profiles",
+								"paramId": "21700000-0000-4000-8000-0000000000b1",
+								"order": 0,
+								"span": 1,
+								"visible": true
+							},
+							{
+								"type": "output",
+								"widgetType": "number",
+								"id": "item-area",
+								"paramId": "21700000-0000-4000-8000-0000000000b2",
+								"order": 0,
+								"span": 1,
+								"visible": true
+							}
+						]
+					}
+				],
+				"position": "center",
+				"visible": false
+			}
+		],
+		"gap": 16
+	},
+	"assets": {
+		"roof-flat": {
+			"img": "data:image/png;base64,iVBORw0KGgo=",
+			"w": 64,
+			"h": 48
+		},
+		"roof-gable": {
+			"d": "M3 12l9-9 9 9"
+		}
+	}
+}

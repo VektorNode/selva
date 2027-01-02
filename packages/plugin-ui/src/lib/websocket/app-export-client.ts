@@ -2,12 +2,13 @@
 // (.slvx) and sends it back in one binary frame (host-frame.ts). Unlike the host-file messages,
 // this works from a browser tab too: the page saves the file itself.
 
+import type { SendCommand } from './commands';
 import { createPendingRequests, type ReplySocket } from './pending-requests';
 
 /** The slice of WebSocketState this needs; a fake stands in for it in tests. */
 export interface AppExportSocket extends ReplySocket {
 	readonly connected: boolean;
-	send(type: string, data: Record<string, unknown>): void;
+	send: SendCommand;
 }
 
 /** Failures worth showing the user as they are: the plugin's reason, or why it never answered. */

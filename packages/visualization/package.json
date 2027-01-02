@@ -37,6 +37,16 @@
 				"default": "./dist/index.cjs"
 			}
 		},
+		"./defaults": {
+			"import": {
+				"types": "./dist/defaults.d.ts",
+				"default": "./dist/defaults.js"
+			},
+			"require": {
+				"types": "./dist/defaults.d.cts",
+				"default": "./dist/defaults.cjs"
+			}
+		},
 		"./parse": {
 			"import": {
 				"types": "./dist/parse.d.ts",

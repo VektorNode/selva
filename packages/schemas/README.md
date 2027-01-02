@@ -46,17 +46,18 @@ The `default` on `UISchema.properties.schemaVersion` versions the **saved-schema
 When you bump:
 
 1. Raise the `schemaVersion` default (e.g. `2.14.0` → `2.15.0`).
-2. Add a `MigrateTo_X_Y_Z` entry in `Plugin/Selva.Schema/Services/SchemaMigrator.cs` — a no-op entry documenting the change is fine when no data transform is needed.
+2. Only if saved data has to change, add a `MigrateTo_X_Y_Z` step in `Plugin/Selva.Schema/Services/SchemaMigrator.cs`. Loading stamps the current version either way. Say what an absent field means in its `description`.
 3. Add a changeset describing the change.
 
 Locally the guard compares against `HEAD`, so it fires before you commit. In CI the working tree always matches `HEAD`, so the workflow sets `SCHEMA_GUARD_BASE_REF` to the PR's base branch instead.
 
 ## Runtime exports
 
-Besides the generated types, the package exports two small modules every schema consumer shares:
+Besides the generated types, the package exports small modules every schema consumer shares:
 
 - `traversal.ts` — `getGroups` / `getLayoutItems` / `getInputItems`, the single place that knows how to walk a layout (tabbed vs flat). Readers are defensive: missing layout or groups yield empty results, never a throw.
 - `defaults.ts` — `getDefaultValue(paramType)`, the value an input carries when the schema provides none.
+- `param-type-traits.ts` — `paramTypeTraits(paramType)`, the row of `constants.paramTypeTraits` in `ui-schema.json`. C# reads the same rows through `ParamTypeTraits.For(paramType)`. A trait belongs there only when both stacks need it. Generation fails for a `ParamType` without a row.
 
 The JSON schemas themselves are published and importable: `@selvajs/schemas/ui-schema.json`, `@selvajs/schemas/wire-schema.json`, `@selvajs/schemas/preset-schema.json`.
 
@@ -69,6 +70,8 @@ The JSON schemas themselves are published and importable: `@selvajs/schemas/ui-s
 ```bash
 UPDATE_WIRE_FIXTURES=1 dotnet test --filter WireFixtureContractTests
 ```
+
+`fixtures/wire-inbound/` is the other direction: one hand-written fixture per command the plugin accepts. `InboundMessageParserTests` parses each and checks its fields, and needs one per `InboundKind`. `plugin-ui`'s `wire-inbound-fixtures.test.ts` makes the real client send each command and compares. To add a command, add it to `plugin-ui`'s `commands.ts`, to `InboundKind` and here: type-check and both suites name what is still missing.
 
 `fixtures/slva/` carries golden binary mesh blobs, one per SLVA format variant (quantized, float32, UV/color chunks, uint32 indices, SLVZ container). The C# `SlvaWriter` produces them (`SlvaFixtureContractTests` byte-compares against the committed files) and `@selvajs/visualization`'s `slva-fixtures.test.ts` decodes them against the writer inputs recorded in each `.expected.json`. This is the only place the real C# encoder meets the real TS decoder — the other parser tests consume TS-built bytes. After an intentional format change:
 

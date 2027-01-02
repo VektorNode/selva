@@ -31,8 +31,7 @@ const PANEL_LABELS: Record<SettingsPanel, string> = {
 	compute: 'Compute'
 };
 
-// Hand-listed: the panels are markup, so nothing fails when a setting is added or an id changes.
-// A stale `controlId` still lands on the section.
+// Hand-listed, because the panels are markup. The test beside this compares it with their rows.
 const SETTINGS: {
 	label: string;
 	section: string;
@@ -79,6 +78,14 @@ const SETTINGS: {
 		terms: 'calculate auto'
 	},
 	{
+		label: 'Make files on download',
+		section: 'Behaviour',
+		sectionId: 'app.behaviour',
+		panel: 'app',
+		controlId: 'preview-solves',
+		terms: 'preview output'
+	},
+	{
 		label: 'Solve in',
 		section: 'Behaviour',
 		sectionId: 'app.behaviour',
@@ -101,6 +108,21 @@ const SETTINGS: {
 		panel: 'viewer',
 		controlId: 'viewer-look',
 		terms: 'theme lighting studio night'
+	},
+	{
+		label: 'Default view',
+		section: 'Default view',
+		sectionId: 'viewer.camera',
+		panel: 'viewer',
+		terms: 'camera angle iso position'
+	},
+	{
+		label: 'Keep exact position',
+		section: 'Default view',
+		sectionId: 'viewer.camera',
+		panel: 'viewer',
+		controlId: 'viewer-camera-exact',
+		terms: 'camera zoom fit'
 	},
 	{
 		label: 'Schema file',

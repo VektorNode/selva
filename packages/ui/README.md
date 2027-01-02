@@ -49,6 +49,12 @@ import { useSolveSession } from '@selvajs/ui';
 Inside a Svelte component always use `useSolveSession` — the raw `createSolveSession` factory
 returns correct values that never re-render. See [CONTEXT.md](./CONTEXT.md).
 
+Pass the session to `AppLayout` whole:
+
+```svelte
+<AppLayout {schema} {session} showViewer />
+```
+
 ## Styles
 
 In your `app.css`:

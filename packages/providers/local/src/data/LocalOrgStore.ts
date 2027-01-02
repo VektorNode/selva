@@ -168,8 +168,8 @@ export class LocalOrgStore implements IOrgStore {
 
 	async getOrgBySlug(_ctx: RequestContext, slug: string): Promise<Organization | null> {
 		const { orgs } = await this.loader.get();
-		const o = orgs.find((o) => o.slug === slug);
-		return o && isLive(o) ? o : null;
+		// A deleted org frees its slug, so several rows can carry it.
+		return orgs.find((o) => o.slug === slug && isLive(o)) ?? null;
 	}
 
 	async createOrg(ctx: RequestContext, org: Organization): Promise<void> {

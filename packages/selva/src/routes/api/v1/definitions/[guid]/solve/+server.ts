@@ -4,9 +4,10 @@ import { wantsAsync } from '@selvajs/solve/server';
 import { startAsyncSolve } from '#lib/server/compute/asyncSolves.server.js';
 import { parseBody, requireCaller, requireParams } from '#lib/server/api/http.js';
 import { responseVariant } from '@selvajs/solve/server';
-import { COMPUTE_REQUEST_MAX_BYTES } from '#lib/server/computeLimits.js';
+import { computeRequestCap } from '#lib/server/compute/engine.server.js';
 import { requireMaxBodySize } from '#lib/server/admin-auth.server.js';
-import { runSolve, mapSolveError } from '#lib/server/compute/solve.server.js';
+import { runSolve } from '#lib/server/compute/solve.server.js';
+import { mapSolveError } from '#lib/server/compute/solveErrors.server.js';
 import { solveIdempotencyStore } from '#lib/server/computeIdempotency.server.js';
 import { withApiRateLimit } from '#lib/server/api/sveltekit.js';
 import {
@@ -30,7 +31,7 @@ import {
 // Charged here, not in `runSolve`: an idempotent replay never reaches it, so a
 // key could replay one large solve without limit.
 export const POST: RequestHandler = withApiRateLimit(async ({ request, params, locals, url }) => {
-	requireMaxBodySize(request, COMPUTE_REQUEST_MAX_BYTES);
+	requireMaxBodySize(request, computeRequestCap());
 
 	const loadStart = performance.now();
 	const prepMarks: [string, number][] = [];

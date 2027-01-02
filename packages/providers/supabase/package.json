@@ -81,6 +81,8 @@
 		"prepack": "publint --strict",
 		"test": "vitest run",
 		"test:watch": "vitest",
+		"lint": "eslint .",
+		"lint:types": "eslint . --config eslint.typed.config.js",
 		"supabase:start": "supabase start",
 		"supabase:stop": "supabase stop",
 		"supabase:reset": "supabase db reset"

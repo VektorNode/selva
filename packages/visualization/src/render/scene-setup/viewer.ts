@@ -40,8 +40,10 @@ export interface ThreeViewer {
 	 *
 	 * `overrides` applies to this call only, leaving the viewer's configured edge options alone —
 	 * a line-drawing look wants `distanceFade: false` without changing what a later toggle does.
+	 *
+	 * Resolves once every overlay is attached. Safe to ignore: the viewer repaints by itself.
 	 */
-	applyEdges: (root: THREE.Object3D, overrides?: Partial<EdgeOptions>) => void;
+	applyEdges: (root: THREE.Object3D, overrides?: Partial<EdgeOptions>) => Promise<void>;
 	/**
 	 * Prefer over `removeEdges` directly — also cancels in-flight async attaches and stands down the
 	 * screen-space edge fallback if active.

@@ -105,12 +105,11 @@ public class ValueCollector
 
                 if (paramObject is IGH_Component ghComponent)
                 {
-                    var value = output.Type switch
-                    {
-                        "chart" => ExtractChartOutput(ghComponent),
-                        "dynamicValueList" => ExtractDynamicValueListOutput(ghComponent),
-                        _ => ExtractComponentOutput(ghComponent)
-                    };
+                    // A file's data goes out through CollectFileOutputs, not here.
+                    var value = output.Type != "file" &&
+                                SchemaOutputCanonicalizer.BakeOutputTypes.Contains(output.Type)
+                        ? BuildFirstInputPayload(ghComponent)
+                        : ExtractComponentOutput(ghComponent);
                     if (value != null)
                     {
                         outputValues[output.Id.ToString()] = value;
@@ -450,16 +449,6 @@ public class ValueCollector
         }
 
         return null;
-    }
-
-    private object ExtractDynamicValueListOutput(IGH_Component component)
-    {
-        return BuildFirstInputPayload(component);
-    }
-
-    private object ExtractChartOutput(IGH_Component component)
-    {
-        return BuildFirstInputPayload(component);
     }
 
     /// <summary>

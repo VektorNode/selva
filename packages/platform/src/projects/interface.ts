@@ -1,6 +1,6 @@
 import type { RequestContext } from '../context.js';
 import type { ListOptions, Page } from '../pagination.js';
-import type { Project, ProjectMember } from './types.js';
+import type { Project, ProjectMember, ProjectPatch } from './types.js';
 import type { ProjectRole } from './schemas.js';
 
 /**
@@ -13,13 +13,7 @@ export interface IProjectStore {
 	getProject(ctx: RequestContext, id: string): Promise<Project | null>;
 	getProjectBySlug(ctx: RequestContext, orgId: string, slug: string): Promise<Project | null>;
 	createProject(ctx: RequestContext, project: Project): Promise<void>;
-	updateProject(
-		ctx: RequestContext,
-		id: string,
-		patch: Partial<
-			Pick<Project, 'name' | 'slug' | 'description' | 'visibility' | 'autoJoinOnUpload'>
-		>
-	): Promise<void>;
+	updateProject(ctx: RequestContext, id: string, patch: ProjectPatch): Promise<void>;
 	/** Soft-delete. Cascades to project members and definitions (and, through the definition delete, to definition versions and share links). */
 	deleteProject(ctx: RequestContext, id: string): Promise<void>;
 	/**

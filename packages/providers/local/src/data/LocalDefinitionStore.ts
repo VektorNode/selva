@@ -22,6 +22,7 @@ import {
 	actorOf,
 	NoopEventSink
 } from '@selvajs/platform';
+import { applyPatch } from './applyPatch.js';
 import { paginate, applyOrder } from './pagination.js';
 import { CachedJsonFile } from './fsJson.js';
 
@@ -33,6 +34,21 @@ interface DefinitionsConfig {
 // `readJsonFile` returns its fallback by reference when the file is missing,
 // so a shared singleton here would let one read's mutations pollute the next.
 const empty = (): DefinitionsConfig => ({ definitions: {}, definitionVersions: {} });
+
+/** Every field `update` may write. One missing here doesn't compile; a caller can't patch any other. */
+const PATCHABLE: Record<keyof DefinitionRecordPatch, true> = {
+	displayName: true,
+	description: true,
+	category: true,
+	tags: true,
+	coverImage: true,
+	projectId: true,
+	computeServerId: true,
+	solveCacheLimit: true,
+	status: true,
+	ownerId: true,
+	sourceDocumentId: true
+};
 
 export class LocalDefinitionStore implements IDefinitionStore {
 	private readonly file: CachedJsonFile<DefinitionsConfig>;
@@ -97,12 +113,7 @@ export class LocalDefinitionStore implements IDefinitionStore {
 		records: DefinitionRecord[],
 		opts?: DefinitionListOptions
 	): DefinitionRecord[] {
-		const defaulted: DefinitionListOptions = {
-			...opts,
-			orderBy: opts?.orderBy ?? 'name',
-			orderDir: opts?.orderDir ?? 'asc'
-		};
-		return applyOrder([...records], defaulted, (r, field) => {
+		return applyOrder([...records], opts, (r, field) => {
 			if (field === 'name') return r.displayName.toLowerCase();
 			if (field === 'solveCount') return r.solveCount ?? 0;
 			return (r as unknown as Record<string, unknown>)[field];
@@ -230,32 +241,8 @@ export class LocalDefinitionStore implements IDefinitionStore {
 		const existing = config.definitions[guid];
 		if (!this.live(existing)) throw new ProviderError(`Definition '${guid}' not found`, 404);
 
-		const clearable = (v: unknown) => (v === null ? undefined : v);
 		config.definitions[guid] = {
-			...existing,
-			...(patch.displayName !== undefined && { displayName: patch.displayName }),
-			...(patch.description !== undefined && {
-				description: clearable(patch.description) as string | undefined
-			}),
-			...(patch.category !== undefined && {
-				category: clearable(patch.category) as string | undefined
-			}),
-			...(patch.tags !== undefined && { tags: clearable(patch.tags) as string[] | undefined }),
-			...(patch.coverImage !== undefined && {
-				coverImage: clearable(patch.coverImage) as string | undefined
-			}),
-			...(patch.projectId !== undefined && { projectId: patch.projectId }),
-			...(patch.computeServerId !== undefined && {
-				computeServerId: clearable(patch.computeServerId) as string | undefined
-			}),
-			...(patch.solveCacheLimit !== undefined && {
-				solveCacheLimit: clearable(patch.solveCacheLimit) as number | undefined
-			}),
-			...(patch.status !== undefined && { status: patch.status }),
-			...(patch.ownerId !== undefined && { ownerId: patch.ownerId }),
-			...(patch.sourceDocumentId !== undefined && {
-				sourceDocumentId: clearable(patch.sourceDocumentId) as string | undefined
-			}),
+			...applyPatch(existing, patch, PATCHABLE),
 			...auditUpdate(ctx, existing.updatedBy ?? existing.ownerId)
 		};
 		await this.writeConfig(config);

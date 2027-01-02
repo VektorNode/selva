@@ -35,8 +35,17 @@ viewer.applyEdges(viewer.scene);
 model and frames it. The last argument is `initialPositionSet` — pass `false` the first time so the
 camera frames the model, `true` afterwards to leave the user's view alone.
 
-After replacing geometry, also call `viewer.updateShadowBounds()` and `viewer.updateGridScale()` if
-you have sun shadows or the grid on. Call `viewer.syncEmissiveLights()` after hiding or showing
+A viewer that solves again and again should use `createSolveDisplay`, which does all of this in the
+right order and keeps the look and the edges from one solve to the next:
+
+```ts
+const display = createSolveDisplay(viewer, { look: 'technical' });
+display.show(objects, { keepCamera: false }); // true after the first solve
+display.setLook('lineart'); // turns on the edges this look needs, and off again after it
+```
+
+If you call `updateScene` yourself, also call `viewer.updateShadowBounds()` and
+`viewer.updateGridScale()` afterwards when you have sun shadows or the grid on. Call `viewer.syncEmissiveLights()` after hiding or showing
 objects, so `night` drops the light of a hidden lamp.
 
 ## Changing how it looks
@@ -49,9 +58,9 @@ viewer.fitToView();
 ```
 
 `lineart` reads as a line drawing and is the one look that needs the edge overlay: it sets
-`requiresEdges`, and a host that wants it to work must switch edges on itself (`@selvajs/ui`'s
-`Viewer.svelte` does). `wireframe` draws raw triangle edges instead — diagonals included — which
-makes it a tessellation-inspection tool rather than a presentation look.
+`requiresEdges`, which `createSolveDisplay` honours and a bare `viewer.setLook` does not.
+`wireframe` draws raw triangle edges instead — diagonals included — which makes it a
+tessellation-inspection tool rather than a presentation look.
 
 Neither is true hidden-line removal, which computes the occluded edges and emits lines only.
 `lineart` draws shaded white faces and lets the depth buffer hide the edges behind them — the same

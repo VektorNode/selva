@@ -26,6 +26,7 @@
 		DirectoryWarning,
 		RefreshResult
 	} from '@selvajs/server/provisioning';
+	import { apiRequest, type ApiRequestOptions } from '#lib/api-client.js';
 	import { PERMISSION_LABELS } from '#lib/permission-labels.js';
 	import type { OrgOption } from './+page.server';
 	import DirectoryPicker, { type PickerPage } from './_components/DirectoryPicker.svelte';
@@ -42,6 +43,8 @@
 
 	let busy = $state<string | null>(null);
 
+	type Method = ApiRequestOptions['method'];
+
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each caller knows its route's body
 	type Answer = { ok: true; body: any } | { ok: false; message: string };
 
@@ -49,29 +52,23 @@
 	 * One request. A missing directory token is not an error to show: it sends the admin
 	 * through the consent round trip and back here, and answers `null`.
 	 */
-	async function request(path: string, method: string, body?: unknown): Promise<Answer | null> {
-		try {
-			const res = await fetch(`/api/admin/directory${path}`, {
-				method,
-				headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-				body: body === undefined ? undefined : JSON.stringify(body)
-			});
-			if (res.status === 204) return { ok: true, body: {} };
-			const json = await res.json().catch(() => ({}));
-			// A saved "no defaults" answers `null`, which is still a success.
-			if (res.ok) return { ok: true, body: json ?? {} };
-			if (json.code === 'DIRECTORY_CONSENT_REQUIRED') {
-				window.location.href = json.details?.startUrl ?? data.consentUrl;
-				return null;
-			}
-			return { ok: false, message: json.message || 'The request failed' };
-		} catch {
-			return { ok: false, message: 'The request failed' };
+	async function request(path: string, method: Method, body?: unknown): Promise<Answer | null> {
+		const res = await apiRequest(`/api/admin/directory${path}`, {
+			method,
+			body,
+			fallback: 'The request failed'
+		});
+		// A 204 has no body and a saved "no defaults" answers `null`; both are a success.
+		if (res.ok) return { ok: true, body: res.body ?? {} };
+		if (res.code === 'DIRECTORY_CONSENT_REQUIRED') {
+			window.location.href = res.details?.startUrl ?? data.consentUrl;
+			return null;
 		}
+		return res;
 	}
 
 	/** `request` with the page's busy flag, and a failure shown as a toast. */
-	async function send(key: string, path: string, method: string, body?: unknown) {
+	async function send(key: string, path: string, method: Method, body?: unknown) {
 		busy = key;
 		try {
 			const answer = await request(path, method, body);

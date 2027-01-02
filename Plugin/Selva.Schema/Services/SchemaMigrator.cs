@@ -15,33 +15,12 @@ public static class SchemaMigrator
     [Obsolete("Use SchemaVersion.CURRENT instead", false)]
     public static readonly Version CURRENT_SCHEMA_VERSION = SchemaVersion.CURRENT;
 
-    // Maps version -> migration function
-    private static readonly Dictionary<Version, Func<UISchema, UISchema>> _migrations =
-        new Dictionary<Version, Func<UISchema, UISchema>>
+    // Only the versions that change saved data. Any other bump needs nothing here: the runner stamps
+    // the current version at the end.
+    private static readonly Dictionary<Version, Action<UISchema>> _migrations =
+        new Dictionary<Version, Action<UISchema>>
         {
-            { new Version(2, 0, 0), MigrateTo_2_0_0 },
-            { new Version(2, 3, 0), MigrateTo_2_3_0 },
-            { new Version(2, 4, 0), MigrateTo_2_4_0 },
-            { new Version(2, 5, 0), MigrateTo_2_5_0 },
-            { new Version(2, 6, 0), MigrateTo_2_6_0 },
-            { new Version(2, 7, 0), MigrateTo_2_7_0 },
-            { new Version(2, 8, 0), MigrateTo_2_8_0 },
-            { new Version(2, 9, 0), MigrateTo_2_9_0 },
-            { new Version(2, 10, 0), MigrateTo_2_10_0 },
-            { new Version(2, 11, 0), MigrateTo_2_11_0 },
-            { new Version(2, 12, 0), MigrateTo_2_12_0 },
-            { new Version(2, 13, 0), MigrateTo_2_13_0 },
-            { new Version(2, 14, 0), MigrateTo_2_14_0 },
-            { new Version(2, 15, 0), MigrateTo_2_15_0 },
-            { new Version(2, 16, 0), MigrateTo_2_16_0 },
-            { new Version(2, 17, 0), MigrateTo_2_17_0 },
-            { new Version(2, 18, 0), MigrateTo_2_18_0 },
-            { new Version(2, 19, 0), MigrateTo_2_19_0 },
-            { new Version(2, 20, 0), MigrateTo_2_20_0 },
-            { new Version(2, 21, 0), MigrateTo_2_21_0 },
-            { new Version(2, 22, 0), MigrateTo_2_22_0 },
-            { new Version(2, 23, 0), MigrateTo_2_23_0 },
-            { SchemaVersion.CURRENT, MigrateTo_2_24_0 }
+            { new Version(2, 24, 0), MigrateTo_2_24_0 }
         };
 
     /// <summary>
@@ -224,248 +203,8 @@ public static class SchemaMigrator
         }
     }
 
-    private static UISchema MigrateTo_2_0_0(UISchema schema)
+    private static void MigrateTo_2_24_0(UISchema schema)
     {
-        schema.SchemaVersion = "2.0.0";
-
-        // Name field removed - nickname is now the only label.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_3_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.3.0";
-
-        // inputStructure added; the C# model defaults it to "item" on deserialization,
-        // so no explicit migration is needed here.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_4_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.4.0";
-
-        // OutputChartLayoutItem added - backward-compatible, no data transform needed.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_5_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.5.0";
-
-        // LineBreakLayoutItem added - backward-compatible, no data transform needed.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_6_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.6.0";
-
-        // DropdownWidgetConfig.displayAs ('dropdown' | 'checklist') added, defaults to
-        // 'dropdown'. VisibilityRule.operator gains 'contains', 'containsAny',
-        // 'isEmpty', 'isNotEmpty'.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_7_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.7.0";
-
-        // OutputImageLayoutItem (widgetType: "image") and ImageWidgetConfig added, for
-        // rendering PNG/JPG/WEBP/GIF/SVG inline.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_8_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.8.0";
-
-        // LayoutItemBase.source ({ kind: 'user' | 'external' }) added: signals where an
-        // input's value comes from. Absent or kind='user' is normal control behavior;
-        // kind='external' means something outside the form fills it (e.g. a producer
-        // route writing to sessionStorage).
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_9_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.9.0";
-
-        // InputSource.kind renamed to describe WHO supplies the value: 'external' ->
-        // 'client', 'bound' -> 'server' (string rewrite happens pre-deserialization in
-        // MigrateJson/RenameInputSourceKinds). kind='server' gains optional 'path' and
-        // 'onMissing': server inputs resolve server-side at solve time via the host's
-        // IBindingResolver and aren't rendered by the form. 'onMissing' defaults to
-        // 'fail' so an unresolved value errors the solve loudly instead of silently
-        // falling back to a default.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_10_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.10.0";
-
-        // The separate 'path' (server) and short-lived 'producer' (client) fields
-        // collapse into one opaque 'key', interpreted by the host per 'kind' (client:
-        // which producer app; server: what to fetch). 'onMissing' is dropped. The fold
-        // runs pre-deserialization in MigrateJson/UnifyInputSourceKey, so a saved
-        // 2.9.0 'path'/'producer' carries over into 'key'.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_11_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.11.0";
-
-        // 'dynamicValueList' added to ParamType, plus
-        // InputDynamicValueListLayoutItem / OutputDynamicValueListLayoutItem and their
-        // configs. A dynamic value list input's options populate at runtime from a
-        // dynamic value list output that targets it (by targetInputId).
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_12_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.12.0";
-
-        // 'schemaVersion' is now required on UISchema - in practice backward-compatible,
-        // since the C# model has always emitted it and this migrator stamps it onto
-        // every legacy schema. Made required so the web side can treat a stored
-        // schema's version as authoritative for its migrate-on-read staleness check.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_13_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.13.0";
-
-        // GrasshopperParamType -> ParamType, GrasshopperInputStructure -> InputStructure
-        // renamed (schema definition names only; no persisted field values changed,
-        // paramType/inputStructure still serialize as their lowercase enum strings).
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_14_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.14.0";
-
-        // GUID-valued string properties now declare `format: "guid"` in the JSON
-        // schema instead of being inferred from description text. Codegen-only:
-        // the C# properties were already System.Guid, and the wire format is
-        // unchanged (GUIDs serialize as strings either way).
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_15_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.15.0";
-
-        // Optional 'visible' on TabConfig (default true). Absent = visible, so saved
-        // tabs need no transform.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_16_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.16.0";
-
-        // ParamType gains 'geometry', 'point', 'line' and 'plane', and CheckboxWidgetConfig an
-        // optional 'displayAs' (default 'checkbox'). Saved inputs keep the paramType they were
-        // discovered with, and their saved widgetType is ignored for the geometry types, so
-        // nothing is rewritten.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_17_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.17.0";
-
-        // Value lists gain an optional 'optionMedia' and the 'segmented' and 'tiles' displayAs
-        // modes, and the schema an optional 'assets' table. All absent means text options, as
-        // before, so nothing is rewritten.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_18_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.18.0";
-
-        // The schema gains an optional 'localOptions.trackPickedObjects'. Absent means a pick is a
-        // snapshot, as before, so nothing is rewritten.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_19_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.19.0";
-
-        // The schema gains an optional 'viewerOptions.look'. Absent means the viewer's default look,
-        // as before, so nothing is rewritten.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_20_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.20.0";
-
-        // The schema gains an optional 'previewSolves'. Absent means every solve makes every file,
-        // as before, so nothing is rewritten.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_21_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.21.0";
-
-        // A number input's config gains an optional 'unit'. Absent shows no unit, as before.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_22_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.22.0";
-
-        // A geometry input gains 'geometryTypes' and 'atMost', read from its param. This migrator
-        // has no document to read them from: they stay absent until the plugin next validates the
-        // schema against the canvas, and a host treats absent as "takes anything, any number".
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_23_0(UISchema schema)
-    {
-        schema.SchemaVersion = "2.23.0";
-
-        // The schema gains an optional 'viewerOptions.camera'. Absent means the viewer's iso view;
-        // nothing is rewritten.
-
-        return schema;
-    }
-
-    private static UISchema MigrateTo_2_24_0(UISchema schema)
-    {
-        schema.SchemaVersion = SchemaVersion.CURRENT_STRING;
-
         // 'inputStructure' now says what the param takes; until here it said 'item' for a list or a
         // tree too. This migrator has no document to ask, so it drops the value: kept, the next save
         // from the canvas would look like a breaking change of the input.
@@ -476,8 +215,6 @@ public static class SchemaMigrator
                 input.InputStructure = null;
             }
         }
-
-        return schema;
     }
 
     public static UISchema MigrateToCurrentVersion(UISchema schema, Version currentPluginVersion)
@@ -530,34 +267,27 @@ public static class SchemaMigrator
             return (schema, changes);
         }
 
-        var migratedSchema = schema;
-        var migrationPath = GetMigrationPath(schemaVersion, SchemaVersion.CURRENT);
-
-        foreach (var targetVersion in migrationPath)
+        foreach (var targetVersion in GetMigrationPath(schemaVersion, SchemaVersion.CURRENT))
         {
-            if (_migrations.TryGetValue(targetVersion, out var migration))
+            try
             {
-                try
-                {
-                    var before = migratedSchema.SchemaVersion;
-                    migratedSchema = migration(migratedSchema);
-                    changes.Add($"Applied migration from {before} to {targetVersion}");
-                }
-                catch (Exception ex)
-                {
-                    throw new SchemaMigrationException($"Migration to {targetVersion} failed: {ex.Message}", ex);
-                }
+                _migrations[targetVersion](schema);
+                changes.Add($"Applied migration from {schema.SchemaVersion} to {targetVersion}");
+                schema.SchemaVersion = targetVersion.ToString();
             }
-            else
+            catch (Exception ex)
             {
-                migratedSchema.SchemaVersion = targetVersion.ToString();
-                changes.Add($"Updated version to {targetVersion} (no data changes)");
+                throw new SchemaMigrationException($"Migration to {targetVersion} failed: {ex.Message}", ex);
             }
         }
 
-        migratedSchema.SchemaVersion = SchemaVersion.CURRENT.ToString();
+        if (schema.SchemaVersion != SchemaVersion.CURRENT_STRING)
+        {
+            changes.Add($"Updated version from {schema.SchemaVersion} to {SchemaVersion.CURRENT_STRING} (no data changes)");
+            schema.SchemaVersion = SchemaVersion.CURRENT_STRING;
+        }
 
-        return (migratedSchema, changes);
+        return (schema, changes);
     }
 
     private static void EnsurePluginVersionSupported(string minPluginVersion, Version currentPluginVersion)
@@ -585,6 +315,7 @@ public static class SchemaMigrator
         }
     }
 
+    /// <summary>The steps that change data between two versions, oldest first. Often none.</summary>
     public static List<Version> GetMigrationPath(Version from, Version to)
     {
         return _migrations.Keys
@@ -623,12 +354,6 @@ public static class SchemaMigrator
             if (migrationPath.Any())
             {
                 issues.Add($"Migration path: {string.Join(" -> ", migrationPath)}");
-                foreach (var version in migrationPath)
-                {
-                    issues.Add(_migrations.ContainsKey(version)
-                        ? $"✓ Migration to {version} available"
-                        : $"⚠ No explicit migration for {version} (version update only)");
-                }
             }
         }
 

@@ -4,6 +4,7 @@ import { defineConfig } from 'tsdown';
 // entrypoint. What consumers need from it is re-exported by `render/`.
 const entries = {
 	index: 'src/index.ts',
+	defaults: 'src/defaults.ts',
 	parse: 'src/parse/index.ts',
 	render: 'src/render/index.ts',
 	scene: 'src/scene/index.ts'

@@ -5,7 +5,7 @@
  * end-to-end.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { createComputeFetchSolveFn, SolveRequestError } from '../compute-fetch-solve-fn.js';
 import { createResponseEncoder } from '../../server/response-encoding.js';
 import { BINARY_SOLVE_MEDIA_TYPE } from '../../shared/binary-response.js';
@@ -31,10 +31,11 @@ function baseOpts(over: Partial<Parameters<typeof createComputeFetchSolveFn>[0]>
 	};
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+type FetchCall = (url: string, init: RequestInit) => Promise<Response>;
+let fetchMock: Mock<FetchCall>;
 
 beforeEach(() => {
-	fetchMock = vi.fn();
+	fetchMock = vi.fn<FetchCall>();
 	vi.stubGlobal('fetch', fetchMock);
 });
 

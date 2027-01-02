@@ -193,7 +193,7 @@ export const initThree = function (
 	// Meshes the overlay path skipped — too large, or past the scene-wide overlay budget — switch the
 	// screen-space edge fallback on; a later solve without such meshes switches it back off.
 	const applyEdges = (root: THREE.Object3D, overrides?: Partial<EdgeOptions>) => {
-		void addEdgesAsync(root, {
+		return addEdgesAsync(root, {
 			color: config.edges.color,
 			darken: config.edges.darken,
 			width: config.edges.width,

@@ -6,6 +6,7 @@
 	import { MEMBER_ASSIGNABLE_PERMISSIONS } from '@selvajs/platform';
 	import { removalBlockReason } from '#lib/people/removal-gate.js';
 	import { PERMISSION_LABELS, ROLE_TONE, ORG_ROLES } from '#lib/permission-labels.js';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface Props {
 		orgId: string;
@@ -39,21 +40,12 @@
 	async function patch(body: { role?: OrgRole; permissions?: OrgPermission[] }) {
 		saving = true;
 		try {
-			const res = await fetch(
+			const res = await apiRequest(
 				`/api/v1/orgs/${orgId}/members/${encodeURIComponent(member.userId)}`,
-				{
-					method: 'PATCH',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(body)
-				}
+				{ method: 'PATCH', body, fallback: 'Could not update member' }
 			);
 			if (res.ok) toast.success('Member updated');
-			else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Could not update member');
-			}
-		} catch {
-			toast.error('Could not update member');
+			else toast.error(res.message);
 		} finally {
 			saving = false;
 			await refreshAll();
@@ -70,20 +62,17 @@
 	async function remove() {
 		removing = true;
 		try {
-			const res = await fetch(
+			const res = await apiRequest(
 				`/api/v1/orgs/${orgId}/members/${encodeURIComponent(member.userId)}`,
-				{ method: 'DELETE' }
+				{ method: 'DELETE', fallback: 'Could not remove member' }
 			);
 			if (res.ok) {
 				toast.success(`${label} removed from ${orgName}`);
 				showRemoveConfirm = false;
 				await refreshAll();
 			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Could not remove member');
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Could not remove member');
 		} finally {
 			removing = false;
 		}

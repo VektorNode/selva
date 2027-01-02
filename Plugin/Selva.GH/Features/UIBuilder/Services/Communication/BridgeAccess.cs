@@ -204,8 +204,7 @@ internal static class BridgeAccess
     }
 
     /// <summary>
-    ///     Both gates a text frame passes before the transport acts on it. Kept here rather than in
-    ///     WebSocketTransport, which needs Rhino, so the decision is tested where it is made.
+    ///     Both gates a text frame passes before the transport acts on it.
     /// </summary>
     /// <param name="host">What the socket declared when it authenticated; null for a browser tab.</param>
     public static InboundRoute Route(InboundKind kind, BridgeRole role, string? host)

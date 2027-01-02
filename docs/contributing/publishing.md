@@ -6,6 +6,8 @@ Two independent release tracks: **npm packages** (changesets) and **Grasshopper 
 
 `@selvajs/selva` and `@selvajs/cli` share a version (changeset `fixed` group) so their MAJOR stays aligned. All other packages version independently.
 
+`@selvajs/selva` ships its workspace packages compiled in, so an installation gets a fix in one of them only with a new selva version. Name `@selvajs/selva` in that changeset too. For a private package such as `@selvajs/header-auth-provider`, name only `@selvajs/selva`: changesets rejects one that mixes private and published packages. CI checks this.
+
 `node scripts/release/publishable-packages.mjs --list` prints what ships: every workspace package without `"private": true`. The release workflow iterates the same list, so a new publishable package needs no workflow edit. Package roles are in [architecture.md](../architecture.md).
 
 ## npm release flow

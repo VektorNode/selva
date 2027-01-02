@@ -2,10 +2,10 @@
 	import { APP_DEFAULTS } from '../../constants';
 	import { onMount, untrack } from 'svelte';
 	import {
+		createSolveDisplay,
 		initThree,
-		updateScene,
+		DEFAULT_LOOK,
 		LOOKS,
-		LOOK_PRESETS,
 		type Look,
 		type ThreeInitializerOptions,
 		type CameraController,
@@ -14,14 +14,15 @@
 		type MeasureTool,
 		type ViewPreset,
 		type Grid,
+		type SolveDisplay,
 		type ThreeViewer
 	} from '@selvajs/visualization/render';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { Box3 } from 'three';
 	import type * as THREE from 'three';
-	import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 	import { createSceneOutliner, type SceneOutliner } from '@selvajs/visualization/scene';
 	import { clearGeometryCache } from '@selvajs/visualization/parse';
+	import { withViewerDefaults } from './viewer-config';
 	import SceneManager from './SceneManager.svelte';
 	import ViewerDock from './ViewerDock.svelte';
 	import MeshMetadataPanel from './MeshMetadataPanel.svelte';
@@ -73,19 +74,6 @@
 		lang?: Locale;
 	}
 
-	const defaultViewerConfig: Required<Omit<ViewerConfig, 'camera'>> = {
-		showScreenshotButton: true,
-		showFullscreenButton: true,
-		showSceneManager: true,
-		showToolsMenu: true,
-		showGridToggle: true,
-		showDisplayMenu: true,
-		enableMeshClick: true,
-		backgroundColor: '#E6E6E6',
-		look: 'technical',
-		showEdges: false
-	};
-
 	let {
 		meshes,
 		isFullscreen = $bindable(false),
@@ -97,7 +85,7 @@
 		lang
 	}: Props = $props();
 
-	const config = $derived({ ...defaultViewerConfig, ...viewerConfig });
+	const config = $derived(withViewerDefaults(viewerConfig));
 
 	// A getter, not a value: it is re-read reactively, so changing `lang` updates the chrome live.
 	const locale = layerLocaleContext(() => lang);
@@ -105,19 +93,13 @@
 
 	let canvas: HTMLCanvasElement;
 	let scene: THREE.Scene | null = $state(null);
-	let camera: THREE.PerspectiveCamera | null = null;
-	let controls: OrbitControls | null = null;
 	let cameraController: CameraController | null = null;
 	let measureTool: MeasureTool | null = null;
 	let grid: Grid | null = null;
-	let applyEdges: ThreeViewer['applyEdges'] | null = null;
-	let clearEdges: ThreeViewer['clearEdges'] | null = null;
+	let display: SolveDisplay | null = null;
 	let invalidate: (() => void) | null = null;
 	let captureImage: ThreeViewer['captureImage'] | null = null;
-	let setLook: ThreeViewer['setLook'] | null = null;
 	let syncEmissiveLights: (() => void) | null = null;
-	let updateGridScale: (() => void) | null = null;
-	let updateShadowBounds: (() => void) | null = null;
 	let fitToView: (() => void) | null = null;
 	let clearSelection: (() => void) | null = null;
 	let selectEntries: ThreeViewer['selectEntries'] | null = null;
@@ -138,14 +120,13 @@
 	let gridVisible = $state(false);
 	// A saved schema can name a look this build doesn't have, and an unknown look throws on mount.
 	const openingLook = untrack(() => {
-		const look = viewerConfig.look;
-		return look && LOOKS.includes(look) ? look : defaultViewerConfig.look;
+		const { look } = config;
+		return LOOKS.includes(look) ? look : DEFAULT_LOOK;
 	});
-	const opensAsLineDrawing = LOOK_PRESETS[openingLook].requiresEdges === true;
-	const configuredEdges = untrack(() => viewerConfig.showEdges) ?? defaultViewerConfig.showEdges;
+	const configuredEdges = untrack(() => config.showEdges);
 	let renderStyle: Look = $state(openingLook);
-	// Seeded once, then owned by the menu toggle.
-	let edgesVisible = $state(opensAsLineDrawing || configuredEdges);
+	// A copy for the markup; `display` decides.
+	let edgesVisible = $state(configuredEdges);
 	let selectedMeshMetadata: Record<string, any> | null = $state(null);
 	let selectedMeshName: string | null = $state(null);
 
@@ -171,7 +152,7 @@
 	const nightOn = $derived(renderStyle === 'night');
 
 	// What the night toggle returns to.
-	let dayLook: Look = $state(openingLook === 'night' ? defaultViewerConfig.look : openingLook);
+	let dayLook: Look = $state(openingLook === 'night' ? DEFAULT_LOOK : openingLook);
 
 	const VIEW_PRESETS: { preset: ViewPreset; label: () => string }[] = [
 		{ preset: 'top', label: () => t.viewTop },
@@ -227,20 +208,15 @@
 		outliner = createSceneOutliner(init.scene, {
 			sets: { hidden: hiddenObjects, selected: selectedObjects, collapsed: collapsedLayers }
 		});
-		camera = init.camera;
-		controls = init.controls;
+		display = createSolveDisplay(init, { look: openingLook, edges: configuredEdges });
+		edgesVisible = display.edgesVisible;
 		cameraController = init.cameraController;
 		measureTool = init.measureTool;
 		grid = init.grid;
 		grid?.setVisible(gridVisible);
-		applyEdges = init.applyEdges;
-		clearEdges = init.clearEdges;
 		invalidate = init.invalidate;
 		captureImage = init.captureImage;
-		setLook = init.setLook;
 		syncEmissiveLights = init.syncEmissiveLights;
-		updateGridScale = init.updateGridScale;
-		updateShadowBounds = init.updateShadowBounds;
 		fitToView = init.fitToView;
 		clearSelection = init.clearSelection;
 		selectEntries = init.selectEntries;
@@ -282,78 +258,12 @@
 		invalidate?.();
 	}
 
-	// Edges the lineart look switched on, so leaving it can put the user's own choice back rather
-	// than stranding them with overlays they never asked for.
-	let edgesBeforeLineDrawing: boolean | null = opensAsLineDrawing ? configuredEdges : null;
-
 	function setRenderStyle(look: Look) {
-		if (!setLook || look === renderStyle) return;
-		const wasLineDrawing = LOOK_PRESETS[renderStyle].requiresEdges === true;
+		if (!display || look === renderStyle) return;
+		display.setLook(look);
 		renderStyle = look;
 		if (look !== 'night') dayLook = look;
-		setLook(look);
-
-		// A look never drives the overlay itself; honouring `requiresEdges` is the host's call. Without
-		// edges lineart is blank white shapes, so entering it forces them on.
-		if (LOOK_PRESETS[look].requiresEdges) {
-			if (!wasLineDrawing) edgesBeforeLineDrawing = edgesVisible;
-			if (!edgesVisible) {
-				edgesVisible = true;
-			} else if (!wasLineDrawing && scene) {
-				// Already-attached overlays carry the old fade setting, and addEdges skips a mesh that
-				// has one — so they have to go before the un-faded pass can replace them.
-				clearEdges?.(scene);
-			}
-			applyEdgeState();
-		} else if (wasLineDrawing && edgesBeforeLineDrawing !== null) {
-			edgesVisible = edgesBeforeLineDrawing;
-			// Rebuild either way: staying on means swapping the un-faded overlays back for faded ones.
-			if (edgesVisible && scene) clearEdges?.(scene);
-			applyEdgeState();
-			edgesBeforeLineDrawing = null;
-		} else if (edgesVisible && scene) {
-			// Neither look is a line drawing, but an overlay's colour is derived from its mesh's
-			// material — which `setLook` just repainted. addEdges skips meshes that already have an
-			// overlay, so without a rebuild the edges keep the previous look's colour.
-			clearEdges?.(scene);
-			applyEdgeState();
-		}
-	}
-
-	// Meshes past the overlay budget get the screen-space fallback instead, and that pass thresholds
-	// a depth/normal discontinuity to decide what is an edge — so a shallow crease sitting near the
-	// cutoff flips on and off as the camera turns a degree. Tolerable as a hint over a shaded model;
-	// in a line drawing it is the picture itself flickering. Raised far enough that a building model
-	// gets real overlays throughout: they cost draw calls, but they are stable under orbit.
-	const LINE_ART_MAX_OVERLAYS = 20_000;
-
-	// Edge colour is normally derived per mesh from that mesh's own material, darkened. lineart
-	// repaints every material near-white, so a derived edge lands at rgb(62,62,62) or lighter — and
-	// worse, `setLook` and `applyEdges` are independent, so whether the derivation sees the white
-	// override or the model's original colours depends on which ran last. That is the real source of
-	// the "edges look different every time" behaviour. Forcing a colour makes it deterministic.
-	const LINE_ART_EDGE_COLOR = 0x1a1d21;
-
-	// The density fade sets opacity per overlay, so a finely-detailed mesh fades as a whole and its
-	// long silhouette edges go with it — in a line drawing that erases the only thing on screen, and
-	// it recomputes per frame, so edges pop while orbiting. Shaded looks keep it: there it just
-	// softens outlines on a model you can still see.
-	function edgeOverrides() {
-		return LOOK_PRESETS[renderStyle].requiresEdges
-			? {
-					distanceFade: false,
-					maxOverlays: LINE_ART_MAX_OVERLAYS,
-					color: LINE_ART_EDGE_COLOR
-				}
-			: undefined;
-	}
-
-	// `applyEdges` is idempotent per mesh, so the repeated calls after each solve add no duplicate
-	// overlays; `clearEdges` is its inverse.
-	function applyEdgeState() {
-		if (!scene) return;
-		if (edgesVisible) applyEdges?.(scene, edgeOverrides());
-		else clearEdges?.(scene);
+		edgesVisible = display.edgesVisible;
 	}
 
 	function toggleNight() {
@@ -361,37 +271,23 @@
 	}
 
 	function toggleEdges() {
-		edgesVisible = !edgesVisible;
-		// Toggling by hand inside lineart overrides what that look forced, so the pre-look value is
-		// stale — leaving the look must not undo the user's more recent explicit choice.
-		if (LOOK_PRESETS[renderStyle].requiresEdges) edgesBeforeLineDrawing = null;
-		applyEdgeState();
+		if (!display) return;
+		display.setEdgesVisible(!display.edgesVisible);
+		edgesVisible = display.edgesVisible;
 	}
 
 	$effect(() => {
-		if (scene && camera && controls) {
-			updateScene(scene, meshes, camera, controls, viewerInitialized);
-			// Untracked because toggleEdges() already handles the toggle directly — reading
-			// `edgesVisible` tracked here would re-trigger a full solve.
+		if (scene && display) {
+			// Copied out here, so a host that changes its own array in place still redraws.
+			const objects = [...meshes];
 			untrack(() => {
-				// The new meshes carry the materials the parser built, so a look that overrides them
-				// (arctic, x-ray) has to be re-applied or the solve silently reverts to shaded.
-				// Emissive lights wait for `applyTo` below, or a hidden lamp would count as lit.
-				setLook?.(renderStyle, { deferEmissiveLights: true });
-				// updateScene discarded the previous solve's overlays along with its content.
-				if (edgesVisible) applyEdges?.(scene!, edgeOverrides());
-				// Rescale the grid so cells and fade match the new content's extent.
-				updateGridScale?.();
-				// The shadow frustum is sized to scene content, so it has to follow the new geometry —
-				// left at the old extent, shadows go blocky or fall outside the map entirely.
-				updateShadowBounds?.();
-				// The rebuild un-hid everything; the outliner keys hidden state on Grasshopper
-				// identity, not on the instances just discarded, so it can re-hide it.
-				outliner?.applyTo();
-				syncEmissiveLights?.();
+				display?.show(objects, {
+					keepCamera: viewerInitialized,
+					// The rebuild un-hid everything; the outliner keys hidden state on Grasshopper
+					// identity, not on the instances just discarded, so it can re-hide it.
+					restoreVisibility: () => outliner?.applyTo()
+				});
 				sceneVersion++;
-				// Repaint now rather than on the render loop's safety interval.
-				invalidate?.();
 			});
 
 			if (!viewerInitialized && meshes.length > 0) {

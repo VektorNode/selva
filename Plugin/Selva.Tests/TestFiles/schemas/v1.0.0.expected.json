@@ -1,0 +1,71 @@
+{
+	"id": "fixture-v1",
+	"name": "Fixture v1",
+	"tags": [],
+	"created": "2025-01-01T00:00:00Z",
+	"lastModified": "2025-01-01T00:00:00Z",
+	"instanceSolve": true,
+	"inputs": [
+		{
+			"id": "aaaaaaaa-0000-0000-0000-000000000001",
+			"nickname": "Width",
+			"paramType": "number",
+			"geometryTypes": []
+		},
+		{
+			"id": "aaaaaaaa-0000-0000-0000-000000000002",
+			"nickname": "Height",
+			"paramType": "number",
+			"geometryTypes": []
+		}
+	],
+	"outputs": [
+		{
+			"id": "bbbbbbbb-0000-0000-0000-000000000001",
+			"nickname": "Result",
+			"type": "text"
+		}
+	],
+	"layout": {
+		"type": "tabbed",
+		"tabs": [
+			{
+				"id": "tab1",
+				"label": "Parameters",
+				"order": 0,
+				"groups": [
+					{
+						"id": "g1",
+						"label": "Dimensions",
+						"order": 0,
+						"collapsed": false,
+						"columns": 1,
+						"items": [
+							{
+								"type": "input",
+								"widgetType": "number",
+								"id": "item1",
+								"paramId": "aaaaaaaa-0000-0000-0000-000000000001",
+								"order": 0,
+								"span": 1,
+								"visible": true
+							},
+							{
+								"type": "input",
+								"widgetType": "number",
+								"id": "item2",
+								"paramId": "aaaaaaaa-0000-0000-0000-000000000002",
+								"order": 0,
+								"span": 1,
+								"visible": true
+							}
+						]
+					}
+				],
+				"position": "center",
+				"visible": true
+			}
+		],
+		"gap": 16
+	}
+}

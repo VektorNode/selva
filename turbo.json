@@ -93,6 +93,7 @@
 				"openapi/**",
 				"vitest.config.ts",
 				"kit.config.ts",
+				".env.example",
 				".env.test",
 				"$TURBO_ROOT$/packages/config/vitest.config.js",
 				"$TURBO_ROOT$/packages/schemas/*-schema.json",
@@ -128,6 +129,7 @@
 			"outputs": [],
 			"inputs": [
 				"src/**",
+				"bin/**",
 				"scripts/**",
 				"e2e/**",
 				"tests/**",

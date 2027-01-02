@@ -2,7 +2,9 @@
 	import { Button, EmptyState, toast, AlertDialog } from '@selvajs/ui';
 	import { Plus, Trash2, Link2, TriangleAlert } from '@lucide/svelte';
 	import type { ShareLink } from '@selvajs/platform';
+	import type { PageResponse } from '@selvajs/server/api';
 	import MintShareLinkDialog from './MintShareLinkDialog.svelte';
+	import { apiRequest } from '#lib/api-client.js';
 
 	type SafeShareLink = Omit<ShareLink, 'tokenHash'> & { hasToken: true };
 
@@ -25,22 +27,18 @@
 
 	async function loadLinks() {
 		loading = true;
-		try {
-			const res = await fetch(`/api/v1/definitions/${definitionGuid}/share-links`);
-			if (!res.ok) throw new Error(`${res.status}`);
-			const data = (await res.json()) as { items: SafeShareLink[] };
-			links = data.items;
-		} catch {
-			toast.error('Failed to load share links');
-		} finally {
-			loading = false;
-		}
+		const res = await apiRequest<PageResponse<SafeShareLink>>(
+			`/api/v1/definitions/${definitionGuid}/share-links`
+		);
+		if (res.ok) links = res.body.items;
+		else toast.error('Failed to load share links');
+		loading = false;
 	}
 
 	async function revoke(link: SafeShareLink) {
 		revokingId = link.id;
 		try {
-			const res = await fetch(`/api/v1/definitions/${definitionGuid}/share-links/${link.id}`, {
+			const res = await apiRequest(`/api/v1/definitions/${definitionGuid}/share-links/${link.id}`, {
 				method: 'DELETE'
 			});
 			if (!res.ok) {
@@ -49,8 +47,6 @@
 			}
 			toast.success('Link revoked');
 			await loadLinks();
-		} catch {
-			toast.error('Failed to revoke link');
 		} finally {
 			revokingId = null;
 			confirmingRevoke = null;

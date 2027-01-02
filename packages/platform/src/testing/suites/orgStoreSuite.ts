@@ -126,6 +126,17 @@ export function runOrgStoreConformance(opts: OrgStoreConformanceOptions): void {
 				expect(got).toBeNull();
 			});
 
+			it('getOrgBySlug finds the live org when a deleted one had the slug', async () => {
+				const store = await createStore();
+				const u1 = await seed();
+				const deleted = org(u1, { slug: 'reused' });
+				const live = org(u1, { slug: 'reused' });
+				await store.createOrg(ctx(u1), deleted);
+				await store.deleteOrg(ctx(u1), deleted.id);
+				await store.createOrg(ctx(u1), live);
+				expect((await store.getOrgBySlug(ctx(u1), 'reused'))?.id).toBe(live.id);
+			});
+
 			it('updateOrg modifies name and slug', async () => {
 				const store = await createStore();
 				const u1 = await seed();

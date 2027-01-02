@@ -221,10 +221,9 @@ public class SchemaMigratorTests
     {
         var schema = new UISchema { Id = "s", SchemaVersion = "2.17.0" };
 
-        var (migratedSchema, changes) = SchemaMigrator.MigrateWithTracking(schema, new Version(99, 0, 0));
+        var (migratedSchema, _) = SchemaMigrator.MigrateWithTracking(schema, new Version(99, 0, 0));
 
         Assert.Equal(SchemaVersion.CURRENT_STRING, migratedSchema.SchemaVersion);
-        Assert.Contains(changes, c => c.Contains("Applied migration from 2.18.0 to 2.19.0"));
         Assert.Null(migratedSchema.LocalOptions);
     }
 
@@ -237,7 +236,7 @@ public class SchemaMigratorTests
 
         Assert.Equal(SchemaVersion.CURRENT_STRING, migratedSchema.SchemaVersion);
         Assert.Contains(changes, c => c.Contains("legacy schema detected"));
-        Assert.Contains(changes, c => c.Contains("Applied migration from 1.0.0 to 2.0.0"));
+        Assert.Contains(changes, c => c.Contains("Applied migration from 1.0.0 to 2.24.0"));
     }
 
     [Fact]
@@ -265,7 +264,7 @@ public class SchemaMigratorTests
         Assert.Equal(SchemaVersion.CURRENT_STRING, migratedSchema.SchemaVersion);
         var steps = SchemaMigrator.GetMigrationPath(new Version(1, 0, 0), SchemaVersion.CURRENT);
         var expected = steps.Select((to, i) => $"Applied migration from {(i == 0 ? "1.0.0" : steps[i - 1].ToString())} to {to}");
-        Assert.Equal(expected, changes);
+        Assert.Equal(expected, changes.Where(c => c.StartsWith("Applied migration")));
     }
 
     // -------------------------------------------------------------------------
@@ -348,8 +347,23 @@ public class SchemaMigratorTests
         var (schema, changes) = SchemaMigrator.Migrate(json, new Version(99, 0, 0));
 
         Assert.Equal(SchemaVersion.CURRENT_STRING, schema.SchemaVersion);
-        Assert.Equal("Applied migration from 2.17.0 to 2.18.0", changes[0]);
-        Assert.Equal(SchemaMigrator.GetMigrationPath(new Version(2, 17, 0), SchemaVersion.CURRENT).Count, changes.Count);
+        Assert.Equal("Applied migration from 2.17.0 to 2.24.0", changes[0]);
+    }
+
+    // Each step runs for files older than it, never for a file already saved at its version.
+    [Fact]
+    public void MigrateWithTracking_2_24_0_KeepsInputStructure()
+    {
+        var schema = new UISchema
+        {
+            Id = "s",
+            SchemaVersion = "2.24.0",
+            Inputs = [new SchemaInput { Id = Guid.NewGuid(), InputStructure = "item" }]
+        };
+
+        var (migratedSchema, _) = SchemaMigrator.MigrateWithTracking(schema, new Version(99, 0, 0));
+
+        Assert.Equal("item", migratedSchema.Inputs[0].InputStructure);
     }
 
     [Fact]

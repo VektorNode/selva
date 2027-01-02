@@ -1,0 +1,5 @@
+{
+	"type": "selvaConnect",
+	"sessionId": "session-fixture",
+	"origin": "https://selva.example.com"
+}

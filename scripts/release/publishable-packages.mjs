@@ -82,6 +82,7 @@ function readWorkspacePackages() {
 			relDir: relative(repoRoot, dir).replace(/\\/g, '/'),
 			dependencies: pkg.dependencies ?? {},
 			devDependencies: pkg.devDependencies ?? {},
+			peerDependencies: pkg.peerDependencies ?? {},
 			publishConfig: pkg.publishConfig ?? {}
 		};
 	});

@@ -1,0 +1,15 @@
+{
+	"type": "selvaUpload",
+	"sessionId": "session-fixture",
+	"request": {
+		"kind": "newDefinition",
+		"origin": "https://selva.example.com",
+		"tokenId": "token-1",
+		"newProjectName": "Towers",
+		"displayName": "Tower",
+		"description": "A tower",
+		"category": "Massing",
+		"tags": ["demo"],
+		"makeLive": true
+	}
+}

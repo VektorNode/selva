@@ -14,13 +14,13 @@ function fakeSocket() {
 	const handlers = new Map<string, (data: unknown) => void>();
 	const sent: Sent[] = [];
 	const socket = {
-		connected: true,
-		send: (type: string, data: Record<string, unknown>) => sent.push({ type, data }),
-		on: (type: string, handler: (data: unknown) => void) => handlers.set(type, handler)
-	};
+		connected: true as boolean,
+		send: (type, data) => sent.push({ type, data }),
+		on: (type, handler) => handlers.set(type, handler)
+	} satisfies AppExportSocket;
 	const reply = (type: string, message: Record<string, unknown>) =>
 		handlers.get(type)?.({ type, sessionId: 's', ...message });
-	return { socket: socket satisfies AppExportSocket, sent, reply };
+	return { socket, sent, reply };
 }
 
 const client = (fake: ReturnType<typeof fakeSocket>) =>

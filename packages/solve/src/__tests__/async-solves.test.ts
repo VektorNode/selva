@@ -99,6 +99,38 @@ describe('AsyncSolveStore', () => {
 		store.sweep();
 		expect(await store.read(second, null, 0)).toEqual({ kind: 'unknown' });
 	});
+
+	it('drops a result 30 s after it was first read, and keeps an unread one for the full lifetime', async () => {
+		let now = 0;
+		const store = makeStore({ now: () => now });
+		const delivered = store.start(null, async () => new Response('abc'));
+		const unread = store.start(null, async () => new Response('def'));
+		await store.read(delivered, null, 100);
+
+		// A dropped response is polled again, and a retry doesn't extend the time.
+		now = 25_000;
+		store.sweep();
+		expect((await store.read(delivered, null, 0)).kind).toBe('done');
+		now = 31_000;
+		store.sweep();
+		expect(await store.read(delivered, null, 0)).toEqual({ kind: 'unknown' });
+
+		now = 590_000;
+		store.sweep();
+		expect((await store.read(unread, null, 0)).kind).toBe('done');
+	});
+
+	it('does not count a poll whose caller had gone as a read', async () => {
+		let now = 0;
+		const store = makeStore({ now: () => now });
+		const id = store.start(null, async () => new Response('abc'));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await store.read(id, null, 0, AbortSignal.abort());
+
+		now = 60_000;
+		store.sweep();
+		expect((await store.read(id, null, 0)).kind).toBe('done');
+	});
 });
 
 describe('wantsAsync', () => {

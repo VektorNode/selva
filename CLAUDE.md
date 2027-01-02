@@ -179,8 +179,10 @@ pnpm generate               # regenerate TS + C# from ui-schema.json and wire-sc
 ### Before calling work done
 
 ```bash
-pnpm type-check && pnpm lint && pnpm test
+pnpm verify    # type-check, check, lint and test; TURBO_CONCURRENCY=2 on a small machine
 ```
+
+`pnpm type-check` alone skips the Svelte packages (`ui`, `plugin-ui`, `selva`): they only have `check`.
 
 Plus `cd Plugin && dotnet build && dotnet test` if C# changed, and `pnpm generate` if `ui-schema.json` or `wire-schema.json` changed.
 

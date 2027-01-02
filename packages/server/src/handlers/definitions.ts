@@ -13,6 +13,8 @@ import {
 	assertScope,
 	collection,
 	created,
+	CreateDefinitionFields,
+	DefinitionImageFields,
 	formText,
 	noContent,
 	parseBody,
@@ -25,7 +27,17 @@ import {
 	throwZodError,
 	UpdateDefinitionBodySchema
 } from '../api/index.js';
-import type { ApiHandler } from '../api/index.js';
+import type {
+	ApiHandler,
+	CreateDefinitionResponse,
+	DefinitionImageResponse,
+	DefinitionListItem,
+	DefinitionResponse,
+	PageResponse,
+	PublishDefinitionResponse,
+	UploadForm,
+	VersionSummary
+} from '../api/index.js';
 import {
 	definitionPaths,
 	toDefinitionListItem,
@@ -34,6 +46,7 @@ import {
 } from '@selvajs/platform';
 import { CreateDefinitionInputSchema, GuidSchema } from '@selvajs/platform/definitions';
 import type { DefinitionVersion } from '@selvajs/platform';
+import type { UISchema } from '@selvajs/schemas';
 import { requireCanCreateDefinition, requireEditableDefinition } from '../access/index.js';
 import { COVER_IMAGE_CONTENT_TYPES, GH_EXTENSIONS } from '@selvajs/platform';
 import { resolveServerForOrg } from '../compute/index.js';
@@ -59,7 +72,7 @@ const LISTABLE_STATUSES: DefinitionStatus[] = ['draft', 'published', 'archived']
  * `?documentId=<guid>` narrows to definitions uploaded from that Grasshopper
  * document which the caller can upload a new version of.
  */
-export const listDefinitions: ApiHandler = async (req) => {
+export const listDefinitions: ApiHandler<PageResponse<DefinitionListItem>> = async (req) => {
 	const { ctx } = requireCaller(req);
 
 	const documentParam = req.url.searchParams.get('documentId');
@@ -102,15 +115,15 @@ const COVER_IMAGE_TYPES = {
 	message: 'Unsupported image type. Allowed: PNG, JPEG, WebP, GIF'
 };
 
-function requireCoverImage(form: FormData, maxBytes: number): File {
+function requireCoverImage(form: UploadForm<'image'>, maxBytes: number): File {
 	return requireUpload(form, 'image', { maxBytes, contentTypes: COVER_IMAGE_TYPES, label: 'Image' })
 		.file;
 }
 
 /** Create a definition — metadata and the Grasshopper file in one request. */
-export const createDefinition: ApiHandler = async (req) => {
+export const createDefinition: ApiHandler<CreateDefinitionResponse> = async (req) => {
 	const { ctx, user } = requireCaller(req);
-	const form = await readForm(req.request);
+	const form = await readForm(req.request, CreateDefinitionFields);
 
 	const { file, extension } = requireUpload(form, 'file', {
 		maxBytes: req.deps.uploadLimits.maxDefinitionFileSize,
@@ -215,7 +228,7 @@ export const createDefinition: ApiHandler = async (req) => {
 };
 
 /** `schema` is a large blob, served on demand by `/versions/{versionId}/schema`. */
-function versionSummary(v: DefinitionVersion) {
+function versionSummary(v: DefinitionVersion): VersionSummary {
 	return {
 		id: v.id,
 		versionNumber: v.versionNumber,
@@ -229,7 +242,7 @@ function versionSummary(v: DefinitionVersion) {
  * The record plus its live and draft version summaries. `canEdit` says whether
  * the caller can upload a version and make one live, scope included for a key.
  */
-export const getDefinition: ApiHandler = async (req) => {
+export const getDefinition: ApiHandler<DefinitionResponse> = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const { ctx } = requireCaller(req);
 
@@ -284,7 +297,7 @@ export const updateDefinition: ApiHandler = async (req) => {
  * before solving. The canonical location is `/versions/{versionId}/schema`;
  * this resolves the `live` pointer for you.
  */
-export const getDefinitionSchema: ApiHandler = async (req) => {
+export const getDefinitionSchema: ApiHandler<UISchema> = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const { ctx } = requireCaller(req);
 
@@ -305,7 +318,7 @@ export const getDefinitionSchema: ApiHandler = async (req) => {
  * Advance the live channel. Body `{ versionId? }` targets a specific version
  * (rollback or forward-roll); omit it to promote the current draft.
  */
-export const publishDefinition: ApiHandler = async (req) => {
+export const publishDefinition: ApiHandler<PublishDefinitionResponse> = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const { versionId } = await parseBody(req.request, PublishVersionBodySchema, { missingAs: {} });
 
@@ -314,12 +327,12 @@ export const publishDefinition: ApiHandler = async (req) => {
 };
 
 /** Upload a cover image. */
-export const uploadDefinitionImage: ApiHandler = async (req) => {
+export const uploadDefinitionImage: ApiHandler<DefinitionImageResponse> = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const { ctx } = await requireEditableDefinition(req, guid);
 
 	const file = requireCoverImage(
-		await readForm(req.request),
+		await readForm(req.request, DefinitionImageFields),
 		req.deps.uploadLimits.maxImageFileSize
 	);
 

@@ -20,9 +20,9 @@ import {
 // ============================================================================
 //
 // One warm `GrasshopperClient` (+ its `SolveScheduler`) per distinct compute
-// server, keyed by the server's `id`, never its URL — a rotated URL/apiKey
-// keeps the same key with stale connection details, so the config-write path
-// MUST call `evict(id)` when a server's config changes.
+// server, keyed by the server's `id`. A `getClient` with another URL or API key
+// under the same id rebuilds. The config-write path still calls `evict(id)`:
+// it frees the client at once, and it is all that reaches a removed server.
 //
 // Per-server LRU, not a single shared client: definitions can pin different
 // servers, so two definitions on two servers keep two warm clients, with
@@ -92,10 +92,11 @@ export interface ClientCacheConfig {
 export interface ClientCache {
 	/**
 	 * Get (or create) the warm client + scheduler for a resolved compute server, keyed by its `id`.
+	 * Another `serverUrl` or `apiKey` than the client was built with evicts it first.
 	 * With the solve cache on, a warm client last checked over 30 s ago first re-reads the server's
 	 * `/limits` (at most 1 s), and one that reports another deployment is rebuilt with an empty cache.
 	 *
-	 * @throws {ComputeError} `ABORTED` when `evict` or `disposeAll` overtakes the build.
+	 * @throws {ComputeError} `ABORTED` when `evict`, `disposeAll` or changed details overtake the build.
 	 */
 	getClient(server: ResolvedServer): Promise<CachedClient>;
 	/**
@@ -167,14 +168,20 @@ const FAILED_BUILD_TTL_MS = 5000;
  * so {@link FAILED_BUILD_TTL_MS} can expire it.
  */
 interface FailedBuild {
+	server: ResolvedServer;
 	error: unknown;
 	at: number;
 }
 
 interface PendingBuild {
+	server: ResolvedServer;
 	promise: Promise<CachedClient>;
 	/** Set when the connection details this build started from stopped being true. */
 	token: { stale: boolean };
+}
+
+function sameConnection(a: ResolvedServer, b: ResolvedServer): boolean {
+	return a.serverUrl === b.serverUrl && a.apiKey === b.apiKey;
 }
 
 interface SettledSolve {
@@ -222,6 +229,8 @@ export function createClientCache(config: ClientCacheConfig): ClientCache {
 	// Per warm client: resolves false once the server reports another deployment (see
 	// DEPLOYMENT_RECHECK_MS), true while it may still serve from its solve cache.
 	const deploymentChecks = new WeakMap<CachedClient, () => Promise<boolean>>();
+
+	const builtFor = new WeakMap<CachedClient, ResolvedServer>();
 
 	if (config.debug === 'verbose') enableDebugLogging();
 
@@ -357,6 +366,7 @@ export function createClientCache(config: ClientCacheConfig): ClientCache {
 			}
 		});
 		const entry: CachedClient = { client, scheduler, limits };
+		builtFor.set(entry, server);
 		deploymentChecks.set(entry, async () => {
 			if (Date.now() - limitsCheckedAt < DEPLOYMENT_RECHECK_MS) return true;
 			let timer: ReturnType<typeof setTimeout> | undefined;
@@ -379,9 +389,18 @@ export function createClientCache(config: ClientCacheConfig): ClientCache {
 		retire(entry);
 	}
 
+	/** The details behind whatever `id` stands for now: a warm client, a running build or a recent failure. */
+	function knownConnection(id: string): ResolvedServer | undefined {
+		const warm = cache.get(id);
+		return (warm && builtFor.get(warm)) ?? pending.get(id)?.server ?? failed.get(id)?.server;
+	}
+
 	const self: ClientCache = {
 		async getClient(server): Promise<CachedClient> {
 			const key = server.id;
+			const known = knownConnection(key);
+			if (known && !sameConnection(known, server)) self.evict(key);
+
 			const existing = cache.get(key);
 			if (existing) {
 				// Refresh LRU position.
@@ -419,7 +438,7 @@ export function createClientCache(config: ClientCacheConfig): ClientCache {
 				try {
 					entry = await build(server);
 				} catch (err) {
-					if (!token.stale) failed.set(key, { error: err, at: Date.now() });
+					if (!token.stale) failed.set(key, { server, error: err, at: Date.now() });
 					throw err;
 				}
 
@@ -450,7 +469,7 @@ export function createClientCache(config: ClientCacheConfig): ClientCache {
 			})().finally(() => {
 				if (pending.get(key)?.token === token) pending.delete(key);
 			});
-			pending.set(key, { promise, token });
+			pending.set(key, { server, promise, token });
 			return promise;
 		},
 

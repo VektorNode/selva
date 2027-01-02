@@ -1,18 +1,18 @@
 <script lang="ts">
-	import type { DefinitionVersion } from '@selvajs/platform';
-	import type { SchemaDiff } from '@selvajs/schemas';
+	import type { VersionChangesResponse, VersionListItem } from '@selvajs/server/api';
 	import { LoaderCircle } from '@lucide/svelte';
 	import { Button, FilterableDropdown, toast, type FilterableDropdownItem } from '@selvajs/ui';
 	import MarkdownNote from './MarkdownNote.svelte';
 	import VersionChanges from './VersionChanges.svelte';
 	import InventorySection from './InventorySection.svelte';
-	import { refreshInventory, type InventoryReport } from './inventory.js';
+	import { refreshInventory } from './inventory.js';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface Props {
 		definitionGuid: string;
-		version: DefinitionVersion;
+		version: VersionListItem;
 		/** Every version of the definition, newest first: the choices to compare with. */
-		versions: DefinitionVersion[];
+		versions: VersionListItem[];
 	}
 
 	let { definitionGuid, version, versions }: Props = $props();
@@ -20,13 +20,7 @@
 	type Loaded =
 		| { state: 'loading' }
 		| { state: 'error'; message: string }
-		| {
-				state: 'done';
-				base: { id: string; versionNumber: number } | null;
-				changes: SchemaDiff | null;
-				/** Absent for callers who may only run the definition; null when not read yet. */
-				inventory?: InventoryReport | null;
-		  };
+		| ({ state: 'done' } & VersionChangesResponse);
 
 	/** '' = the version just before. */
 	let against = $state('');
@@ -48,19 +42,12 @@
 		const url = `/api/v1/definitions/${definitionGuid}/versions/${version.id}/changes${against ? `?against=${against}` : ''}`;
 		let cancelled = false;
 		loaded = { state: 'loading' };
-		fetch(url)
-			.then(async (res) => {
-				if (cancelled) return;
-				if (!res.ok) {
-					const body = await res.json().catch(() => ({}));
-					loaded = { state: 'error', message: body.message || `Failed to load (${res.status})` };
-					return;
-				}
-				loaded = { state: 'done', ...(await res.json()) };
-			})
-			.catch(() => {
-				if (!cancelled) loaded = { state: 'error', message: 'Failed to load changes' };
-			});
+		apiRequest<VersionChangesResponse>(url, {
+			fallback: (status) => (status ? `Failed to load (${status})` : 'Failed to load changes')
+		}).then((res) => {
+			if (cancelled) return;
+			loaded = res.ok ? { state: 'done', ...res.body } : { state: 'error', message: res.message };
+		});
 		return () => {
 			cancelled = true;
 		};

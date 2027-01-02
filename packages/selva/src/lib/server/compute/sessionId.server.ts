@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { hmacKeys } from '#lib/server/keys.server.js';
-import type { SolveAccess } from '#lib/server/compute/solve.server.js';
+import type { SolveAccess } from '#lib/server/compute/solveTarget.server.js';
 
 /**
  * Share links have no caller identity, and a remote URL (no `guid`) is caller-chosen, so varying

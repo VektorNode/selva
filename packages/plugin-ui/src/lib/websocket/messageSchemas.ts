@@ -247,7 +247,7 @@ const selvaTargetsSchema = baseEnvelope.extend({
 
 const selvaUploadProgressSchema = baseEnvelope.extend({
 	type: z.literal('selvaUploadProgress'),
-	progress: z.object({ stage: z.enum(['preparing', 'uploading', 'publishing']) })
+	progress: z.object({ stage: z.enum(['preparing', 'creatingProject', 'uploading', 'publishing']) })
 });
 
 const selvaUploadResultSchema = baseEnvelope.extend({
@@ -271,6 +271,7 @@ const selvaUploadResultSchema = baseEnvelope.extend({
 const layoutPlacementSchema = z.object({
 	paramId: z.string(),
 	itemType: z.enum(['input', 'output']),
+	// Null in a flat layout.
 	tabId: z.string().nullish(),
 	tabLabel: z.string().nullish(),
 	groupId: z.string(),
@@ -367,6 +368,26 @@ const geometrySummarySchema = baseEnvelope.extend({
 	paramId: z.string(),
 	summary: z.string().nullable()
 });
+
+// ============================================================================
+// Message types whose guard describes the whole message
+// ============================================================================
+
+export type WsSchemaSavedMessage = z.infer<typeof schemaSavedSchema>;
+export type WsCurrentValuesMessage = z.infer<typeof currentValuesSchema>;
+export type WsSyncPreviewMessage = z.infer<typeof syncPreviewSchema>;
+export type WsSyncAppliedMessage = z.infer<typeof syncAppliedSchema>;
+export type WsCanvasSelectionMessage = z.infer<typeof canvasSelectionSchema>;
+export type WsRevealItemMessage = z.infer<typeof revealItemSchema>;
+
+/** One metadata difference between Grasshopper and the schema. */
+export type SyncChange = z.infer<typeof syncChangeSchema>;
+
+/** What a sync would change, each way. */
+export type SyncDiff = Pick<WsSyncPreviewMessage, 'fromGH' | 'toGH'>;
+
+/** Where the plugin put one param: appended to `groupId`, which the editor creates if missing. */
+export type LayoutPlacement = z.infer<typeof layoutPlacementSchema>;
 
 // ============================================================================
 // Dispatcher entry point

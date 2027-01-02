@@ -4,36 +4,28 @@ using Selva.GH.Features.UIBuilder.Services.Schema;
 namespace Selva.Tests;
 
 /// <summary>
-///     The widget a param type gets, pinned in one fixture that plugin-ui's
-///     widget-mapping-parity.test.ts reads too: a param placed from the canvas or a script must get
-///     the widget a drag in the editor gives it.
+///     The widget an output type gets, pinned in one fixture that plugin-ui's
+///     widget-mapping-parity.test.ts reads too: an output placed from the canvas or a script must get
+///     the widget a drag in the editor gives it. Inputs need no pin: both sides read the generated traits.
 /// </summary>
 public class WidgetMappingParityTests
 {
-    private static JObject Fixture() => JObject.Parse(File.ReadAllText(
-        Path.Combine(TestPaths.RepoRoot(), "packages", "schemas", "fixtures", "widget-mapping.json")));
+    private static JObject Outputs() => (JObject)JObject.Parse(File.ReadAllText(
+        Path.Combine(TestPaths.RepoRoot(), "packages", "schemas", "fixtures", "widget-mapping.json")))["outputs"]!;
 
     [Fact]
-    public void EveryParamTypeOfTheSchema_IsInTheFixture()
+    public void EveryOutputTypeOfTheSchema_IsInTheFixture()
     {
-        var schema = JObject.Parse(File.ReadAllText(
-            Path.Combine(TestPaths.RepoRoot(), "packages", "schemas", "ui-schema.json")));
-        var types = schema["definitions"]!["ParamType"]!["enum"]!.Values<string>();
-
-        Assert.Equal(types.OrderBy(t => t), ((JObject)Fixture()["inputs"]!).Properties().Select(p => p.Name).OrderBy(t => t));
+        Assert.Empty(SchemaEnums.OutputTypes().Except(Outputs().Properties().Select(p => p.Name)));
     }
 
     [Fact]
-    public void LayoutSpec_MapsTypesAsTheFixtureSays()
+    public void LayoutSpec_MapsOutputTypesAsTheFixtureSays()
     {
-        var fixture = Fixture();
-        foreach (var (side, isOutput) in new[] { ("inputs", false), ("outputs", true) })
+        foreach (var pair in Outputs())
         {
-            foreach (var pair in (JObject)fixture[side]!)
-            {
-                Assert.True((string)pair.Value! == LayoutSpec.DefaultWidgetFor(pair.Key, isOutput),
-                    $"{side}.{pair.Key}: fixture says {pair.Value}, LayoutSpec says {LayoutSpec.DefaultWidgetFor(pair.Key, isOutput)}");
-            }
+            Assert.True((string)pair.Value! == LayoutSpec.DefaultWidgetFor(pair.Key, true),
+                $"{pair.Key}: fixture says {pair.Value}, LayoutSpec says {LayoutSpec.DefaultWidgetFor(pair.Key, true)}");
         }
     }
 }

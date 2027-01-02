@@ -7,8 +7,10 @@ import { createVitestConfig } from '@selvajs/config/vitest';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Logic tests under node, no SvelteKit or Tailwind, so no kit prepare step. The svelte plugin
-// compiles `.svelte.ts` rune modules (the WebSocket client) so their logic runs; nothing mounts.
+// No SvelteKit or Tailwind, so no kit prepare step, and nothing mounts. The svelte plugin compiles
+// `.svelte.ts` rune modules. Two projects, as in @selvajs/ui: `logic` runs under node, and `runes`
+// runs `*.svelte.test.ts` against Svelte's browser build, because the server build never runs
+// `$effect`.
 export default createVitestConfig({
 	plugins: [svelte()],
 	resolve: {
@@ -19,5 +21,19 @@ export default createVitestConfig({
 			// those. Production imports are untouched.
 			'@selvajs/ui': path.resolve(__dirname, 'src/test/selvajs-ui-stub.ts')
 		}
+	},
+	test: {
+		projects: [
+			{ extends: true, test: { name: 'logic', exclude: ['**/*.svelte.test.ts'] } },
+			{
+				extends: true,
+				resolve: { conditions: ['browser'] },
+				test: {
+					name: 'runes',
+					include: ['src/**/*.svelte.test.ts'],
+					environment: '../ui/src/test/runes-environment.ts'
+				}
+			}
+		]
 	}
 });

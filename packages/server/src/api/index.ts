@@ -13,6 +13,7 @@ export {
 	parseBody,
 	parseParam,
 	readForm,
+	type UploadForm,
 	requireCaller,
 	requireSession,
 	requireParams,
@@ -56,6 +57,37 @@ export {
 	projectScopeTarget,
 	definitionScopeTarget
 } from './scope.js';
+export {
+	CheckVersionFields,
+	CreateDefinitionFields,
+	DefinitionImageFields,
+	ExtractSchemaFields,
+	OrgAssetFields,
+	UploadVersionFields,
+	type FormField
+} from './multipart.js';
+export type {
+	CheckVersionResponse,
+	CreateDefinitionResponse,
+	DefinitionImageResponse,
+	DefinitionListItem,
+	DefinitionResponse,
+	InventoryReading,
+	InventoryReport,
+	PageResponse,
+	PluginRequirement,
+	ProjectListItem,
+	ProjectMemberListItem,
+	ProjectResponse,
+	PublishDefinitionResponse,
+	UploadVersionResponse,
+	VersionChangesResponse,
+	VersionListItem,
+	VersionRef,
+	VersionResponse,
+	VersionScriptDiffResponse,
+	VersionSummary
+} from './response-types.js';
 export { mapCoreError } from './map-core-error.js';
 export {
 	buildOpenApiDocument,

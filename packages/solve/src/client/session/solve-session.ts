@@ -167,6 +167,11 @@ export interface SolveSessionArgs {
 	schema: UISchema;
 	scopeKey: string;
 	driver: SolveDriver;
+	/**
+	 * Values the current ones force, such as a hidden input going back to its default. Returns
+	 * only what differs. Runs before every solve is sent, so a solve never carries the old value.
+	 */
+	adjustValues?: (schema: UISchema, values: Record<string, unknown>) => Record<string, unknown>;
 }
 
 /** One listener's bug must not cost the others their update, or strand a solve mid-landing. */
@@ -267,8 +272,15 @@ export function createSolveSession(args: SolveSessionArgs): SolveSession {
 		return settled;
 	}
 
+	function adjust() {
+		if (args.adjustValues) {
+			Object.assign(state.values, args.adjustValues(currentSchema, state.values));
+		}
+	}
+
 	function dispatch() {
 		if (disposed) return;
+		adjust();
 		if (held) {
 			dispatchHeld = true;
 			return emit();
@@ -368,6 +380,7 @@ export function createSolveSession(args: SolveSessionArgs): SolveSession {
 			if (applyValueChange(state, id, value, currentSchema.instanceSolve, forceSolve)) {
 				dispatch();
 			} else {
+				adjust();
 				emit();
 			}
 		},
@@ -411,6 +424,7 @@ export function createSolveSession(args: SolveSessionArgs): SolveSession {
 			if (applyLoadedValues(state, incoming, currentSchema.instanceSolve)) {
 				dispatch();
 			} else {
+				adjust();
 				emit();
 			}
 		},

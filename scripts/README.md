@@ -6,13 +6,14 @@ A script's tests sit beside it as `<name>.test.mjs`. `pnpm test:scripts` runs th
 
 ## `develop/`
 
-| Script                  | Run                                           | Does                                                                                                                |
-| ----------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `sandbox/`              | `pnpm sandbox <provider> [--docker]`          | The Selva app on throwaway data, any provider, seeded with a fictional company ([LOCAL.md](./develop/LOCAL.md))     |
-| `sync-shared-assets.js` | from `plugin-ui` and `ui` builds              | Copies `assets/shared/` into each package's `static/`                                                               |
-| `check-fixtures.mjs`    | `pnpm check:fixtures`; CI                     | Fails on an unlisted or misnamed file in `dev/` or `examples/`                                                      |
-| `clean.js`              | `pnpm clean`                                  | Removes `node_modules`, build output and the lockfile                                                               |
-| `solve-bench/`          | `node scripts/develop/solve-bench/<tool>.mjs` | Captures and times solves from Grasshopper to the browser's first frame ([README](./develop/solve-bench/README.md)) |
+| Script                  | Run                                           | Does                                                                                                                        |
+| ----------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `sandbox/`              | `pnpm sandbox <provider> [--docker]`          | The Selva app on throwaway data, any provider, seeded with a fictional company ([LOCAL.md](./develop/LOCAL.md))             |
+| `sync-shared-assets.js` | from `plugin-ui` and `ui` builds              | Copies `assets/shared/` into each package's `static/`                                                                       |
+| `check-fixtures.mjs`    | `pnpm check:fixtures`; CI                     | Fails on an unlisted or misnamed file in `dev/` or `examples/`                                                              |
+| `check-boundaries.mjs`  | `pnpm check:boundaries`; CI                   | Fails on an import between packages that isn't allowed, `three` in compute, rhino3dm loaded in ui, or an undeclared package |
+| `clean.js`              | `pnpm clean`                                  | Removes `node_modules`, build output and the lockfile                                                                       |
+| `solve-bench/`          | `node scripts/develop/solve-bench/<tool>.mjs` | Captures and times solves from Grasshopper to the browser's first frame ([README](./develop/solve-bench/README.md))         |
 
 ## `plugin/`
 
@@ -40,7 +41,7 @@ Stills and videos of the plugin UI, the Grasshopper canvas, Rhino's window and t
 | ---------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `publishable-packages.mjs`                                 | imported; CI                      | The workspace packages that publish to npm                                                               |
 | `validate-changesets.mjs`                                  | pre-commit hook; CI               | Rejects a changeset that names an unknown package, or mixes ignored and publishable ones                 |
-| `check-changesets.mjs`, `changed-publishable-packages.mjs` | CI                                | A change to a publishable package needs a changeset                                                      |
+| `check-changesets.mjs`, `changed-publishable-packages.mjs` | CI                                | A change to a publishable package needs a changeset; one selva bundles needs `@selvajs/selva` in it too  |
 | `unconsumed-changesets.mjs`                                | release workflow                  | Lists changesets the current pre-release has not consumed                                                |
 | `verify-pack.mjs`                                          | `pnpm test:pack`; `release`       | Packs every publishable package and checks what would ship                                               |
 | `downgrade-check.mjs`, `downgrade-check-worker.mjs`        | `pnpm check:downgrade`; `release` | Fails when the latest stable release cannot read this build's data and `selva.dataFormat` was not bumped |

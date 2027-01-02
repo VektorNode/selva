@@ -16,6 +16,7 @@
 	import ToolListView from './_components/ToolListView.svelte';
 	import { formatRelative } from '#lib/format/relativeTime.js';
 	import AppHeader from '#lib/components/AppHeader.svelte';
+	import { apiRequest } from '#lib/api-client.js';
 
 	type ViewMode = 'grid' | 'list';
 
@@ -99,13 +100,11 @@
 		starBusyGuid = guid;
 		const isStarred = starredIds.has(guid);
 		try {
-			const res = await fetch(`/api/v1/me/starred/${guid}`, {
+			const res = await apiRequest(`/api/v1/me/starred/${guid}`, {
 				method: isStarred ? 'DELETE' : 'PUT'
 			});
-			if (!res.ok) throw new Error(`${res.status}`);
-			await refreshAll();
-		} catch {
-			toast.error(isStarred ? 'Failed to unstar' : 'Failed to star');
+			if (res.ok) await refreshAll();
+			else toast.error(isStarred ? 'Failed to unstar' : 'Failed to star');
 		} finally {
 			starBusyGuid = null;
 		}

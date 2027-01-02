@@ -250,6 +250,27 @@ export function runDefinitionStoreConformance(opts: DefinitionStoreConformanceOp
 			expect(page.items).toEqual([]);
 		});
 
+		it('list is newest first by default, and descending unless asked otherwise', async () => {
+			const store = await createStore();
+			const scope = await scopeFor();
+			// Names run against the dates, so an order by name can't pass for one by date.
+			const oldest = record(scope, { displayName: 'B', createdAt: '2026-01-01T00:00:00.000Z' });
+			const middle = record(scope, { displayName: 'A', createdAt: '2026-01-02T00:00:00.000Z' });
+			const newest = record(scope, { displayName: 'C', createdAt: '2026-01-03T00:00:00.000Z' });
+			for (const r of [middle, newest, oldest]) await store.create(ctx(scope.ownerId), r);
+
+			const names = async (opts?: Parameters<typeof store.list>[1]) => [
+				(await store.list(ctx(scope.ownerId), opts)).items.map((r) => r.displayName).join(''),
+				(await store.listByProject(ctx(scope.ownerId), scope.projectId, opts)).items
+					.map((r) => r.displayName)
+					.join('')
+			];
+			expect(await names()).toEqual(['CAB', 'CAB']);
+			expect(await names({ orderDir: 'asc' })).toEqual(['BAC', 'BAC']);
+			expect(await names({ orderBy: 'name' })).toEqual(['CBA', 'CBA']);
+			expect(await names({ orderBy: 'name', orderDir: 'asc' })).toEqual(['ABC', 'ABC']);
+		});
+
 		it('update applies patch and bumps updatedAt', async () => {
 			const store = await createStore();
 			const scope = await scopeFor();

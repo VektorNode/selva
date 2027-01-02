@@ -15,6 +15,7 @@
 import { z, type ZodType } from 'zod';
 import { DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, type ApiScopeAction } from '@selvajs/platform';
 import { ApiErrorCode } from './errors.js';
+import type { FormField } from './multipart.js';
 
 export type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 
@@ -45,7 +46,7 @@ export interface Endpoint {
 	contentType?: string;
 	requestBody?: ZodType;
 	/** Multipart form fields, for handlers that take `FormData` instead of JSON. */
-	multipart?: { field: string; required: boolean; description: string }[];
+	multipart?: readonly FormField[];
 	/** Query params beyond the standard pagination set. */
 	query?: { name: string; description: string }[];
 	/** Documented failure statuses beyond `alwaysErrors`. */

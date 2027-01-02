@@ -712,6 +712,35 @@ describe('SolveEngine.toWebResponse', () => {
 		expect(await res.json()).toEqual({ message: 'slow' });
 	});
 
+	it('adds the code the host gave for that failure, and keeps the rest of the body', async () => {
+		const codes = {
+			timeout: 'T',
+			too_large: 'L',
+			request_too_large: 'R',
+			shed: 'S'
+		};
+		const body = (outcome: Parameters<SolveEngine['toWebResponse']>[0]) =>
+			engine().toWebResponse(outcome, codes).json();
+		expect(await body({ kind: 'timeout', durationMs: 1, message: 'slow' })).toEqual({
+			message: 'slow',
+			code: 'T'
+		});
+		expect(await body({ kind: 'too_large' })).toMatchObject({ code: 'L' });
+		expect(await body({ kind: 'request_too_large', durationMs: 1, message: 'big' })).toEqual({
+			message: 'big',
+			code: 'R'
+		});
+		expect(
+			await body({
+				kind: 'shed',
+				durationMs: 1,
+				reason: 'queue_full',
+				retryAfterSeconds: 3,
+				message: 'busy'
+			})
+		).toEqual({ message: 'busy', retryAfter: 3, code: 'S' });
+	});
+
 	it('client_abort -> 499', () => {
 		expect(engine().toWebResponse({ kind: 'client_abort', durationMs: 1 }).status).toBe(499);
 	});

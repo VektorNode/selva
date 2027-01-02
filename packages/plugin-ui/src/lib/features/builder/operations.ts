@@ -2,7 +2,7 @@ import type {
 	UISchema,
 	DiscoveredInput,
 	DiscoveredOutput,
-	SchemaInput,
+	ParamType,
 	TabConfig,
 	GroupConfig,
 	LayoutItem,
@@ -10,7 +10,13 @@ import type {
 	OutputLayoutItem
 } from '@selvajs/schemas';
 import { getGroups, getLayoutItems } from '@selvajs/schemas';
-import { mapParamTypeToWidgetType, createDefaultWidgetConfig } from './widget-config';
+import {
+	mapParamTypeToWidgetType,
+	createDefaultWidgetConfig,
+	type InputWidgetType,
+	type OutputWidgetType,
+	type WidgetType
+} from './widget-config';
 
 // Re-exported from the shared @selvajs/schemas traversal module so the layout walk lives
 // in one place. Kept under the local name for existing callers.
@@ -100,15 +106,15 @@ export function createLayoutItem(
 	itemCount: number,
 	availableInputs: DiscoveredInput[],
 	availableOutputs: DiscoveredOutput[],
-	widgetType?: string,
-	paramType?: string
+	widgetType?: WidgetType,
+	paramType?: ParamType
 ): LayoutItem {
 	let resolvedWidgetType = widgetType;
 	if (!resolvedWidgetType) {
 		if (itemType === 'input' && paramType) {
-			resolvedWidgetType = mapParamTypeToWidgetType(paramType as any, 'input');
+			resolvedWidgetType = mapParamTypeToWidgetType(paramType, 'input');
 		} else if (itemType === 'output' && paramType) {
-			resolvedWidgetType = mapParamTypeToWidgetType(paramType as any, 'output');
+			resolvedWidgetType = mapParamTypeToWidgetType(paramType, 'output');
 		} else {
 			resolvedWidgetType = itemType === 'input' ? 'number' : 'text';
 		}
@@ -124,13 +130,9 @@ export function createLayoutItem(
 
 	let config =
 		itemType === 'input' && paramType
-			? createDefaultWidgetConfig(
-					resolvedWidgetType as any,
-					fullParam || ({ type: paramType } as any),
-					'input'
-				)
+			? createDefaultWidgetConfig(resolvedWidgetType, fullParam || { type: paramType }, 'input')
 			: itemType === 'output' && paramType
-				? createDefaultWidgetConfig(resolvedWidgetType as any, { type: paramType } as any, 'output')
+				? createDefaultWidgetConfig(resolvedWidgetType, { type: paramType }, 'output')
 				: {};
 
 	// Dynamic value list outputs route to a target input; seed targetInputId from discovery.
@@ -145,7 +147,7 @@ export function createLayoutItem(
 				type: 'input',
 				displayName,
 				description,
-				widgetType: resolvedWidgetType as any,
+				widgetType: resolvedWidgetType as InputWidgetType,
 				order: itemCount,
 				span: 1,
 				config
@@ -156,7 +158,7 @@ export function createLayoutItem(
 				type: 'output',
 				displayName,
 				description,
-				widgetType: resolvedWidgetType as any,
+				widgetType: resolvedWidgetType as OutputWidgetType,
 				order: itemCount,
 				span: 1,
 				config: itemType === 'output' && resolvedWidgetType === 'file' ? {} : config
@@ -197,11 +199,12 @@ export interface ItemDropOptions {
 	itemType: 'input' | 'output';
 	availableInputs: DiscoveredInput[];
 	availableOutputs: DiscoveredOutput[];
-	paramType?: string;
-	widgetType?: string;
+	/** Inputs only; an output's type goes in `outputType`. */
+	paramType?: ParamType;
+	widgetType?: WidgetType;
 	targetItem?: LayoutItem;
 	dropPosition?: 'before' | 'after';
-	outputType?: 'text' | 'number' | 'file' | 'chart' | 'dynamicValueList';
+	outputType?: DiscoveredOutput['type'];
 }
 
 /**
@@ -245,10 +248,10 @@ export function handleItemDrop({
 				{
 					id: paramId,
 					nickname: displayName,
-					paramType: (paramType as any) || 'generic',
+					paramType: paramType || 'generic',
 					description: '',
 					...(isGeometry ? { geometryTypes: discovered.geometryTypes } : {})
-				} as SchemaInput
+				}
 			];
 		}
 	} else {
@@ -267,7 +270,7 @@ export function handleItemDrop({
 					...(finalOutputType === 'dynamicValueList'
 						? { targetInputId: discoveredOutput?.targetInputId ?? '' }
 						: {})
-				} as DiscoveredOutput
+				}
 			];
 		}
 	}

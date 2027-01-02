@@ -31,7 +31,9 @@
 		AuthUser
 	} from './+page.server';
 	import { pickServer } from '@selvajs/platform';
-	import type { ProjectRole, ProjectVisibility } from '@selvajs/platform/projects';
+	import type { Project, ProjectRole, ProjectVisibility } from '@selvajs/platform/projects';
+	import type { CreateDefinitionResponse } from '@selvajs/server/api';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface PageData {
 		projects: ProjectWithMembers[];
@@ -145,13 +147,8 @@
 		return data.projects.find((p) => p.id === record.projectId)?.canEdit ?? false;
 	}
 
-	async function errorMessage(res: Response, fallback: string) {
-		if (res.headers.get('content-type')?.includes('application/json')) {
-			const e = await res.json().catch(() => null);
-			return e?.message || e?.error?.message || `${fallback} (${res.status})`;
-		}
-		return `${fallback} (${res.status})`;
-	}
+	const withStatus = (text: string) => (status: number | null) =>
+		status === null ? text : `${text} (${status})`;
 
 	// ============================================================================
 	// Definitions
@@ -159,10 +156,11 @@
 	async function saveDefinition(guid: string, patch: EditPatch) {
 		savingDefinitionId = guid;
 		try {
-			const res = await fetch(`/api/v1/definitions/${guid}`, {
+			const res = await apiRequest(`/api/v1/definitions/${guid}`, {
 				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(patch)
+				body: patch,
+				fallback: (status) =>
+					status ? `Save failed (${status})` : 'Save failed: could not reach the server.'
 			});
 			if (res.ok) {
 				toast.success('Definition saved');
@@ -170,10 +168,8 @@
 				drawerRecord = null;
 				await refreshAll();
 			} else {
-				toast.error(await errorMessage(res, 'Save failed'));
+				toast.error(res.message);
 			}
-		} catch (e) {
-			toast.error('Save failed: ' + (e instanceof Error ? e.message : 'Unknown error'));
 		} finally {
 			savingDefinitionId = null;
 		}
@@ -181,35 +177,34 @@
 
 	async function deleteDefinition(guid: string) {
 		const rec = data.records.find((r) => r.guid === guid);
-		try {
-			const res = await fetch(`/api/v1/definitions/${guid}`, { method: 'DELETE' });
-			if (res.ok) {
-				toast.success(`"${rec?.displayName ?? 'Definition'}" deleted`);
-				editingDefinitionId = null;
-				await refreshAll();
-			} else {
-				toast.error(await errorMessage(res, 'Delete failed'));
-			}
-		} catch {
-			toast.error('Delete failed');
+		const res = await apiRequest(`/api/v1/definitions/${guid}`, {
+			method: 'DELETE',
+			fallback: withStatus('Delete failed')
+		});
+		if (res.ok) {
+			toast.success(`"${rec?.displayName ?? 'Definition'}" deleted`);
+			editingDefinitionId = null;
+			await refreshAll();
+		} else {
+			toast.error(res.message);
 		}
 	}
 
 	async function submitAddDefinition(formData: FormData) {
 		addingDefinition = true;
 		try {
-			const res = await fetch('/api/v1/definitions', { method: 'POST', body: formData });
+			const res = await apiRequest<CreateDefinitionResponse>('/api/v1/definitions', {
+				method: 'POST',
+				body: formData,
+				fallback: withStatus('Failed to create definition')
+			});
 			if (res.ok) {
-				// Read to the end: `/api/v1` answers `no-store`, and Chromium never finishes a fetch
-				// whose `no-store` body stays unread.
-				await res.arrayBuffer();
 				toast.success(`"${formData.get('displayName')}" created`);
 				showAddModal = false;
 				await refreshAll();
 			} else {
-				const msg = await errorMessage(res, 'Failed to create definition');
-				toast.error(msg);
-				throw new Error(msg);
+				toast.error(res.message);
+				throw new Error(res.message);
 			}
 		} finally {
 			addingDefinition = false;
@@ -234,18 +229,17 @@
 		description: string;
 		visibility: ProjectVisibility;
 	}) {
-		const res = await fetch('/api/v1/projects', {
+		const res = await apiRequest<Project>('/api/v1/projects', {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(p)
+			body: p,
+			fallback: withStatus('Failed to create project')
 		});
 		if (res.ok) {
-			const created = (await res.json().catch(() => null)) as { id: string } | null;
 			toast.success(`Project "${p.name}" created`);
 			await refreshAll();
-			if (created?.id) activeProjectId = created.id;
+			activeProjectId = res.body.id;
 		} else {
-			toast.error(await errorMessage(res, 'Failed to create project'));
+			toast.error(res.message);
 			throw new Error('create project failed');
 		}
 	}
@@ -254,22 +248,25 @@
 		id: string,
 		patch: { name: string; description: string; visibility: ProjectVisibility }
 	) {
-		const res = await fetch(`/api/v1/projects/${id}`, {
+		const res = await apiRequest(`/api/v1/projects/${id}`, {
 			method: 'PATCH',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(patch)
+			body: patch,
+			fallback: withStatus('Failed to save project')
 		});
 		if (res.ok) {
 			toast.success('Project saved');
 			editingProjectId = null;
 			await refreshAll();
 		} else {
-			toast.error(await errorMessage(res, 'Failed to save project'));
+			toast.error(res.message);
 		}
 	}
 
 	async function deleteProject(id: string) {
-		const res = await fetch(`/api/v1/projects/${id}`, { method: 'DELETE' });
+		const res = await apiRequest(`/api/v1/projects/${id}`, {
+			method: 'DELETE',
+			fallback: withStatus('Failed to delete project')
+		});
 		if (res.ok) {
 			toast.success('Project deleted');
 			if (activeProjectId === id) {
@@ -279,7 +276,7 @@
 			editingProjectId = null;
 			await refreshAll();
 		} else {
-			toast.error(await errorMessage(res, 'Failed to delete project'));
+			toast.error(res.message);
 		}
 	}
 
@@ -287,35 +284,36 @@
 	// Members
 	// ============================================================================
 	async function addMember(projectId: string, userId: string, role: ProjectRole) {
-		const res = await fetch(`/api/v1/projects/${projectId}/members`, {
+		const res = await apiRequest(`/api/v1/projects/${projectId}/members`, {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ userId, role })
+			body: { userId, role },
+			fallback: withStatus('Failed to add member')
 		});
 		if (res.ok) {
 			toast.success('Member added');
 			await refreshAll();
 		} else {
-			toast.error(await errorMessage(res, 'Failed to add member'));
+			toast.error(res.message);
 		}
 	}
 
 	async function updateMemberRole(projectId: string, userId: string, role: ProjectRole) {
-		const res = await fetch(`/api/v1/projects/${projectId}/members/${userId}`, {
+		const res = await apiRequest(`/api/v1/projects/${projectId}/members/${userId}`, {
 			method: 'PATCH',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ role })
+			body: { role },
+			fallback: withStatus('Failed to update role')
 		});
 		if (res.ok) await refreshAll();
-		else toast.error(await errorMessage(res, 'Failed to update role'));
+		else toast.error(res.message);
 	}
 
 	async function removeMember(projectId: string, userId: string) {
-		const res = await fetch(`/api/v1/projects/${projectId}/members/${userId}`, {
-			method: 'DELETE'
+		const res = await apiRequest(`/api/v1/projects/${projectId}/members/${userId}`, {
+			method: 'DELETE',
+			fallback: withStatus('Failed to remove member')
 		});
 		if (res.ok) await refreshAll();
-		else toast.error(await errorMessage(res, 'Failed to remove member'));
+		else toast.error(res.message);
 	}
 </script>
 

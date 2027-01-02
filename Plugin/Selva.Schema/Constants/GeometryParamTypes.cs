@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using Selva.Schema.Models;
 
 namespace Selva.Schema.Constants;
 
@@ -9,7 +9,5 @@ namespace Selva.Schema.Constants;
 /// </summary>
 public static class GeometryParamTypes
 {
-    private static readonly HashSet<string> All = new HashSet<string> { "geometry", "point", "line", "plane" };
-
-    public static bool Contains(string paramType) => paramType != null && All.Contains(paramType);
+    public static bool Contains(string paramType) => ParamTypeTraits.For(paramType) is { HoldsValue: false };
 }

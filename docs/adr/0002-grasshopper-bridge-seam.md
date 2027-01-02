@@ -105,6 +105,8 @@ public interface IBroadcaster { /* BroadcastInitialData, BroadcastSchemaSaved, .
   `InboundMessage` whose `InboundKind` names the outcome. Bad input never throws: malformed JSON, a
   missing `type`, a session mismatch and a missing required field each map to their own kind.
   `WebSocketTransport` keeps the sockets and threading and delegates parse and classify.
+- `WebSocketTransport` takes the UI-thread hop, the model units and the file dialogs as constructor
+  arguments, so `WebSocketTransportTests` covers its ordering, merging and cancel without Rhino.
 - `OutboundEnvelopes` holds pure static builders for the envelope shapes, so the flat-vs-wrapped
   rules are enforced by tests instead of prose.
 
@@ -119,6 +121,9 @@ read the same files:
 WireFixtureContractTests`.
 - TS `wire-fixtures.test.ts` checks that every fixture passes the Zod guard the dispatcher runs on
   live messages, and that every validated message type has a fixture.
+
+The commands the page sends are pinned the same way in `fixtures/wire-inbound/`: the C# parser test
+and the TS client test read the same files.
 
 Drift fails a test, not a canvas. The fixtures are plain `.json`; C# finds the repo root by
 `pnpm-workspace.yaml`, Vitest reads them through `import.meta.url`.

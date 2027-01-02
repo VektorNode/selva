@@ -14,6 +14,12 @@
 export { initThree } from './scene-setup/init-three.js';
 export type { ThreeViewer } from './scene-setup/viewer.js';
 export type { SetLookOptions } from './scene-setup/appearance.js';
+export { createSolveDisplay } from './scene-setup/solve-display.js';
+export type {
+	ShowOptions,
+	SolveDisplay,
+	SolveDisplayOptions
+} from './scene-setup/solve-display.js';
 
 // ============================================================================
 // Viewer toolkit — handle types (instances come from `initThree`)

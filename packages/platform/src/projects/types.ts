@@ -25,6 +25,17 @@ export interface Project {
 	deletedAt?: string | null;
 }
 
+/**
+ * `undefined` leaves a field unchanged, `null` clears it.
+ */
+export interface ProjectPatch {
+	name?: string;
+	slug?: string;
+	description?: string | null;
+	visibility?: ProjectVisibility;
+	autoJoinOnUpload?: boolean;
+}
+
 export interface ProjectMember {
 	projectId: string;
 	userId: string;

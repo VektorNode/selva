@@ -21,6 +21,36 @@ namespace Selva.Schema.Models
         public static readonly string[] Values = new string[] { ".3dm", ".stp", ".step", ".fbx", ".obj", ".dxf", ".stl" };
     }
 
+    public sealed class ParamTypeTraits
+    {
+        public string DefaultWidget { get; private set; }
+        public bool HoldsValue { get; private set; }
+        public bool ResendUnchanged { get; private set; }
+
+        private static readonly Dictionary<string, ParamTypeTraits> Rows = new Dictionary<string, ParamTypeTraits>
+        {
+            ["number"] = new ParamTypeTraits { DefaultWidget = "number", HoldsValue = true, ResendUnchanged = false },
+            ["integer"] = new ParamTypeTraits { DefaultWidget = "number", HoldsValue = true, ResendUnchanged = false },
+            ["boolean"] = new ParamTypeTraits { DefaultWidget = "checkbox", HoldsValue = true, ResendUnchanged = false },
+            ["text"] = new ParamTypeTraits { DefaultWidget = "text", HoldsValue = true, ResendUnchanged = false },
+            ["valueList"] = new ParamTypeTraits { DefaultWidget = "dropdown", HoldsValue = true, ResendUnchanged = false },
+            ["dynamicValueList"] = new ParamTypeTraits { DefaultWidget = "dynamicValueList", HoldsValue = true, ResendUnchanged = true },
+            ["file"] = new ParamTypeTraits { DefaultWidget = "file", HoldsValue = true, ResendUnchanged = true },
+            ["color"] = new ParamTypeTraits { DefaultWidget = "color", HoldsValue = true, ResendUnchanged = false },
+            ["generic"] = new ParamTypeTraits { DefaultWidget = "text", HoldsValue = true, ResendUnchanged = false },
+            ["geometry"] = new ParamTypeTraits { DefaultWidget = "text", HoldsValue = false, ResendUnchanged = false },
+            ["point"] = new ParamTypeTraits { DefaultWidget = "text", HoldsValue = false, ResendUnchanged = false },
+            ["line"] = new ParamTypeTraits { DefaultWidget = "text", HoldsValue = false, ResendUnchanged = false },
+            ["plane"] = new ParamTypeTraits { DefaultWidget = "text", HoldsValue = false, ResendUnchanged = false }
+        };
+
+        /// <summary>Null for a key this build doesn't know, such as one from a newer schema.</summary>
+        public static ParamTypeTraits For(string key)
+        {
+            return key != null && Rows.TryGetValue(key, out var row) ? row : null;
+        }
+    }
+
 // ============================================================================
     // TYPE ALIASES
     // ============================================================================
@@ -97,7 +127,7 @@ namespace Selva.Schema.Models
         public string Organization { get; set; }
 
 /// <summary>
-/// Semantic version of the schema format (MAJOR.MINOR.PATCH)
+/// Semantic version of the schema format (MAJOR.MINOR.PATCH). Required, because Selva compares it with its own to decide whether a stored schema has to be read from the .gh again.
 /// </summary>
         [JsonProperty("schemaVersion", DefaultValueHandling = DefaultValueHandling.Ignore)]
         public string SchemaVersion { get; set; } = Constants.SchemaVersion.CURRENT_STRING;
@@ -239,7 +269,7 @@ namespace Selva.Schema.Models
         public string DisplayAs { get; set; } = "dropdown";
 
 /// <summary>
-/// Icon and thumbnail per option, keyed by option name. Grasshopper owns options; this map is the author's and survives a re-sync.
+/// Icon and thumbnail per option, keyed by option name. Grasshopper owns options; this map is the author's and survives a re-sync. Names without an entry show text only.
 /// </summary>
         [JsonProperty("optionMedia")]
         public Dictionary<string, OptionMedia> OptionMedia { get; set; }
@@ -611,7 +641,7 @@ namespace Selva.Schema.Models
         public List<string> GeometryTypes { get; set; } = new List<string>();
 
 /// <summary>
-/// The most values the param takes, re-read from it like inputStructure; 2147483647 is no limit. Absent on a schema saved before 2.24.0, except on its geometry, point, line and plane inputs, which carry it since 2.22.0.
+/// The most values the param takes, re-read from it like inputStructure; 2147483647 is no limit. Absent on a schema saved before 2.24.0, except on its geometry, point, line and plane inputs, which carry it since 2.22.0. Absent on one of those, a host takes any number of values.
 /// </summary>
         [JsonProperty("atMost")]
         public int? AtMost { get; set; }

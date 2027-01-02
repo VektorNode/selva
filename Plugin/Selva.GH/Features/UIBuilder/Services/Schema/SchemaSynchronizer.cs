@@ -125,9 +125,7 @@ public class SchemaSynchronizer
         var groupLookup = BuildGroupLookup(document);
 
         CollectPrintOutputs(printComponents, result.Outputs, groupLookup);
-        CollectFileOutputs(bakeComponents, result.Outputs, groupLookup);
-        CollectChartOutputs(bakeComponents, result.Outputs, groupLookup);
-        CollectDynamicValueListOutputs(bakeComponents, result.Outputs, groupLookup);
+        CollectBakeOutputs(bakeComponents, result.Outputs, groupLookup);
         CollectInputs(contextParams, result.Inputs, groupLookup);
 
         return result;
@@ -288,12 +286,15 @@ public class SchemaSynchronizer
         }
     }
 
-    private static void CollectFileOutputs(
+    // One pass per type, so the outputs come out grouped by type, in the order of BakeOutputTypes. A
+    // bake that holds two types is listed once for each.
+    private static void CollectBakeOutputs(
         List<GH_Component> bakeComponents, List<DiscoveredOutput> outputs, Dictionary<Guid, string> groupLookup)
     {
+        foreach (var type in SchemaOutputCanonicalizer.BakeOutputTypes)
         foreach (var c in bakeComponents)
         {
-            if (!ParameterTypeHelper.IsFileOutputBakeComponent(c))
+            if (!ParameterTypeHelper.IsBakeOutputOfType(c, type))
             {
                 continue;
             }
@@ -303,51 +304,14 @@ public class SchemaSynchronizer
                 Id = c.InstanceGuid,
                 Nickname = c.Params.Input[0].NickName,
                 Description = "",
-                Type = "file",
-                GroupName = ResolveBakeGroupName(groupLookup, c)
-            });
-        }
-    }
-
-    private static void CollectChartOutputs(
-        List<GH_Component> bakeComponents, List<DiscoveredOutput> outputs, Dictionary<Guid, string> groupLookup)
-    {
-        foreach (var c in bakeComponents)
-        {
-            if (!ParameterTypeHelper.IsChartOutputBakeComponent(c))
-            {
-                continue;
-            }
-
-            outputs.Add(new DiscoveredOutput
-            {
-                Id = c.InstanceGuid,
-                Nickname = c.Params.Input[0].NickName,
-                Description = "",
-                Type = "chart",
-                GroupName = ResolveGroupName(groupLookup, c.InstanceGuid)
-            });
-        }
-    }
-
-    private static void CollectDynamicValueListOutputs(
-        List<GH_Component> bakeComponents, List<DiscoveredOutput> outputs, Dictionary<Guid, string> groupLookup)
-    {
-        foreach (var c in bakeComponents)
-        {
-            if (!ParameterTypeHelper.IsDynamicValueListBakeComponent(c))
-            {
-                continue;
-            }
-
-            outputs.Add(new DiscoveredOutput
-            {
-                Id = c.InstanceGuid,
-                Nickname = c.Params.Input[0].NickName,
-                Description = "",
-                Type = "dynamicValueList",
-                TargetInputId = ParameterTypeHelper.ResolveDynamicValueListTargetId(c),
-                GroupName = ResolveBakeGroupName(groupLookup, c)
+                Type = type,
+                TargetInputId = type == "dynamicValueList"
+                    ? ParameterTypeHelper.ResolveDynamicValueListTargetId(c)
+                    : Guid.Empty,
+                // No Selva component makes a chart, so only the bake's own group says where it belongs.
+                GroupName = type == "chart"
+                    ? ResolveGroupName(groupLookup, c.InstanceGuid)
+                    : ResolveBakeGroupName(groupLookup, c)
             });
         }
     }
@@ -1264,92 +1228,16 @@ public class SchemaSynchronizer
     /// </summary>
     public static SyncDiff ComputeSyncDiff(UISchema schema, GH_Document document)
     {
-        var diff = new SyncDiff();
         if (schema == null || document == null)
         {
-            return diff;
+            return new SyncDiff();
         }
 
-        var layoutLookup = GetAllLayoutItems(schema.Layout).ToDictionary(item => item.ParamId);
-
-        if (schema.Inputs != null)
-        {
-            foreach (var input in schema.Inputs)
-            {
-                var docObj = document.FindObject(input.Id, false);
-                if (docObj == null)
-                {
-                    continue;
-                }
-
-                var displayName = layoutLookup.TryGetValue(input.Id, out var item)
-                    ? item.DisplayName
-                    : input.Nickname;
-
-                if (docObj.NickName != displayName)
-                {
-                    AddBidirectionalChange(diff, input.Id, docObj.NickName, displayName);
-                }
-            }
-        }
-
-        if (schema.Outputs != null)
-        {
-            foreach (var output in schema.Outputs)
-            {
-                if (document.FindObject(output.Id, false) is not GH_Component component)
-                {
-                    continue;
-                }
-
-                if (component.Params.Input.Count == 0)
-                {
-                    continue;
-                }
-
-                var inputParam = component.Params.Input[0];
-                if (inputParam == null)
-                {
-                    continue;
-                }
-
-                var displayName = layoutLookup.TryGetValue(output.Id, out var item)
-                    ? item.DisplayName
-                    : output.Nickname;
-
-                if (inputParam.NickName != displayName)
-                {
-                    AddBidirectionalChange(diff, output.Id, inputParam.NickName, displayName);
-                }
-            }
-        }
-
-        return diff;
-    }
-
-    private static void AddBidirectionalChange(SyncDiff diff, Guid paramId, string ghValue, string schemaValue)
-    {
-        var id = paramId.ToString();
-
-        diff.FromGH.Add(new SyncChange
-        {
-            ParamId = id,
-            ParamNickname = ghValue,
-            Field = "nickname",
-            GHValue = ghValue,
-            SchemaValue = schemaValue,
-            Direction = SyncDirection.FromGH
-        });
-
-        diff.ToGH.Add(new SyncChange
-        {
-            ParamId = id,
-            ParamNickname = ghValue,
-            Field = "nickname",
-            GHValue = ghValue,
-            SchemaValue = schemaValue,
-            Direction = SyncDirection.ToGH
-        });
+        return SyncDiffBuilder.Build(schema,
+            id => document.FindObject(id, false) is { } input ? new CanvasName(input.NickName) : null,
+            id => document.FindObject(id, false) is GH_Component { Params.Input: { Count: > 0 } inputs }
+                ? new CanvasName(inputs[0].NickName)
+                : null);
     }
 
     /// <summary>

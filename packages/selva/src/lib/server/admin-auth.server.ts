@@ -1,4 +1,5 @@
-import { error, type Cookies } from '@sveltejs/kit';
+import type { Cookies } from '@sveltejs/kit';
+import { apiError, ApiErrorCode } from '#lib/server/api-errors.js';
 import { env } from '#lib/server/env.js';
 import {
 	addressKeysCollapsed,
@@ -190,7 +191,11 @@ export function clearRefreshCookie(cookies: Cookies): void {
  */
 export function requireMaxBodySize(request: Request, maxBytes: number): void {
 	if (declaredBodySizeExceeds(request.headers, maxBytes)) {
-		throw error(413, `Request body exceeds the limit for this endpoint.`);
+		apiError(
+			413,
+			ApiErrorCode.VALIDATION_FAILED,
+			'Request body exceeds the limit for this endpoint.'
+		);
 	}
 }
 

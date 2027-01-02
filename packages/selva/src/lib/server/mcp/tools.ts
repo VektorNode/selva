@@ -20,14 +20,28 @@ import {
 	inventoryDiffToMarkdown,
 	inventoryWarningText,
 	schemaDiffToMarkdown,
-	type InventoryDiff,
-	type InventorySummary,
-	type InventoryWarning,
 	type SchemaDiff,
 	type UISchema
 } from '@selvajs/schemas';
+import { DEFAULT_VIEWER_BACKGROUND } from '@selvajs/visualization/defaults';
 import { z } from 'zod';
-import { ProjectVisibilitySchema } from '@selvajs/platform';
+import { ProjectVisibilitySchema, type Project } from '@selvajs/platform';
+import type {
+	CheckVersionResponse,
+	CreateDefinitionResponse,
+	DefinitionListItem,
+	DefinitionResponse,
+	InventoryReading,
+	InventoryReport,
+	PageResponse,
+	ProjectListItem,
+	ProjectMemberListItem,
+	PublishDefinitionResponse,
+	UploadVersionResponse,
+	VersionChangesResponse,
+	VersionListItem,
+	VersionRef
+} from '@selvajs/server/api';
 import { describeInputs, formText, resolveValues, viewInputs } from './form.js';
 import { solvedOptions } from './readable-outputs.js';
 import {
@@ -40,42 +54,11 @@ import {
 	resolveDefinition,
 	resolveProject,
 	versionArg,
-	versionLabel,
-	type DefinitionItem,
-	type DefinitionRecord,
-	type Page,
-	type ProjectItem,
-	type VersionSummary
+	versionLabel
 } from './lookup.js';
 import { isPlumbing, summarizeSolve, type SolveResponse } from './solve-output.js';
 import { fromJsonBytes, jsonBytes, type Stash } from './stash.js';
 import { captureHdr, captureHtml } from './views.js';
-
-interface ProjectMemberItem {
-	userId: string;
-	role: string;
-	joinedAt?: string;
-	displayName?: string | null;
-}
-
-interface VersionItem extends VersionSummary {
-	uploadedBy?: string;
-	inventorySummary?: InventorySummary;
-}
-
-interface PluginRequirement {
-	name: string;
-	version: string;
-	serverVersion: string | null;
-}
-
-/** The `inventory` of a check, upload or `/changes`, or the body of a recheck. */
-interface InventoryReport {
-	warnings: InventoryWarning[];
-	plugins?: PluginRequirement[];
-	extractedWith?: string;
-	diff?: InventoryDiff | null;
-}
 
 // ============================================================================
 // Solving a chosen version
@@ -94,7 +77,7 @@ async function schemaFor(
 	guid: string,
 	version: string | undefined,
 	signal: AbortSignal
-): Promise<{ schema: UISchema; versionId?: string; record?: DefinitionRecord }> {
+): Promise<{ schema: UISchema; versionId?: string; record?: DefinitionResponse }> {
 	if (!version || version === 'live') {
 		const schema = (await api.call('getDefinitionsByGuidSchema', {
 			params: { guid },
@@ -154,7 +137,7 @@ async function stashOwner(api: UntypedApi, signal?: AbortSignal): Promise<string
 // Inventory: what a definition needs from its Compute server
 // ============================================================================
 
-function inventoryText(report: InventoryReport): string[] {
+function inventoryText(report: InventoryReading): string[] {
 	const lines: string[] = [];
 	if (report.extractedWith) {
 		lines.push(
@@ -192,7 +175,7 @@ const InventoryOutput = z.object({
 	extractedWith: z.string().optional()
 });
 
-function inventoryStructured(version: VersionSummary, report: InventoryReport) {
+function inventoryStructured(version: VersionRef, report: InventoryReading) {
 	return {
 		versionId: version.id,
 		versionNumber: version.versionNumber,
@@ -286,9 +269,6 @@ const PREVIEW_LOOKS = [
 	'night'
 ] as const satisfies readonly NonNullable<NonNullable<UISchema['viewerOptions']>['look']>[];
 
-// The app's own background when a definition sets none.
-const DEFAULT_BACKGROUND = '#E6E6E6';
-
 // Each picture is a full-size PNG in the reply: past this many, a sheet says the same for less.
 const MAX_CAPTURE_CAMERAS = 6;
 
@@ -378,7 +358,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 			'destination of selva_update_definition or selva_create_definition. Pages with `cursor`.',
 		output: ListOutput,
 		shape: (body) => {
-			const page = body as Page<ProjectItem>;
+			const page = body as PageResponse<ProjectListItem>;
 			return listOutput(
 				page.items,
 				(p) => `- ${p.name} (id ${p.id}${p.visibility ? `, ${p.visibility}` : ''})`,
@@ -396,14 +376,14 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 		calls: ['getProjects', 'getProjectsByIdMembers'],
 		async run(api, { project }, { signal }) {
 			const p = await resolveProject(api, project, signal);
-			const members: ProjectMemberItem[] = [];
+			const members: ProjectMemberListItem[] = [];
 			let cursor: string | undefined;
 			do {
 				const page = (await api.call('getProjectsByIdMembers', {
 					params: { id: p.id },
 					query: { limit: 100, cursor },
 					signal
-				})) as Page<ProjectMemberItem>;
+				})) as PageResponse<ProjectMemberListItem>;
 				members.push(...page.items);
 				cursor = page.nextCursor;
 			} while (cursor);
@@ -429,7 +409,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 		}),
 		calls: ['postProjects'],
 		async run(api, body, { signal }) {
-			const project = (await api.call('postProjects', { body, signal })) as ProjectItem;
+			const project = (await api.call('postProjects', { body, signal })) as Project;
 			return `Created ${project.name} (id ${project.id}, ${project.visibility ?? body.visibility}).`;
 		}
 	});
@@ -448,7 +428,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 		output: ListOutput,
 		omit: ['status'],
 		shape: (body) => {
-			const page = body as Page<DefinitionItem>;
+			const page = body as PageResponse<DefinitionListItem>;
 			// `status` reads as "can it run"; it isn't, so the model gets the two facts instead.
 			const items = page.items.map(({ status, ...d }) => ({
 				...d,
@@ -521,7 +501,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 				params: { guid },
 				query: { limit: 50 },
 				signal
-			})) as Page<VersionItem>;
+			})) as PageResponse<VersionListItem>;
 			const lines = page.items.map((v) => {
 				const marks = [
 					v.id === record.liveVersion?.id && 'live',
@@ -570,11 +550,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 				params: { guid, versionId: picked.id },
 				query: { against },
 				signal
-			})) as {
-				base: VersionSummary | null;
-				changes: SchemaDiff | null;
-				inventory?: InventoryReport | null;
-			};
+			})) as VersionChangesResponse;
 			return [
 				`# ${record.displayName}, ${versionLabel(record, picked)}`,
 				...changesText(
@@ -608,7 +584,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 			const changes = (await api.call('getDefinitionsByGuidVersionsByVersionIdChanges', {
 				params: { guid, versionId: picked.id },
 				signal
-			})) as { inventory?: InventoryReport | null };
+			})) as VersionChangesResponse;
 			const head = `# ${record.displayName}, ${versionLabel(record, picked)}`;
 			if (changes.inventory === undefined) {
 				throw new Error(
@@ -654,7 +630,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 			const report = (await api.call('postDefinitionsByGuidVersionsByVersionIdInventory', {
 				params: { guid, versionId: picked.id },
 				signal
-			})) as InventoryReport;
+			})) as InventoryReading;
 			return {
 				text: [
 					`# ${record.displayName}, ${versionLabel(record, picked)}`,
@@ -720,7 +696,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 				[SOLVE_VIEW_KEY]: {
 					title: schema.name,
 					look: schema.viewerOptions?.look,
-					background: schema.viewerOptions?.backgroundColor ?? DEFAULT_BACKGROUND,
+					background: schema.viewerOptions?.backgroundColor ?? DEFAULT_VIEWER_BACKGROUND,
 					camera: schema.viewerOptions?.camera,
 					load: { tool: 'selva_solve_geometry', arguments: { token: solveId } },
 					form: {
@@ -861,7 +837,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 					height,
 					grid,
 					look: look ?? schema.viewerOptions?.look,
-					background: schema.viewerOptions?.backgroundColor ?? DEFAULT_BACKGROUND,
+					background: schema.viewerOptions?.backgroundColor ?? DEFAULT_VIEWER_BACKGROUND,
 					camera: schema.viewerOptions?.camera,
 					hdr,
 					html: captureHtml,
@@ -928,12 +904,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 				params: { guid },
 				body: form,
 				signal
-			})) as {
-				schema: { name: string; inputs: number; outputs: number };
-				base: VersionSummary | null;
-				changes: SchemaDiff | null;
-				inventory: InventoryReport | null;
-			};
+			})) as CheckVersionResponse;
 			return [
 				`# ${res.schema.name}: ${res.schema.inputs} inputs, ${res.schema.outputs} outputs`,
 				...changesText(
@@ -970,12 +941,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 				params: { guid },
 				body: form,
 				signal
-			})) as {
-				version: VersionSummary;
-				base: VersionSummary | null;
-				changes: SchemaDiff | null;
-				inventory: InventoryReport | null;
-			};
+			})) as UploadVersionResponse;
 			return [
 				`Uploaded version ${res.version.versionNumber} (id ${res.version.id}). It is not live: ` +
 					"solve it with `version: 'draft'`, then selva_publish_definition.",
@@ -1026,10 +992,10 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 			if (args.category) form.append('category', args.category);
 			if (args.tags?.length) form.append('tags', args.tags.join(','));
 			if (args.acceptMissingPlugins) form.append('acceptMissingPlugins', 'true');
-			const res = (await api.call('postDefinitions', { body: form, signal })) as {
-				guid: string;
-				version: VersionSummary;
-			};
+			const res = (await api.call('postDefinitions', {
+				body: form,
+				signal
+			})) as CreateDefinitionResponse;
 			return (
 				`Created ${args.displayName} (guid ${res.guid}) in ${project.name}. Version ` +
 				`${res.version.versionNumber} is live; the library lists it after selva_publish_definition. ` +
@@ -1063,7 +1029,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 			const patch: Record<string, unknown> = Object.fromEntries(
 				Object.entries(fields).filter(([, v]) => v !== undefined)
 			);
-			let destination: ProjectItem | undefined;
+			let destination: ProjectListItem | undefined;
 			if (project) {
 				destination = await resolveProject(api, project, signal);
 				patch.projectId = destination.id;
@@ -1163,7 +1129,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 				params: { guid },
 				body: { versionId: target },
 				signal
-			})) as { version: { id: string; versionNumber: number } };
+			})) as PublishDefinitionResponse;
 			const link = pageOf(guid);
 			return {
 				text: `${record.displayName}: version ${version.versionNumber} is live and the library lists it. ${link}`,

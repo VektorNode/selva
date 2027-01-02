@@ -732,18 +732,7 @@ public static class LayoutSpec
             };
         }
 
-        // Mirrors mapParamTypeToWidgetType in plugin-ui, so a param placed from the canvas or a
-        // script gets the widget a drag in the editor would give it.
-        return type switch
-        {
-            "number" or "integer" => "number",
-            "boolean" => "checkbox",
-            "valueList" => "dropdown",
-            "dynamicValueList" or "file" or "color" or "text" => type,
-            // No geometry widget exists: the host renders these from paramType.
-            "generic" or "geometry" or "point" or "line" or "plane" => "text",
-            _ => null
-        };
+        return ParamTypeTraits.For(type)?.DefaultWidget;
     }
 
     private static bool Has(JObject spec, string key)

@@ -12,6 +12,7 @@ import {
 	apiError,
 	ApiErrorCode,
 	noContent,
+	OrgAssetFields,
 	readForm,
 	requireUpload,
 	type ApiHandler
@@ -43,7 +44,7 @@ export const uploadOrgAsset: ApiHandler = async (req) => {
 	const org = await req.deps.orgs.getOrg(ctx, orgId);
 	if (!org) apiError(404, ApiErrorCode.NOT_FOUND, 'Organization not found');
 
-	const { file } = requireUpload(await readForm(req.request), 'image', {
+	const { file } = requireUpload(await readForm(req.request, OrgAssetFields), 'image', {
 		maxBytes: req.deps.uploadLimits.maxImageFileSize,
 		contentTypes: {
 			allowed: ALLOWED_CONTENT_TYPES,

@@ -210,7 +210,7 @@ public class BridgeOrchestrator : IDisposable
         {
             if (_stateManager.IsBusy)
             {
-                _ = _webSocketTransport.BroadcastRuntimeMessage(GH_RuntimeMessageLevel.Warning,
+                _ = _webSocketTransport.BroadcastRuntimeMessage(RuntimeMessageLevel.Warning,
                     "Grasshopper is still solving. Clear the input again when it has finished.");
                 return;
             }
@@ -307,7 +307,7 @@ public class BridgeOrchestrator : IDisposable
         {
             if (_stateManager.IsBusy)
             {
-                _ = _webSocketTransport.BroadcastRuntimeMessage(GH_RuntimeMessageLevel.Warning,
+                _ = _webSocketTransport.BroadcastRuntimeMessage(RuntimeMessageLevel.Warning,
                     "Grasshopper is still solving. Press the button again when it has finished.");
                 return;
             }
@@ -316,7 +316,7 @@ public class BridgeOrchestrator : IDisposable
                 !_triggerPresses.Press(_component.OnPingDocument(), paramId,
                     _webSocketTransport.ScheduleSolutionDelayMs))
             {
-                _ = _webSocketTransport.BroadcastRuntimeMessage(GH_RuntimeMessageLevel.Error,
+                _ = _webSocketTransport.BroadcastRuntimeMessage(RuntimeMessageLevel.Error,
                     "That button's input is no longer in the definition.");
                 return;
             }
@@ -326,7 +326,7 @@ public class BridgeOrchestrator : IDisposable
         catch (Exception ex)
         {
             Logger.Error($"[BridgeOrchestrator] Button press failed: {ex.Message}", ex);
-            _ = _webSocketTransport.BroadcastRuntimeMessage(GH_RuntimeMessageLevel.Error,
+            _ = _webSocketTransport.BroadcastRuntimeMessage(RuntimeMessageLevel.Error,
                 $"Button press failed: {ex.Message}");
         }
     }
@@ -371,7 +371,7 @@ public class BridgeOrchestrator : IDisposable
         catch (Exception ex)
         {
             Logger.Error($"[BridgeOrchestrator] Error handling value update: {ex.Message}", ex);
-            _ = _webSocketTransport.BroadcastRuntimeMessage(GH_RuntimeMessageLevel.Error, $"Error handling value update: {ex.Message}");
+            _ = _webSocketTransport.BroadcastRuntimeMessage(RuntimeMessageLevel.Error, $"Error handling value update: {ex.Message}");
         }
     }
 
@@ -389,7 +389,7 @@ public class BridgeOrchestrator : IDisposable
         if (!DocumentGuards.DocumentAndSchemaValid(document, schema, out _))
         {
             Logger.Warn("[BridgeOrchestrator] Document or schema invalid, skipping value update.");
-            _ = _webSocketTransport.BroadcastRuntimeMessage(GH_RuntimeMessageLevel.Error, "Document or schema invalid.");
+            _ = _webSocketTransport.BroadcastRuntimeMessage(RuntimeMessageLevel.Error, "Document or schema invalid.");
             return;
         }
 
@@ -401,7 +401,8 @@ public class BridgeOrchestrator : IDisposable
             if (level == GH_RuntimeMessageLevel.Error || level == GH_RuntimeMessageLevel.Warning)
             {
                 Logger.Warn($"[BridgeOrchestrator] {msg}");
-                _ = _webSocketTransport.BroadcastRuntimeMessage(level, msg);
+                _ = _webSocketTransport.BroadcastRuntimeMessage(
+                    level == GH_RuntimeMessageLevel.Error ? RuntimeMessageLevel.Error : RuntimeMessageLevel.Warning, msg);
             }
         }, _webSocketTransport.ScheduleSolutionDelayMs);
 
@@ -459,7 +460,7 @@ public class BridgeOrchestrator : IDisposable
             {
                 if (contextBake == null)
                 {
-                    _ = _webSocketTransport.BroadcastRuntimeMessage(GH_RuntimeMessageLevel.Error,
+                    _ = _webSocketTransport.BroadcastRuntimeMessage(RuntimeMessageLevel.Error,
                         "Wire the UI Bridge's Schema output into a Context Bake whose input is named " +
                         "\"Schema\", then reconnect.");
                     _component.AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
@@ -679,7 +680,7 @@ public class BridgeOrchestrator : IDisposable
             var document = _component.OnPingDocument();
             if (document == null)
             {
-                _ = _webSocketTransport.BroadcastRuntimeMessage(GH_RuntimeMessageLevel.Error, "No document available.");
+                _ = _webSocketTransport.BroadcastRuntimeMessage(RuntimeMessageLevel.Error, "No document available.");
                 return;
             }
 
@@ -689,7 +690,7 @@ public class BridgeOrchestrator : IDisposable
         catch (Exception ex)
         {
             Logger.Error($"[BridgeOrchestrator] Error computing sync preview: {ex.Message}", ex);
-            _ = _webSocketTransport.BroadcastRuntimeMessage(GH_RuntimeMessageLevel.Error, $"Error computing sync preview: {ex.Message}");
+            _ = _webSocketTransport.BroadcastRuntimeMessage(RuntimeMessageLevel.Error, $"Error computing sync preview: {ex.Message}");
         }
     }
 

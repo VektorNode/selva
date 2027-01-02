@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import prettier from 'prettier';
+import { checkParamTypeTraits } from './lib/param-type-traits.js';
 import { checkSchemaVersionBumped } from './lib/version-guard.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -239,6 +240,7 @@ async function main() {
 		repoRoot,
 		schemaRepoPath: 'packages/schemas/ui-schema.json'
 	});
+	checkParamTypeTraits(schema);
 
 	let constantsCode = '';
 	if (schema.constants) {
@@ -248,7 +250,7 @@ async function main() {
 // ============================================================================
 
 `;
-		for (const [key, value] of Object.entries(schema.constants)) {
+		for (const [key, value] of Object.entries(stripCommentKeys(schema.constants))) {
 			const constName = key.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase();
 			constantsCode += `export const ${constName} = ${JSON.stringify(value, null, 2)} as const;\n`;
 		}

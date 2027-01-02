@@ -45,6 +45,7 @@
 		"dev": "tsdown --watch",
 		"lint": "eslint .",
 		"lint:fix": "eslint . --fix",
+		"lint:types": "eslint . --config eslint.typed.config.js",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"prepack": "publint --strict",

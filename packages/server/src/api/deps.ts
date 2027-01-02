@@ -138,11 +138,11 @@ export interface SelvaDeps {
 	/**
 	 * Drop the host's warm compute client for one server id.
 	 *
-	 * A warm client caches on server `id`, so a rotated URL or key keeps the
-	 * same cache key with stale connection details and never ages out. The
-	 * config-write handlers evict through this rather than importing a cache:
-	 * which cache holds them is the host's decision, and importing one would
-	 * pull a whole solve engine into every consumer.
+	 * The next solve notices a rotated URL or key, but nothing notices a removed
+	 * server, so a config write evicts both. The handlers do it through this
+	 * rather than importing a cache: which cache holds the clients is the host's
+	 * decision, and importing one would pull a whole solve engine into every
+	 * consumer.
 	 *
 	 * Defaults to a no-op — a host with no client cache has nothing to evict,
 	 * and the handler must not have to know which kind of host it is running on.

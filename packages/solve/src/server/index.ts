@@ -20,7 +20,8 @@ export {
 	type SolveEngineLimits,
 	type SolveEngineSolveArgs,
 	type SolveEngineDefinitionSource,
-	type SolveEngineStats
+	type SolveEngineStats,
+	type SolveFailureCodes
 } from './solve-engine.js';
 
 export type { SolveEngineOutcome } from './solve-pipeline.js';

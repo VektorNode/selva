@@ -4,16 +4,14 @@
 // session owns values/meshes/solve-gating; this shell owns schema/notifications and routes
 // push events to the pure core. All transport quirks live in the GrasshopperSource adapter.
 
-import type { SupportedTypes } from '@selvajs/schemas';
 import type { WsOutputsMessage } from '#lib/websocket/websocket.svelte.js';
 import {
 	createSolveSession,
+	hiddenInputDefaults,
+	reactiveSession,
 	valuelessInputIds,
-	EMPTY_LIVE_SOLVE,
-	type SolvePhase,
 	type SolveSession,
-	type SolveReporter,
-	type SolveDiagnostic
+	type SolveReporter
 } from '@selvajs/ui';
 import { getWebSocketPortFromUrl } from '#lib/utils/session.js';
 import { getGrasshopperSource } from '#lib/schema-source/grasshopper-source.js';
@@ -32,12 +30,6 @@ import {
 	type PreviewDeps
 } from './preview-state-core';
 
-const EMPTY_VALUES: Record<string, unknown> = {};
-const EMPTY_MESHES: unknown[] = [];
-// Shared instance: a fresh [] each read would be a new identity every time, retriggering
-// every $derived that reads it.
-const EMPTY_MESSAGES: string[] = [];
-const EMPTY_DIAGNOSTICS: SolveDiagnostic[] = [];
 const NO_INPUTS: ReadonlySet<string> = new Set();
 
 /**
@@ -49,20 +41,12 @@ export function usePreviewState(getSessionId: () => string, source?: SchemaSourc
 	const state = $state<PreviewState>(createInitialPreviewState());
 	const { manager: notification, getMessage: getNotification } = createNotificationManager();
 
-	let session: SolveSession | null = null;
-	// Reactive on assignment: `isSolving` is first read before the driver exists, and a plain
-	// variable would leave that read, and the solving indicator, subscribed to nothing for good.
-	let driver = $state.raw<PreviewSolveDriver | null>(null);
+	// Reactive on assignment: the page reads it before the first initialData builds it, and a plain
+	// variable would leave that read, and everything the page shows, subscribed to nothing for good.
+	let session = $state.raw<SolveSession | null>(null);
+	let driver: PreviewSolveDriver | null = null;
 	let initialized = false;
 	let initGeneration = 0;
-	let unsubscribeSession: (() => void) | null = null;
-
-	// The Solve Session is framework-free, so its getters are inert on their own. This counter
-	// is bumped on every session notification and read by the getters below — that's what makes
-	// `values`/`displayMeshes` re-render. useSolveSession does the same via $effect at init, but
-	// this session is built lazily on the first initialData, so the subscription is wired by
-	// hand instead.
-	let sessionVersion = $state(0);
 
 	const reporter: SolveReporter = {
 		report: (result) => session?.report(result),
@@ -85,10 +69,14 @@ export function usePreviewState(getSessionId: () => string, source?: SchemaSourc
 				() => reporter,
 				() => (state.schema ? valuelessInputIds(state.schema) : NO_INPUTS)
 			);
-			session = createSolveSession({ schema, scopeKey: getSessionId(), driver });
-			unsubscribeSession = session.subscribe(() => {
-				sessionVersion += 1;
-			});
+			session = reactiveSession(
+				createSolveSession({
+					schema,
+					scopeKey: getSessionId(),
+					driver,
+					adjustValues: hiddenInputDefaults
+				})
+			);
 		}
 		return session;
 	}
@@ -124,23 +112,6 @@ export function usePreviewState(getSessionId: () => string, source?: SchemaSourc
 		coreHandleMetadataUpdated(state, depsFor(), m);
 	const onParametersAdded = (m: Parameters<typeof coreHandleParametersAdded>[2]) =>
 		coreHandleParametersAdded(state, depsFor(), m);
-
-	function handleValueChange(paramId: string, value: SupportedTypes, forceSolve?: boolean) {
-		session?.setValue(paramId, value, forceSolve);
-	}
-
-	function handleCalculate() {
-		session?.solve();
-	}
-
-	/**
-	 * Preset/external values were applied to the live values map by the host; re-run the solve
-	 * (auto mode) or mark pending (manual). loadValues({}) merges nothing new but applies the
-	 * instanceSolve gating — same outcome as the old "send current values or set pending".
-	 */
-	function handleLoadValues() {
-		session?.loadValues({});
-	}
 
 	function syncParameters() {
 		clearSyncNeeded(state);
@@ -188,8 +159,6 @@ export function usePreviewState(getSessionId: () => string, source?: SchemaSourc
 		schemaSource.off('parametersAdded', onParametersAdded);
 		driver?.dispose();
 		driver = null;
-		unsubscribeSession?.();
-		unsubscribeSession = null;
 		session?.dispose();
 		session = null;
 	}
@@ -198,72 +167,9 @@ export function usePreviewState(getSessionId: () => string, source?: SchemaSourc
 		get state() {
 			return state;
 		},
-		// `void sessionVersion` registers the reactive dependency on the session's subscribe()
-		// notifications — without it these getters read correct values but never re-render.
-		/** Values map (inputs + reported outputs). Empty until the session is built. */
-		get values() {
-			void sessionVersion;
-			return session?.values ?? EMPTY_VALUES;
-		},
-		/** Display meshes from the latest solve. Empty until the session is built. */
-		get displayMeshes() {
-			void sessionVersion;
-			return session?.meshes ?? EMPTY_MESHES;
-		},
-		get isSolving() {
-			// No sessionVersion read here: the WebSocket driver's isSolving is backed by the
-			// socket store's own $state.
-			return driver?.isSolving ?? false;
-		},
-		get hasPendingChanges() {
-			void sessionVersion;
-			return session?.hasPendingChanges ?? false;
-		},
-		/** Error-level runtime messages from the last solve. */
-		get computeErrors() {
-			void sessionVersion;
-			return session?.computeErrors ?? EMPTY_MESSAGES;
-		},
-		/** Warning- and remark-level runtime messages from the last solve. */
-		get computeWarnings() {
-			void sessionVersion;
-			return session?.computeWarnings ?? EMPTY_MESSAGES;
-		},
-		/** The last solve's messages with level, source and `isGate`. */
-		get diagnostics() {
-			void sessionVersion;
-			return session?.diagnostics ?? EMPTY_DIAGNOSTICS;
-		},
-		/** A Message component refused the last solve: its outputs were withheld on purpose. */
-		get blocked() {
-			void sessionVersion;
-			return session?.blocked ?? false;
-		},
-		/** The last solve's messages are waiting on the user; its result is held until then. */
-		get awaitingAck() {
-			void sessionVersion;
-			return session?.awaitingAck ?? false;
-		},
-		/** Releases the held result. No-op when nothing is held. */
-		acknowledge() {
-			session?.acknowledge();
-		},
-		/** Drops the held result, keeping what the viewer shows. No-op when nothing is held. */
-		discard() {
-			session?.discard();
-		},
-		/** What the running solve has said so far over the live channel. */
-		get live() {
-			void sessionVersion;
-			return session?.live ?? EMPTY_LIVE_SOLVE;
-		},
-		get phase(): SolvePhase {
-			void sessionVersion;
-			return session?.phase ?? 'idle';
-		},
-		/** Asks Grasshopper to abort the running solution (cooperative, next component boundary). */
-		abort() {
-			session?.abort();
+		/** Null until the first initialData. Its fields read reactively. */
+		get session() {
+			return session;
 		},
 		get connected() {
 			return schemaSource.connected;
@@ -271,9 +177,6 @@ export function usePreviewState(getSessionId: () => string, source?: SchemaSourc
 		get notification() {
 			return getNotification();
 		},
-		handleValueChange,
-		handleCalculate,
-		handleLoadValues,
 		syncParameters,
 		initialize,
 		cleanup

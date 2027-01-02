@@ -11,9 +11,9 @@ import {
 	setTextureAnisotropy
 } from '@selvajs/visualization/parse';
 import {
+	createSolveDisplay,
 	initThree,
 	LOOKS,
-	updateScene,
 	type CameraView,
 	type Look
 } from '@selvajs/visualization/render';
@@ -110,7 +110,7 @@ export function mountSolveViewer(
 	const canvas = document.createElement('canvas');
 	canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
 	container.append(canvas);
-	let look = toLook(options.look);
+	const look = toLook(options.look);
 	// No HDR: a view may not fetch, and the generated reflection environment lights it well enough.
 	const viewer = initThree(canvas, {
 		look,
@@ -121,33 +121,20 @@ export function mountSolveViewer(
 		}
 	});
 	let framed = false;
-	// The sun's shadow frustum and the lamps a look lights from both follow the drawn geometry.
-	const relight = () => {
-		viewer.updateShadowBounds();
-		viewer.syncEmissiveLights();
-		viewer.invalidate();
-	};
+	const display = createSolveDisplay(viewer, { look });
 	return {
 		async show(response) {
 			const objects = await getThreeObjectsFromComputeResponse(response as never, {
 				parsing: { material: viewer.getMaterialAppearance() }
 			});
-			updateScene(viewer.scene, objects, viewer.camera, viewer.controls, framed);
+			display.show(objects, { keepCamera: framed });
 			if (!framed && objects.length > 0 && options.camera) {
 				viewer.cameraController.setCameraView(options.camera);
 			}
 			framed ||= objects.length > 0;
-			// The parser built plain materials; a look that overrides them has to be applied again.
-			viewer.setLook(look, { deferEmissiveLights: true });
-			viewer.updateGridScale();
-			relight();
 			return objects.length;
 		},
-		setLook(next) {
-			look = next;
-			viewer.setLook(next);
-			relight();
-		},
+		setLook: (next) => display.setLook(next),
 		redraw: () => viewer.invalidate(),
 		fitToView: () => viewer.fitToView(),
 		dispose() {

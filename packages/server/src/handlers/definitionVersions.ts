@@ -18,9 +18,24 @@ import {
 	parseParam,
 	readForm,
 	requireCaller,
-	requireUpload
+	requireUpload,
+	UploadVersionFields
 } from '../api/index.js';
-import type { ApiHandler, ApiRequest } from '../api/index.js';
+import type {
+	ApiHandler,
+	ApiRequest,
+	CheckVersionResponse,
+	InventoryReading,
+	InventoryReport,
+	PageResponse,
+	PluginRequirement,
+	UploadVersionResponse,
+	VersionChangesResponse,
+	VersionListItem,
+	VersionRef,
+	VersionResponse,
+	VersionScriptDiffResponse
+} from '../api/index.js';
 import { GuidSchema, MAX_CHANGE_NOTE_LENGTH } from '@selvajs/platform/definitions';
 import { requireEditableDefinition } from '../access/index.js';
 import {
@@ -36,9 +51,6 @@ import {
 	inventoryWarnings,
 	summarizeInventory,
 	type DocumentInventory,
-	type InventoryDiff,
-	type InventorySummary,
-	type InventoryWarning,
 	type SchemaDiff,
 	type UISchema
 } from '@selvajs/schemas';
@@ -54,7 +66,7 @@ import {
 } from '../definitions/index.js';
 import { definitionService } from './services.js';
 
-export const listVersions: ApiHandler = async (req) => {
+export const listVersions: ApiHandler<PageResponse<VersionListItem>> = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const { ctx } = requireCaller(req);
 
@@ -72,11 +84,6 @@ export const listVersions: ApiHandler = async (req) => {
 // ============================================================================
 // Upload, and its dry run
 // ============================================================================
-
-interface VersionRef {
-	id: string;
-	versionNumber: number;
-}
 
 const refOf = (v: DefinitionVersion | null): VersionRef | null =>
 	v ? { id: v.id, versionNumber: v.versionNumber } : null;
@@ -108,35 +115,22 @@ function withDefaultsOf(schema: UISchema, base: UISchema): UISchema {
 // Inventory: what the file holds beyond its form
 // ============================================================================
 
-/**
- * The inventory side of a check, upload or compare. `null` when the newer file has none (a
- * server or plugin that predates it). `diff` is null without a base, or when `missing` says the
- * base has no inventory yet.
- */
-interface InventoryReport {
-	summary: InventorySummary;
-	warnings: InventoryWarning[];
-	/** Each plugin the file was saved with, beside what the server had loaded when it read the file. */
-	plugins: PluginRequirement[];
-	/** The Selva plugin version on the server that read the file. */
-	extractedWith: string;
-	diff: InventoryDiff | null;
-	missing: 'base' | null;
-}
-
-interface PluginRequirement {
-	name: string;
-	version: string;
-	/** Null when the server had not loaded it. */
-	serverVersion: string | null;
-}
-
 function pluginRequirements(inventory: DocumentInventory): PluginRequirement[] {
 	return inventory.libraries
 		.filter((l) => !l.core)
 		.map((l) => ({ name: l.name, version: l.version, serverVersion: l.serverVersion ?? null }));
 }
 
+function inventoryReading(inventory: DocumentInventory): InventoryReading {
+	return {
+		summary: summarizeInventory(inventory),
+		warnings: inventoryWarnings(inventory),
+		plugins: pluginRequirements(inventory),
+		extractedWith: inventory.extractedWith
+	};
+}
+
+/** Null when the newer file has no inventory: a server or plugin that predates it. */
 function inventoryReport(
 	inventory: DocumentInventory | null | undefined,
 	schema: UISchema | undefined,
@@ -145,10 +139,7 @@ function inventoryReport(
 	if (!inventory) return null;
 	const formIds = [...(schema?.inputs ?? []), ...(base?.schema?.inputs ?? [])].map((i) => i.id);
 	return {
-		summary: summarizeInventory(inventory),
-		warnings: inventoryWarnings(inventory),
-		plugins: pluginRequirements(inventory),
-		extractedWith: inventory.extractedWith,
+		...inventoryReading(inventory),
 		diff: base?.inventory ? diffInventories(base.inventory, inventory, { formIds }) : null,
 		missing: base && !base.inventory ? 'base' : null
 	};
@@ -198,7 +189,7 @@ async function loadBase(
  * on. Extraction is the validity gate: a file without a usable schema throws before any write.
  */
 async function readVersionUpload(req: ApiRequest, guid: string) {
-	const form = await readForm(req.request);
+	const form = await readForm(req.request, UploadVersionFields);
 	const { file, extension } = requireUpload(form, 'file', {
 		maxBytes: req.deps.uploadLimits.maxDefinitionFileSize,
 		extensions: GH_EXTENSIONS,
@@ -241,7 +232,7 @@ async function readVersionUpload(req: ApiRequest, guid: string) {
  * What uploading this file would change, without uploading it: the same checks as an upload,
  * then a diff against the version it would follow. Writes nothing.
  */
-export const checkVersion: ApiHandler = async (req) => {
+export const checkVersion: ApiHandler<CheckVersionResponse> = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const { ctx, record, schema, inventory, defaultsPending } = await readVersionUpload(req, guid);
 	const base = await loadBase(req, ctx, record);
@@ -261,7 +252,7 @@ export const checkVersion: ApiHandler = async (req) => {
 };
 
 /** Upload a new version. Advances `draft`; `live` is unchanged until publish. */
-export const uploadVersion: ApiHandler = async (req) => {
+export const uploadVersion: ApiHandler<UploadVersionResponse> = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const upload = await readVersionUpload(req, guid);
 	const { ctx, record, file, extension, data, schema, inventory, changeNote } = upload;
@@ -297,7 +288,7 @@ export const uploadVersion: ApiHandler = async (req) => {
  * What a version changed, from what was cached at upload. `?against=` names the version to
  * compare with; without it, the one numbered just before. The first version has no base.
  */
-export const getVersionChanges: ApiHandler = async (req) => {
+export const getVersionChanges: ApiHandler<VersionChangesResponse> = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const versionId = parseParam(req.params.versionId, GuidSchema, 'version ID');
 	const { ctx } = requireCaller(req);
@@ -366,7 +357,7 @@ async function readStoredFile(req: ApiRequest, version: DefinitionVersion): Prom
  * Re-reads a stored version's inventory through Compute: for a version uploaded before
  * inventories existed, and to clear "needs plugin" once the plugin is installed.
  */
-export const refreshVersionInventory: ApiHandler = async (req) => {
+export const refreshVersionInventory: ApiHandler<InventoryReading> = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const versionId = parseParam(req.params.versionId, GuidSchema, 'version ID');
 	const { ctx, version, server } = await loadEditableVersion(req, guid, versionId);
@@ -379,16 +370,9 @@ export const refreshVersionInventory: ApiHandler = async (req) => {
 			'This Compute server cannot build an inventory. Update the server and its Selva plugin.'
 		);
 	}
-	const summary = summarizeInventory(inventory);
-	await req.deps.definitionMeta.setVersionInventory(ctx, version.id, inventory, summary);
-	return {
-		body: {
-			summary,
-			warnings: inventoryWarnings(inventory),
-			plugins: pluginRequirements(inventory),
-			extractedWith: inventory.extractedWith
-		}
-	};
+	const reading = inventoryReading(inventory);
+	await req.deps.definitionMeta.setVersionInventory(ctx, version.id, inventory, reading.summary);
+	return { body: reading };
 };
 
 /**
@@ -396,7 +380,7 @@ export const refreshVersionInventory: ApiHandler = async (req) => {
  * them. Read from the stored files through Compute on each call and never kept: the inventory
  * holds fingerprints only, so the code lives in one place, the `.gh`.
  */
-export const getVersionScriptDiff: ApiHandler = async (req) => {
+export const getVersionScriptDiff: ApiHandler<VersionScriptDiffResponse> = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const versionId = parseParam(req.params.versionId, GuidSchema, 'version ID');
 	const scriptId = parseParam(req.params.scriptId, GuidSchema, 'script ID');
@@ -428,7 +412,7 @@ export const getVersionScriptDiff: ApiHandler = async (req) => {
  * Version metadata. `schema` and `inventory` are excluded (`/schema` and `/changes` serve them),
  * so a version read never carries a several-hundred-KB blob.
  */
-export const getVersion: ApiHandler = async (req) => {
+export const getVersion: ApiHandler<VersionResponse> = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const versionId = parseParam(req.params.versionId, GuidSchema, 'version ID');
 	const { ctx } = requireCaller(req);
@@ -459,7 +443,7 @@ export const deleteVersion: ApiHandler = async (req) => {
  * Schemas belong to a version, so this is the canonical location;
  * `/definitions/{guid}/schema` is an alias for the live one.
  */
-export const getVersionSchema: ApiHandler = async (req) => {
+export const getVersionSchema: ApiHandler<UISchema> = async (req) => {
 	const guid = parseParam(req.params.guid, GuidSchema, 'GUID');
 	const versionId = parseParam(req.params.versionId, GuidSchema, 'version ID');
 	const { ctx } = requireCaller(req);

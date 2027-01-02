@@ -31,7 +31,9 @@
 		"dev": "tsc --watch",
 		"type-check": "tsc --noEmit",
 		"test": "vitest run",
-		"test:watch": "vitest"
+		"test:watch": "vitest",
+		"lint": "eslint .",
+		"lint:types": "eslint . --config eslint.typed.config.js"
 	},
 	"dependencies": {
 		"@selvajs/platform": "workspace:*"

@@ -26,13 +26,22 @@ export function describeInputs(schema: UISchema): DescribedInput[] {
 
 function optionsOf(item?: InputLayoutItem): Record<string, string | undefined> | undefined {
 	if (!item) return undefined;
-	if (item.widgetType === 'dropdown') return item.config?.options;
-	if (item.widgetType === 'dynamicValueList') return item.config?.defaultOptions;
-	return undefined;
-}
-
-function unitOf(item?: InputLayoutItem): string | undefined {
-	return item?.widgetType === 'number' ? item.config?.unit || undefined : undefined;
+	switch (item.widgetType) {
+		case 'dropdown':
+			return item.config?.options;
+		case 'dynamicValueList':
+			return item.config?.defaultOptions;
+		case 'number':
+		case 'text':
+		case 'checkbox':
+		case 'file':
+		case 'color':
+			return undefined;
+		default: {
+			const _unhandled: never = item;
+			return undefined;
+		}
+	}
 }
 
 // ============================================================================
@@ -83,6 +92,53 @@ function structureText({ inputStructure, atMost }: SchemaInput): string {
 	return atMost && atMost < NO_LIMIT ? `, takes a list of up to ${atMost}` : ', takes a list';
 }
 
+function optionNames(options: Record<string, string | undefined>): string {
+	return Object.keys(options)
+		.map((name) => `"${name}"`)
+		.join(', ');
+}
+
+/** What the input's widget adds to its line: limits, unit, options. */
+function widgetText(item: InputLayoutItem, filledBy: (id: string) => string[]): string {
+	switch (item.widgetType) {
+		case 'number': {
+			const { minimum, maximum, stepSize, unit } = item.config ?? {};
+			const range =
+				minimum !== undefined || maximum !== undefined
+					? `, ${minimum ?? '…'} to ${maximum ?? '…'}`
+					: '';
+			const step = stepSize !== undefined ? `, step ${stepSize}` : '';
+			return range + step + (unit ? `, in ${unit}` : '');
+		}
+		case 'text':
+			return item.config?.maxLength ? `, at most ${item.config.maxLength} characters` : '';
+		case 'checkbox':
+			return item.config?.displayAs === 'button' ? ', a button: true runs it once' : '';
+		case 'dropdown': {
+			const options = optionsOf(item);
+			return options ? `, one of: ${optionNames(options)}` : '';
+		}
+		case 'dynamicValueList': {
+			const sources = filledBy(item.paramId);
+			const options = optionsOf(item);
+			return (
+				', its options are computed in the solve' +
+				(sources.length ? ` by ${sources.map((s) => `"${s}"`).join(', ')}` : '') +
+				' and can change with other inputs; selva_solve lists them' +
+				(options && Object.keys(options).length ? `; before a solve: ${optionNames(options)}` : '')
+			);
+		}
+		case 'file':
+		case 'color':
+			return '';
+		default: {
+			// A schema from a newer version: the line still names the input and its type.
+			const _unhandled: never = item;
+			return '';
+		}
+	}
+}
+
 function inputLine(
 	{ input, item, label }: DescribedInput,
 	labelOf: (id: string) => string,
@@ -90,40 +146,7 @@ function inputLine(
 ): string {
 	const parts = [`- "${label}" (id ${input.id}): ${input.paramType}`];
 	parts.push(structureText(input));
-	if (item?.widgetType === 'number') {
-		const { minimum, maximum, stepSize } = item.config ?? {};
-		if (minimum !== undefined || maximum !== undefined)
-			parts.push(`, ${minimum ?? '…'} to ${maximum ?? '…'}`);
-		if (stepSize !== undefined) parts.push(`, step ${stepSize}`);
-	}
-	const unit = unitOf(item);
-	if (unit) parts.push(`, in ${unit}`);
-	if (item?.widgetType === 'text' && item.config?.maxLength) {
-		parts.push(`, at most ${item.config.maxLength} characters`);
-	}
-	if (item?.widgetType === 'checkbox' && item.config?.displayAs === 'button') {
-		parts.push(', a button: true runs it once');
-	}
-	const options = optionsOf(item);
-	if (item?.widgetType === 'dynamicValueList') {
-		const sources = filledBy(input.id);
-		parts.push(
-			', its options are computed in the solve' +
-				(sources.length ? ` by ${sources.map((s) => `"${s}"`).join(', ')}` : '') +
-				' and can change with other inputs; selva_solve lists them'
-		);
-		if (options && Object.keys(options).length)
-			parts.push(
-				`; before a solve: ${Object.keys(options)
-					.map((k) => `"${k}"`)
-					.join(', ')}`
-			);
-	} else if (options)
-		parts.push(
-			`, one of: ${Object.keys(options)
-				.map((k) => `"${k}"`)
-				.join(', ')}`
-		);
+	if (item) parts.push(widgetText(item, filledBy));
 	if (input.default !== undefined) parts.push(`, default ${JSON.stringify(input.default)}`);
 	const condition = conditionText(item?.visibilityCondition, labelOf);
 	if (condition) parts.push(`, ${condition}`);
@@ -288,23 +311,44 @@ export function viewInputs(
 		}
 		// A control holds one value, so solving from the view would send the rest away.
 		if (Array.isArray(value)) continue;
-		if (input.paramType === 'number' || input.paramType === 'integer') {
-			const config = item?.widgetType === 'number' ? item.config : undefined;
-			inputs.push({
-				name: label,
-				kind: 'number',
-				value,
-				min: config?.minimum,
-				max: config?.maximum,
-				step: config?.stepSize ?? (input.paramType === 'integer' ? 1 : undefined),
-				unit: config?.unit || undefined,
-				description
-			});
-		} else if (input.paramType === 'boolean') {
-			if (item?.widgetType === 'checkbox' && item.config?.displayAs === 'button') continue;
-			inputs.push({ name: label, kind: 'boolean', value: value === true, description });
-		} else if (input.paramType === 'text') {
-			inputs.push({ name: label, kind: 'text', value, description });
+		switch (input.paramType) {
+			case 'number':
+			case 'integer': {
+				const config = item?.widgetType === 'number' ? item.config : undefined;
+				inputs.push({
+					name: label,
+					kind: 'number',
+					value,
+					min: config?.minimum,
+					max: config?.maximum,
+					step: config?.stepSize ?? (input.paramType === 'integer' ? 1 : undefined),
+					unit: config?.unit || undefined,
+					description
+				});
+				break;
+			}
+			case 'boolean':
+				if (item?.widgetType === 'checkbox' && item.config?.displayAs === 'button') break;
+				inputs.push({ name: label, kind: 'boolean', value: value === true, description });
+				break;
+			case 'text':
+				inputs.push({ name: label, kind: 'text', value, description });
+				break;
+			// A list without options has nothing to choose from.
+			case 'valueList':
+			case 'dynamicValueList':
+			case 'file':
+			case 'color':
+			case 'generic':
+			case 'geometry':
+			case 'point':
+			case 'line':
+			case 'plane':
+				break;
+			default: {
+				// A type from a newer schema gets no control.
+				const _unhandled: never = input.paramType;
+			}
 		}
 	}
 	return inputs;

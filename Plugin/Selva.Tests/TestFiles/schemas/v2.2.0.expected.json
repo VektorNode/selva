@@ -1,0 +1,56 @@
+{
+	"id": "fixture-v220",
+	"name": "Fixture v2.2.0",
+	"tags": [],
+	"created": "2025-01-01T00:00:00Z",
+	"lastModified": "2025-01-01T00:00:00Z",
+	"instanceSolve": true,
+	"inputs": [
+		{
+			"id": "aaaaaaaa-0000-0000-0000-000000000001",
+			"nickname": "Width",
+			"paramType": "number",
+			"geometryTypes": []
+		},
+		{
+			"id": "aaaaaaaa-0000-0000-0000-000000000002",
+			"nickname": "Material Color",
+			"paramType": "color",
+			"geometryTypes": []
+		}
+	],
+	"outputs": [],
+	"layout": {
+		"type": "flat",
+		"groups": [
+			{
+				"id": "g1",
+				"label": "Settings",
+				"order": 0,
+				"collapsed": false,
+				"columns": 1,
+				"items": [
+					{
+						"type": "input",
+						"widgetType": "number",
+						"id": "item1",
+						"paramId": "aaaaaaaa-0000-0000-0000-000000000001",
+						"order": 0,
+						"span": 1,
+						"visible": true
+					},
+					{
+						"type": "input",
+						"widgetType": "color",
+						"id": "item2",
+						"paramId": "aaaaaaaa-0000-0000-0000-000000000002",
+						"order": 0,
+						"span": 1,
+						"visible": true
+					}
+				]
+			}
+		],
+		"gap": 16
+	}
+}

@@ -6,7 +6,27 @@
 	"constants": {
 		"acceptedFileFormats": [".3dm", ".stp", ".step", ".fbx", ".obj", ".dxf", ".stl"],
 		"maxTags": 5,
-		"maxCategoryLength": 40
+		"maxCategoryLength": 40,
+		"//_PARAM_TYPE_TRAITS": "One row per ParamType. defaultWidget: the widget an input gets when it is placed; the geometry types have none of their own, so they carry 'text', which every plugin version reads back. holdsValue: false for geometry picked in the Rhino viewport, which stays on the Grasshopper param: the page never sends it and the plugin never reports it back. resendUnchanged: true where sending the same value again still counts as a change.",
+		"paramTypeTraits": {
+			"number": { "defaultWidget": "number", "holdsValue": true, "resendUnchanged": false },
+			"integer": { "defaultWidget": "number", "holdsValue": true, "resendUnchanged": false },
+			"boolean": { "defaultWidget": "checkbox", "holdsValue": true, "resendUnchanged": false },
+			"text": { "defaultWidget": "text", "holdsValue": true, "resendUnchanged": false },
+			"valueList": { "defaultWidget": "dropdown", "holdsValue": true, "resendUnchanged": false },
+			"dynamicValueList": {
+				"defaultWidget": "dynamicValueList",
+				"holdsValue": true,
+				"resendUnchanged": true
+			},
+			"file": { "defaultWidget": "file", "holdsValue": true, "resendUnchanged": true },
+			"color": { "defaultWidget": "color", "holdsValue": true, "resendUnchanged": false },
+			"generic": { "defaultWidget": "text", "holdsValue": true, "resendUnchanged": false },
+			"geometry": { "defaultWidget": "text", "holdsValue": false, "resendUnchanged": false },
+			"point": { "defaultWidget": "text", "holdsValue": false, "resendUnchanged": false },
+			"line": { "defaultWidget": "text", "holdsValue": false, "resendUnchanged": false },
+			"plane": { "defaultWidget": "text", "holdsValue": false, "resendUnchanged": false }
+		}
 	},
 	"definitions": {
 		"//_PRIMITIVES": "--- PRIMITIVES ---",
@@ -238,7 +258,7 @@
 				"optionMedia": {
 					"type": "object",
 					"additionalProperties": { "$ref": "#/definitions/OptionMedia" },
-					"description": "Icon and thumbnail per option, keyed by option name. Grasshopper owns options; this map is the author's and survives a re-sync."
+					"description": "Icon and thumbnail per option, keyed by option name. Grasshopper owns options; this map is the author's and survives a re-sync. Names without an entry show text only."
 				}
 			},
 			"required": ["options"],
@@ -777,7 +797,7 @@
 				"atMost": {
 					"type": "integer",
 					"minimum": 1,
-					"description": "The most values the param takes, re-read from it like inputStructure; 2147483647 is no limit. Absent on a schema saved before 2.24.0, except on its geometry, point, line and plane inputs, which carry it since 2.22.0."
+					"description": "The most values the param takes, re-read from it like inputStructure; 2147483647 is no limit. Absent on a schema saved before 2.24.0, except on its geometry, point, line and plane inputs, which carry it since 2.22.0. Absent on one of those, a host takes any number of values."
 				}
 			},
 			"required": ["id", "nickname", "paramType"],
@@ -925,7 +945,7 @@
 					"type": "string",
 					"pattern": "^\\d+\\.\\d+\\.\\d+$",
 					"default": "2.24.0",
-					"description": "Semantic version of the schema format (MAJOR.MINOR.PATCH)"
+					"description": "Semantic version of the schema format (MAJOR.MINOR.PATCH). Required, because Selva compares it with its own to decide whether a stored schema has to be read from the .gh again."
 				},
 				"minPluginVersion": {
 					"type": "string",

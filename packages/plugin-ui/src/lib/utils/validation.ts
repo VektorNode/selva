@@ -228,67 +228,75 @@ export function validateDynamicValueListOutputs(schema: UISchema): DynamicValueL
 	return issues;
 }
 
+const EQUALITY_OPERATORS = [
+	{ value: 'equals', label: 'equals' },
+	{ value: 'notEquals', label: 'not equals' }
+];
+
+const ALL_OPERATORS = [
+	...EQUALITY_OPERATORS,
+	{ value: 'greaterThan', label: '>' },
+	{ value: 'lessThan', label: '<' },
+	{ value: 'greaterThanOrEqual', label: '>=' },
+	{ value: 'lessThanOrEqual', label: '<=' },
+	{ value: 'in', label: 'in' },
+	{ value: 'notIn', label: 'not in' },
+	{ value: 'between', label: 'between' }
+];
+
 export function getOperatorsForType(paramType?: ParamType): { value: string; label: string }[] {
-	const baseOperators = [
-		{ value: 'equals', label: 'equals' },
-		{ value: 'notEquals', label: 'not equals' }
-	];
+	switch (paramType) {
+		case 'number':
+		case 'integer':
+			return [
+				...EQUALITY_OPERATORS,
+				{ value: 'greaterThan', label: '>' },
+				{ value: 'lessThan', label: '<' },
+				{ value: 'greaterThanOrEqual', label: '>=' },
+				{ value: 'lessThanOrEqual', label: '<=' },
+				{ value: 'between', label: 'between' }
+			];
 
-	if (paramType === 'number' || paramType === 'integer') {
-		return [
-			...baseOperators,
-			{ value: 'greaterThan', label: '>' },
-			{ value: 'lessThan', label: '<' },
-			{ value: 'greaterThanOrEqual', label: '>=' },
-			{ value: 'lessThanOrEqual', label: '<=' },
-			{ value: 'between', label: 'between' }
-		];
+		case 'valueList':
+		case 'dynamicValueList':
+			return [
+				...EQUALITY_OPERATORS,
+				{ value: 'in', label: 'in' },
+				{ value: 'notIn', label: 'not in' },
+				{ value: 'contains', label: 'contains' },
+				{ value: 'containsAny', label: 'contains any of' },
+				{ value: 'isEmpty', label: 'is empty' },
+				{ value: 'isNotEmpty', label: 'is not empty' }
+			];
+
+		case 'text':
+			return [
+				...EQUALITY_OPERATORS,
+				{ value: 'in', label: 'in' },
+				{ value: 'notIn', label: 'not in' },
+				{ value: 'matches', label: 'matches (regex)' }
+			];
+
+		case 'boolean':
+			return EQUALITY_OPERATORS;
+
+		// The form holds no value for a geometry input, so a rule has nothing to compare.
+		case 'geometry':
+		case 'point':
+		case 'line':
+		case 'plane':
+			return [];
+
+		case 'file':
+		case 'color':
+		case 'generic':
+		case undefined:
+			return ALL_OPERATORS;
+
+		default: {
+			// A newer plugin can report a type this build doesn't know.
+			const _unhandled: never = paramType;
+			return ALL_OPERATORS;
+		}
 	}
-
-	if (paramType === 'valueList' || paramType === 'dynamicValueList') {
-		return [
-			...baseOperators,
-			{ value: 'in', label: 'in' },
-			{ value: 'notIn', label: 'not in' },
-			{ value: 'contains', label: 'contains' },
-			{ value: 'containsAny', label: 'contains any of' },
-			{ value: 'isEmpty', label: 'is empty' },
-			{ value: 'isNotEmpty', label: 'is not empty' }
-		];
-	}
-
-	if (paramType === 'text') {
-		return [
-			...baseOperators,
-			{ value: 'in', label: 'in' },
-			{ value: 'notIn', label: 'not in' },
-			{ value: 'matches', label: 'matches (regex)' }
-		];
-	}
-
-	if (paramType === 'boolean') {
-		return baseOperators;
-	}
-
-	// The form holds no value for a geometry input, so a rule has nothing to compare.
-	if (
-		paramType === 'geometry' ||
-		paramType === 'point' ||
-		paramType === 'line' ||
-		paramType === 'plane'
-	) {
-		return [];
-	}
-
-	// Fallback for unrecognized/generic types: offer every operator.
-	return [
-		...baseOperators,
-		{ value: 'greaterThan', label: '>' },
-		{ value: 'lessThan', label: '<' },
-		{ value: 'greaterThanOrEqual', label: '>=' },
-		{ value: 'lessThanOrEqual', label: '<=' },
-		{ value: 'in', label: 'in' },
-		{ value: 'notIn', label: 'not in' },
-		{ value: 'between', label: 'between' }
-	];
 }

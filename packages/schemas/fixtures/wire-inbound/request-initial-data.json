@@ -1,0 +1,5 @@
+{
+	"type": "requestInitialData",
+	"sessionId": "session-fixture",
+	"schemaOnly": true
+}

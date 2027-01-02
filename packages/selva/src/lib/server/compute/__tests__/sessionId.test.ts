@@ -4,7 +4,7 @@ const env = vi.hoisted((): Record<string, string | undefined> => ({}));
 vi.mock('#lib/server/env.js', () => ({ env }));
 
 import { computeSessionId, solveSessionId } from '../sessionId.server';
-import type { SolveAccess } from '../solve.server';
+import type { SolveAccess } from '../solveTarget.server';
 
 beforeEach(() => {
 	env.SELVA_HMAC_KEY = 'test-secret-that-is-at-least-32-chars-long';

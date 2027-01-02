@@ -2,7 +2,7 @@
 	import { inventoryWarningText, type InventoryWarning } from '@selvajs/schemas';
 	import { Button } from '@selvajs/ui';
 	import { TriangleAlert, Plus, Minus, PenLine, Code } from '@lucide/svelte';
-	import type { InventoryReport } from './inventory.js';
+	import type { InventoryReport } from '@selvajs/server/api';
 	import ScriptDiff from './ScriptDiff.svelte';
 
 	interface Props {

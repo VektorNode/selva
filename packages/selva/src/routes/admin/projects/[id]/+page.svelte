@@ -19,6 +19,7 @@
 	import type { GrantRow, OrgOption, UserOption, DefinitionRow } from './+page.server';
 	import type { Project } from '@selvajs/platform';
 	import { primaryLabel, emailSubtitle } from '#lib/user-display.js';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface PageData {
 		project: Project;
@@ -53,6 +54,9 @@
 		descriptionInput = data.project.description ?? '';
 	});
 
+	const failure = (status: number | null) =>
+		status === null ? 'Could not reach the server.' : `HTTP ${status}`;
+
 	async function saveSettings() {
 		if (!nameInput.trim()) {
 			toast.error('Name is required');
@@ -60,22 +64,17 @@
 		}
 		savingSettings = true;
 		try {
-			const res = await fetch(`/api/admin/projects/${data.project.id}`, {
+			const res = await apiRequest(`/api/admin/projects/${data.project.id}`, {
 				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					name: nameInput.trim(),
-					description: descriptionInput.trim() || null
-				})
+				body: { name: nameInput.trim(), description: descriptionInput.trim() || null },
+				fallback: failure
 			});
 			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				throw new Error(body.message ?? `HTTP ${res.status}`);
+				toast.error(res.message);
+				return;
 			}
 			toast.success('Saved');
 			await refreshAll();
-		} catch (err) {
-			toast.error((err as Error).message);
 		} finally {
 			savingSettings = false;
 		}
@@ -83,19 +82,18 @@
 
 	async function deleteProject() {
 		deleting = true;
-		try {
-			const res = await fetch(`/api/admin/projects/${data.project.id}`, { method: 'DELETE' });
-			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				throw new Error(body.message ?? `HTTP ${res.status}`);
-			}
-			toast.success('Project deleted');
-			confirmingDelete = false;
-			goto(parent.href);
-		} catch (err) {
-			toast.error((err as Error).message);
+		const res = await apiRequest(`/api/admin/projects/${data.project.id}`, {
+			method: 'DELETE',
+			fallback: failure
+		});
+		if (!res.ok) {
+			toast.error(res.message);
 			deleting = false;
+			return;
 		}
+		toast.success('Project deleted');
+		confirmingDelete = false;
+		goto(parent.href);
 	}
 
 	// ============================================================================
@@ -136,22 +134,20 @@
 		}
 		addingGrant = true;
 		try {
-			const res = await fetch(`/api/admin/projects/${data.project.id}/grants`, {
+			const res = await apiRequest(`/api/admin/projects/${data.project.id}/grants`, {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ granteeType, granteeId, canSolve: canSolveNew })
+				body: { granteeType, granteeId, canSolve: canSolveNew },
+				fallback: failure
 			});
 			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				throw new Error(body.message ?? `HTTP ${res.status}`);
+				toast.error(res.message);
+				return;
 			}
 			toast.success('Access given');
 			showAddGrant = false;
 			granteeId = '';
 			canSolveNew = true;
 			await refreshAll();
-		} catch (err) {
-			toast.error((err as Error).message);
 		} finally {
 			addingGrant = false;
 		}
@@ -160,17 +156,16 @@
 	async function revokeGrant(grantId: string) {
 		revokingId = grantId;
 		try {
-			const res = await fetch(`/api/admin/projects/${data.project.id}/grants/${grantId}`, {
-				method: 'DELETE'
+			const res = await apiRequest(`/api/admin/projects/${data.project.id}/grants/${grantId}`, {
+				method: 'DELETE',
+				fallback: failure
 			});
 			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				throw new Error(body.message ?? `HTTP ${res.status}`);
+				toast.error(res.message);
+				return;
 			}
 			toast.success('Access removed');
 			await refreshAll();
-		} catch (err) {
-			toast.error((err as Error).message);
 		} finally {
 			revokingId = null;
 		}

@@ -26,6 +26,7 @@
 	import McpConnectCard from '#lib/components/McpConnectCard.svelte';
 	import type { PageData } from './$types';
 	import type { RosterRow } from './+page.server';
+	import { apiRequest } from '#lib/api-client.js';
 
 	let { data }: { data: PageData } = $props();
 
@@ -55,31 +56,28 @@
 		if (!data.orgId) return;
 		creating = true;
 		try {
-			const res = await fetch(`/api/v1/orgs/${data.orgId}/tokens`, {
+			const res = await apiRequest<{ secret: string }>(`/api/v1/orgs/${data.orgId}/tokens`, {
 				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({
+				body: {
 					name,
 					scopes: ACCESS_PRESETS[access].scopes,
 					expiresInDays: Number(lifetime)
-				})
+				},
+				fallback: 'Failed to create the token'
 			});
-			const body = await res.json().catch(() => ({}));
-			if (body.code === 'SIGN_IN_REQUIRED') {
-				await goto(`/login?reauth=1&redirectTo=${encodeURIComponent('/team/tokens')}`);
-				return;
-			}
 			if (!res.ok) {
-				toast.error(body.message || 'Failed to create the token');
+				if (res.code === 'SIGN_IN_REQUIRED') {
+					await goto(`/login?reauth=1&redirectTo=${encodeURIComponent('/team/tokens')}`);
+				} else {
+					toast.error(res.message);
+				}
 				return;
 			}
-			secret = body.secret;
+			secret = res.body.secret;
 			copied = false;
 			name = '';
 			access = data.presets[0] ?? 'read';
 			await refreshAll();
-		} catch {
-			toast.error('Failed to create the token');
 		} finally {
 			creating = false;
 		}
@@ -95,18 +93,16 @@
 		if (!data.orgId) return;
 		revokingId = token.id;
 		try {
-			const res = await fetch(`/api/v1/orgs/${data.orgId}/tokens/${token.id}`, {
-				method: 'DELETE'
+			const res = await apiRequest(`/api/v1/orgs/${data.orgId}/tokens/${token.id}`, {
+				method: 'DELETE',
+				fallback: 'Failed to revoke the token'
 			});
 			if (res.ok) {
 				toast.success('Token revoked');
 				await refreshAll();
 			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || 'Failed to revoke the token');
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Failed to revoke the token');
 		} finally {
 			revokingId = null;
 			confirmingRevoke = null;

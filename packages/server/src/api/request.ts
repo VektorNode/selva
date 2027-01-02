@@ -14,6 +14,7 @@
 import type { AuthUser, RequestContext } from '@selvajs/platform';
 import type { ZodError, ZodType } from 'zod';
 import { apiError, ApiErrorCode } from './errors.js';
+import type { FormField } from './multipart.js';
 import type { ApiRequest } from './types.js';
 
 /**
@@ -150,6 +151,11 @@ export async function parseBody<T>(
 // Uploads
 // ============================================================================
 
+/** A form body of which only the declared fields can be read, so none stays undocumented. */
+export interface UploadForm<K extends string = string> {
+	get: (name: K) => FormDataEntryValue | null;
+}
+
 const parsedForms = new WeakMap<Request, Promise<FormData>>();
 
 /**
@@ -157,7 +163,14 @@ const parsedForms = new WeakMap<Request, Promise<FormData>>();
  * before the handler does, and a definition upload is too large to buffer twice.
  * On an idempotent route, `request.formData()` throws: the body is already used.
  * A conformance test keeps handlers off it.
+ *
+ * A handler passes its `fields` from `multipart.ts`; the types then refuse any other name.
  */
+export function readForm(request: Request): Promise<FormData>;
+export function readForm<F extends FormField>(
+	request: Request,
+	fields: readonly F[]
+): Promise<UploadForm<F['field']>>;
 export function readForm(request: Request): Promise<FormData> {
 	let form = parsedForms.get(request);
 	if (!form) {
@@ -182,9 +195,9 @@ export function readForm(request: Request): Promise<FormData> {
  * Caps are passed in rather than read here — they are deployment config, and a
  * package that resolved them would pin every host to one source of truth.
  */
-export function requireUpload(
-	form: FormData,
-	field: string,
+export function requireUpload<K extends string>(
+	form: UploadForm<K>,
+	field: NoInfer<K>,
 	{
 		maxBytes,
 		extensions,
@@ -227,9 +240,9 @@ export function requireUpload(
 }
 
 /** A multipart text field, trimmed and length-capped. Absent stays `undefined`. */
-export function formText(
-	form: FormData,
-	field: string,
+export function formText<K extends string>(
+	form: UploadForm<K>,
+	field: NoInfer<K>,
 	{ maxLength }: { maxLength?: number } = {}
 ): string | undefined {
 	const raw = form.get(field);

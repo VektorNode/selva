@@ -3,6 +3,7 @@
 	import { ImageUp, Trash2, Building2 } from '@lucide/svelte';
 	import { refreshAll } from '$app/navigation';
 	import type { OrgAssetKind } from '@selvajs/platform';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface Props {
 		orgId: string;
@@ -46,16 +47,17 @@
 		try {
 			const body = new FormData();
 			body.append('image', file);
-			const res = await fetch(endpoint, { method: 'POST', body });
+			const res = await apiRequest(endpoint, {
+				method: 'POST',
+				body,
+				fallback: (status) => (status ? `Upload failed (${status})` : 'Failed to upload')
+			});
 			if (res.ok) {
 				toast.success(`${title} updated`);
 				await refreshAll();
 			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || `Upload failed (${res.status})`);
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Failed to upload');
 		} finally {
 			busy = false;
 		}
@@ -64,16 +66,14 @@
 	async function remove() {
 		busy = true;
 		try {
-			const res = await fetch(endpoint, { method: 'DELETE' });
+			const res = await apiRequest(endpoint, { method: 'DELETE' });
 			if (res.ok) {
 				toast.success(`${title} removed`);
 				confirmingRemove = false;
 				await refreshAll();
 			} else {
-				toast.error(`Remove failed (${res.status})`);
+				toast.error(res.status ? `Remove failed (${res.status})` : 'Failed to remove');
 			}
-		} catch {
-			toast.error('Failed to remove');
 		} finally {
 			busy = false;
 		}

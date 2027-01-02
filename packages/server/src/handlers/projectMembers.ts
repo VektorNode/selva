@@ -21,7 +21,7 @@ import {
 	requireParams,
 	UpdateProjectMemberBodySchema
 } from '../api/index.js';
-import type { ApiHandler, ApiRequest } from '../api/index.js';
+import type { ApiHandler, ApiRequest, PageResponse, ProjectMemberListItem } from '../api/index.js';
 import {
 	SYSTEM_CONTEXT,
 	checkOwnerRemoval,
@@ -37,7 +37,7 @@ import {
 	refuseManagedMembership
 } from '../provisioning/index.js';
 
-export const listProjectMembers: ApiHandler = async (req) => {
+export const listProjectMembers: ApiHandler<PageResponse<ProjectMemberListItem>> = async (req) => {
 	const { id } = requireParams(req.params, 'id');
 	const { ctx } = requireCaller(req);
 	await requireCanManage(req, id, 'members');
@@ -62,7 +62,7 @@ export const listProjectMembers: ApiHandler = async (req) => {
 	});
 };
 
-export const addProjectMember: ApiHandler = async (req) => {
+export const addProjectMember: ApiHandler<ProjectMember> = async (req) => {
 	const { id } = requireParams(req.params, 'id');
 	const { ctx } = requireCaller(req);
 	await requireCanManage(req, id, 'members');

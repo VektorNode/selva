@@ -13,7 +13,9 @@
 	} from '@selvajs/ui';
 	import { Folders, Plus } from '@lucide/svelte';
 	import { goto, refreshAll } from '$app/navigation';
+	import type { Project } from '@selvajs/platform';
 	import type { PlatformProjectRow, OrgOption } from './+page.server';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface PageData {
 		projects: PlatformProjectRow[];
@@ -40,28 +42,26 @@
 		}
 		creating = true;
 		try {
-			const res = await fetch('/api/admin/projects', {
+			const res = await apiRequest<Project>('/api/admin/projects', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
+				body: {
 					name: newName.trim(),
 					description: newDescription.trim() || undefined,
 					orgId: newOrgId || undefined
-				})
+				},
+				fallback: (status) => (status ? `HTTP ${status}` : 'Could not reach the server.')
 			});
 			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				throw new Error(body.message ?? `HTTP ${res.status}`);
+				toast.error(res.message);
+				return;
 			}
-			const project = await res.json();
+			const project = res.body;
 			toast.success(`Created “${project.name}”`);
 			showCreate = false;
 			newName = '';
 			newDescription = '';
 			await refreshAll();
 			goto(`/admin/projects/${project.id}`);
-		} catch (err) {
-			toast.error((err as Error).message);
 		} finally {
 			creating = false;
 		}

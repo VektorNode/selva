@@ -63,7 +63,13 @@ that's what keeps the implementations swappable.
 
 Supabase's conformance suites need a live local stack (`npx supabase start`).
 Without one they skip with a single warning instead of failing per test; CI sets
-`SELVA_REQUIRE_SUPABASE=1` so a missing stack fails there.
+`SELVA_REQUIRE_SUPABASE=1` so a missing stack fails there. The org, project, definition,
+event-sink and stored-fields suites also run over an in-process Postgres
+(`store-conformance-pglite.test.ts`), so those never skip.
+
+`runStoredFieldsConformance` sets every field of every record and reads it back. Its fixtures
+are typed `Required<...>`: a new field doesn't compile until the fixture has it, and fails until
+each provider maps it.
 
 ## Exception: `@selvajs/cli`
 

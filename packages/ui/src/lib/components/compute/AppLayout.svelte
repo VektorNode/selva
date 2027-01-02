@@ -1,23 +1,25 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { UISchema, SupportedTypes, ParameterPreset } from '@selvajs/schemas';
-	import type { LiveSolveState, SolveSettlement } from '@selvajs/solve/client';
+	import type { UISchema, ParameterPreset } from '@selvajs/schemas';
+	import type { SolveSession } from '@selvajs/solve/client';
 	import type { ActionButton } from '../../types/actionButton';
 	import type { PresetLabels } from '../../types/presetLabels';
 	import { ChevronLeft, ChevronUp, Download, Ellipsis, Upload } from '@lucide/svelte';
 	import type { ThreeViewer } from '@selvajs/visualization/render';
 	import Viewer, { type ViewerConfig } from '../viewer/Viewer.svelte';
+	import { schemaViewerConfig } from '../viewer/viewer-config';
 	import CalculateButton from '../primitives/CalculateButton.svelte';
 	import SolvingIndicator from '../primitives/SolvingIndicator.svelte';
 	import TabLayout from '../preview/TabLayout.svelte';
 	import CollapsedPanelStrip from './CollapsedPanelStrip.svelte';
 	import * as Resizable from '#lib/components/primitives/resizable/index.js';
 	import * as DropdownMenu from '#lib/components/primitives/dropdown-menu/index.js';
-	import { Button } from '#lib';
+	import { Button } from '#lib/components/primitives/button/index.js';
 	import ParameterPresetManager from './ParameterPresetManager.svelte';
+	import { layoutSolve, type SolveProps } from '../../compute/layoutSolve.svelte';
 	import { runPanelAction } from '../../compute/run-panel-action';
 	import { getLocaleContext } from '../../i18n/localeContext.svelte';
-	import { buildVisibilityMap, isTabVisible, itemKey } from '../../schema/visibility-rules';
+	import { hiddenInputDefaults, isTabVisible } from '../../schema/visibility-rules';
 	import { DEFAULT_PRESET_LABELS } from '../../types/presetLabels';
 
 	const locale = getLocaleContext();
@@ -25,15 +27,18 @@
 
 	const COLLAPSED_WIDTH = 48;
 
-	interface Props {
+	interface Props extends SolveProps {
 		schema: UISchema;
+		/**
+		 * The solve this layout shows and drives, from `useSolveSession`. Null while the host has
+		 * none yet.
+		 */
+		session?: SolveSession | null;
 		/**
 		 * Whether to draw the 3D viewer. Each host reads its own switch: the plugin's preview
 		 * `viewerOptions.enableLocal`, a Rhino.Compute host `viewerOptions.enableRemote`.
 		 */
 		showViewer: boolean;
-		meshes?: any[];
-		isSolving: boolean;
 		/**
 		 * `createSolvingIndicator(...).show`, not `isSolving`: shows the action row's solve status,
 		 * which would otherwise flash on every sub-second solve.
@@ -41,30 +46,15 @@
 		showSolvingIndicator?: boolean;
 		/** `createSolvingIndicator(...).slow`: the solve status adds the step and Abort. */
 		solveIsSlow?: boolean;
-		/** The session's live channel: step and count for the slow state. */
-		live?: LiveSolveState;
-		/** Abort in that card. The host's `SolveMessages` should then take `progressShownByHost`. */
-		onabort?: () => void;
 		/** As passed to `createSolvingIndicator`. */
 		freezesDuringSolve?: boolean;
 		/** @deprecated Ignored: the solving status always sits in the action row. */
 		solvingIndicatorPlacement?: 'floating' | 'inline';
 		/** Rendered above the action row, for a host that keeps the solve's messages in the flow. */
 		solveMessages?: Snippet;
-		hasPendingChanges?: boolean;
-		hasNeverSolved?: boolean;
 		/** See `ComputeApp`'s `solveHold`. */
 		solveHold?: string;
 		isViewerFullscreen?: boolean;
-		oncalculate?: () => void;
-		/**
-		 * The result for the current inputs, solving if it must (`session.ensureSolved`). Needed
-		 * by `solvesFirst` actions; without it they run straight away.
-		 */
-		ensureSolved?: () => Promise<SolveSettlement>;
-		values: Record<string, unknown>;
-		onValueChange: (id: string, val: SupportedTypes, forceSolve?: boolean) => void | Promise<void>;
-		onLoadValues?: (values: Record<string, unknown>) => void | Promise<void>;
 		panelActions?: ActionButton[];
 		/** A visible button beside Calculate, for the host's one main commit action. */
 		primaryAction?: ActionButton;
@@ -80,24 +70,14 @@
 
 	let {
 		schema,
+		session,
 		showViewer: hasViewer,
-		meshes = [],
-		isSolving,
 		showSolvingIndicator = false,
 		solveIsSlow = false,
-		live,
-		onabort,
 		freezesDuringSolve = false,
 		solveMessages,
-		hasPendingChanges = false,
-		hasNeverSolved = false,
 		solveHold,
 		isViewerFullscreen = $bindable(false),
-		oncalculate = () => {},
-		ensureSolved,
-		values,
-		onValueChange,
-		onLoadValues,
 		panelActions = [],
 		primaryAction,
 		showSaveButton = true,
@@ -107,41 +87,31 @@
 		presetLabels,
 		viewerConfig = {},
 		logoUrl,
-		onViewerReady
+		onViewerReady,
+		...solveProps
 	}: Props = $props();
 
+	// `solveProps` is a live view of the props, read one field at a time.
+	// svelte-ignore state_referenced_locally
+	const solve = layoutSolve(() => session, solveProps);
+
 	const presetText = $derived({ ...DEFAULT_PRESET_LABELS, ...presetLabels });
+	const resolvedViewerConfig = $derived(schemaViewerConfig(schema?.viewerOptions, viewerConfig));
 	let presets = $state<ParameterPresetManager | null>(null);
 	let primaryActionRunning = $state(false);
 	const hasMenu = $derived(showSaveButton || showLoadButton || panelActions.length > 0);
-	const resultIsStale = $derived(hasPendingChanges || hasNeverSolved);
+	const resultIsStale = $derived(solve.hasPendingChanges || solve.hasNeverSolved);
 
 	const shownTabs = $derived(
 		schema.layout.type === 'tabbed'
-			? schema.layout.tabs.filter((tab) => isTabVisible(tab, values))
+			? schema.layout.tabs.filter((tab) => isTabVisible(tab, solve.values))
 			: []
 	);
-	// A hidden or disabled input still solves, so reset it to its default — otherwise the
-	// value the user last set while it was visible keeps feeding the definition. Lives here,
-	// not in TabLayout: a panel whose tabs all hide unmounts and would miss the reset.
+	// A session from `useSolveSession` already did this before it solved. This covers a host that
+	// passes its own `values`, and a rule that reads an output.
 	$effect(() => {
-		if (schema.layout.type !== 'tabbed') return;
-		const updates: Record<string, unknown> = {};
-		schema.layout.tabs.forEach((tab) =>
-			tab.groups.forEach((group) => {
-				const visibilityMap = buildVisibilityMap(group.items, values);
-				group.items.forEach((layoutItem) => {
-					if (layoutItem.type === 'linebreak') return;
-					const { visible, disabled, defaultValue } = visibilityMap[itemKey(layoutItem)];
-					const input = schema.inputs.find((i) => i.id === layoutItem.paramId);
-					if (!input || defaultValue === undefined) return;
-					if ((!visible || disabled) && values[input.id] !== defaultValue) {
-						updates[input.id] = defaultValue;
-					}
-				});
-			})
-		);
-		if (Object.keys(updates).length > 0) Object.assign(values, updates);
+		const updates = hiddenInputDefaults(schema, solve.values);
+		if (Object.keys(updates).length > 0) Object.assign(solve.values, updates);
 	});
 
 	const leftTabs = $derived(shownTabs.filter((t) => t.position !== 'right'));
@@ -225,11 +195,6 @@
 		`${hasLeftPanel ? 'L' : ''}${hasViewer ? 'V' : ''}${hasRightPanel ? 'R' : ''}`
 	);
 
-	async function handleLoadValues(loadedValues: Record<string, unknown>) {
-		Object.assign(values, loadedValues);
-		await onLoadValues?.(loadedValues);
-	}
-
 	let touchStart = { x: 0, y: 0 };
 
 	// The side sheet beside the model has no half state: it is open or closed.
@@ -306,7 +271,7 @@
 				<DropdownMenu.Item
 					disabled={action.disabled}
 					variant={action.variant ?? 'default'}
-					onSelect={() => runPanelAction(action, ensureSolved)}
+					onSelect={() => runPanelAction(action, solve.ensureSolved)}
 					class="items-start"
 				>
 					{#if action.icon}
@@ -343,7 +308,7 @@
 		onclick={async () => {
 			primaryActionRunning = true;
 			try {
-				await runPanelAction(action, ensureSolved);
+				await runPanelAction(action, solve.ensureSolved);
 			} finally {
 				primaryActionRunning = false;
 			}
@@ -374,21 +339,21 @@
 	{@render solveMessages?.()}
 	{#if schema.instanceSolve === false}
 		<CalculateButton
-			{hasPendingChanges}
-			{hasNeverSolved}
-			{isSolving}
+			hasPendingChanges={solve.hasPendingChanges}
+			hasNeverSolved={solve.hasNeverSolved}
+			isSolving={solve.isSolving}
 			hold={solveHold}
-			{oncalculate}
+			oncalculate={solve.calculate}
 			trailing={hasMenu || primaryAction ? footerActions : undefined}
 		/>
 	{:else}
 		<div class="mt-3 pb-3 pt-2 px-2 gap-2 flex items-center border-t border-border">
 			<SolvingIndicator
-				{isSolving}
+				isSolving={solve.isSolving}
 				show={showSolvingIndicator}
 				slow={solveIsSlow}
-				{live}
-				{onabort}
+				live={solve.live}
+				onabort={solve.abort}
 				{freezesDuringSolve}
 			/>
 			{@render footerActions()}
@@ -405,7 +370,14 @@
 )}
 	<div class="panel-content-wrapper">
 		{#if schema.layout.type === 'tabbed'}
-			<TabLayout {schema} {values} {onValueChange} {panelFilter} {requestedTabId} bare={stacked} />
+			<TabLayout
+				{schema}
+				values={solve.values}
+				onValueChange={solve.setValue}
+				{panelFilter}
+				{requestedTabId}
+				bare={stacked}
+			/>
 		{/if}
 		{#if hostsFooter && !stacked}
 			<div class="panel-footer px-1">
@@ -440,18 +412,12 @@
 			     and its render targets, on every frame of the drawer's slide. -->
 			<div class="viewer-region" class:viewer-region-raised={drawer !== 'closed'}>
 				<Viewer
-					{meshes}
+					meshes={solve.meshes}
 					bind:isFullscreen={isViewerFullscreen}
 					drawerOpen={!sideSheet && drawer === 'full'}
 					{logoUrl}
 					{onViewerReady}
-					viewerConfig={{
-						...viewerConfig,
-						backgroundColor: schema?.viewerOptions?.backgroundColor ?? viewerConfig.backgroundColor,
-						look: schema?.viewerOptions?.look ?? viewerConfig.look,
-						camera: schema?.viewerOptions?.camera ?? viewerConfig.camera,
-						showSceneManager: false
-					}}
+					viewerConfig={{ ...resolvedViewerConfig, showSceneManager: false }}
 				/>
 			</div>
 
@@ -611,17 +577,11 @@
 						class="min-h-0 flex flex-col"
 					>
 						<Viewer
-							{meshes}
+							meshes={solve.meshes}
 							bind:isFullscreen={isViewerFullscreen}
 							{logoUrl}
 							{onViewerReady}
-							viewerConfig={{
-								...viewerConfig,
-								backgroundColor:
-									schema?.viewerOptions?.backgroundColor ?? viewerConfig.backgroundColor,
-								look: schema?.viewerOptions?.look ?? viewerConfig.look,
-								camera: schema?.viewerOptions?.camera ?? viewerConfig.camera
-							}}
+							viewerConfig={resolvedViewerConfig}
 						/>
 					</Resizable.Pane>
 				{/if}
@@ -684,8 +644,8 @@
 <ParameterPresetManager
 	bind:this={presets}
 	{schema}
-	currentValues={values}
-	onLoadValues={handleLoadValues}
+	currentValues={solve.values}
+	onLoadValues={(loaded) => solve.loadValues(loaded)}
 	{onSaveState}
 	{onListStates}
 	labels={presetLabels}

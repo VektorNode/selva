@@ -206,7 +206,7 @@ function nextSteps({ rawDir, values, supabase }) {
 
 	if (values.ORIGIN?.startsWith('https://')) {
 		lines.push(
-			`  ${n++}. npx selva setup-proxy${pc.dim(' # Caddy + TLS for ' + hostOf(values.ORIGIN))}`
+			`  ${n}. npx selva setup-proxy${pc.dim(' # Caddy + TLS for ' + hostOf(values.ORIGIN))}`
 		);
 	}
 

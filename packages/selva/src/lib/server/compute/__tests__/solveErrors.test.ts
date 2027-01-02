@@ -8,7 +8,7 @@ import { ComputeError, ErrorCodes } from '@selvajs/compute/core';
 import { ApiError, ApiErrorCode } from '@selvajs/server/api';
 import { ComputeServerUnconfiguredError } from '@selvajs/server/compute';
 import { silentLog } from '#lib/server/__tests__/fixtures.js';
-import { mapSolveError } from '../solve.server.js';
+import { mapSolveError } from '../solveErrors.server.js';
 
 function mapped(err: unknown): { status: number; code?: string } {
 	try {
