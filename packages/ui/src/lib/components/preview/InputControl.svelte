@@ -394,6 +394,9 @@
 				onChange={(newValue) => commit(newValue)}
 				{disabled}
 			/>
+		{:else}
+			<!-- Type check only: a schema from a newer version can still get here, and renders no control. -->
+			{@const _unhandled: never = item}
 		{/if}
 	</div>
 {/if}
