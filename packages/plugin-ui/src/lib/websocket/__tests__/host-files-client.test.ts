@@ -10,14 +10,14 @@ function fakeSocket() {
 	const sent: Sent[] = [];
 	const binary: Blob[] = [];
 	const socket = {
-		connected: true,
-		send: (type: string, data: Record<string, unknown>) => sent.push({ type, data }),
-		sendBinary: (data: Blob) => binary.push(data),
-		on: (type: string, handler: (data: unknown) => void) => handlers.set(type, handler)
-	};
+		connected: true as boolean,
+		send: (type, data) => sent.push({ type, data }),
+		sendBinary: (data) => binary.push(data),
+		on: (type, handler) => handlers.set(type, handler)
+	} satisfies HostFileSocket;
 	const reply = (type: string, message: Record<string, unknown>) =>
 		handlers.get(type)?.({ type, sessionId: 's', ...message });
-	return { socket: socket satisfies HostFileSocket, sent, binary, reply };
+	return { socket, sent, binary, reply };
 }
 
 const client = (fake: ReturnType<typeof fakeSocket>, maxFileBytes = 1024) =>

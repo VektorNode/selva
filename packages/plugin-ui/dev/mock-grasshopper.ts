@@ -45,6 +45,7 @@ import {
 	putAsset,
 	type IconNode
 } from '../src/lib/features/builder/option-assets.ts';
+import type { BridgeCommand, TextCommandType } from '../src/lib/websocket/commands.ts';
 
 function readFlag(name: string, fallback: number): number {
 	const i = process.argv.indexOf(`--${name}`);
@@ -1127,14 +1128,16 @@ function finishUpload(request: SelvaUploadRequest): WireNulls<SelvaUploadResult>
 	};
 }
 
-function handleSelva(ws: WebSocket, msg: Record<string, unknown>, sessionId: string) {
+type SelvaCommand = BridgeCommand<Extract<TextCommandType, `selva${string}`>>;
+
+function handleSelva(ws: WebSocket, msg: SelvaCommand, sessionId: string) {
 	switch (msg.type) {
 		case 'selvaGetAccount':
 			sendAccount(ws, sessionId);
 			break;
 
 		case 'selvaConnect': {
-			const checked = checkOrigin(String(msg.origin ?? ''));
+			const checked = checkOrigin(msg.origin);
 			account =
 				'error' in checked
 					? { ...account, message: checked.error }
@@ -1177,7 +1180,7 @@ function handleSelva(ws: WebSocket, msg: Record<string, unknown>, sessionId: str
 			break;
 
 		case 'selvaUpload': {
-			const request = msg.request as SelvaUploadRequest;
+			const { request } = msg;
 			const progress = (stage: SelvaUploadProgress['stage']) =>
 				send(ws, { type: 'selvaUploadProgress', sessionId, progress: { stage } });
 			const at = (ms: number, fn: () => void) => uploadTimers.push(setTimeout(fn, ms));
@@ -1205,6 +1208,10 @@ function handleSelva(ws: WebSocket, msg: Record<string, unknown>, sessionId: str
 				send(ws, { type: 'selvaUploadResult', sessionId, result: failed(null, true) });
 			}
 			break;
+
+		default: {
+			const _unhandled: never = msg;
+		}
 	}
 }
 
@@ -1230,6 +1237,9 @@ const SECRET = 'mock';
 const authenticated = new WeakSet<WebSocket>();
 const sessionOf = new WeakMap<WebSocket, string>();
 
+// Remembered from the last export, as the plugin does.
+let exportedIcon: string | null = null;
+
 function broadcast(wss: WebSocketServer, message: Record<string, unknown>) {
 	for (const client of wss.clients) if (authenticated.has(client)) send(client, message);
 }
@@ -1249,15 +1259,15 @@ wss.on('connection', (ws) => {
 	let pendingSolve: ReturnType<typeof setTimeout> | undefined;
 
 	ws.on('message', (raw) => {
-		let msg: Record<string, unknown> & { type?: string; sessionId?: string };
+		let parsed: { type?: string; secret?: string };
 		try {
-			msg = JSON.parse(raw.toString());
+			parsed = JSON.parse(raw.toString());
 		} catch {
 			return;
 		}
 
 		if (!authenticated.has(ws)) {
-			if (msg.type !== 'authenticate' || msg.secret !== SECRET) {
+			if (parsed.type !== 'authenticate' || parsed.secret !== SECRET) {
 				ws.close(4401, 'Unauthorized');
 				return;
 			}
@@ -1267,7 +1277,8 @@ wss.on('connection', (ws) => {
 			return;
 		}
 
-		const sessionId = msg.sessionId ?? '';
+		const msg = parsed as BridgeCommand<TextCommandType>;
+		const { sessionId } = msg;
 		if (sessionId) sessionOf.set(ws, sessionId);
 
 		switch (msg.type) {
@@ -1299,7 +1310,7 @@ wss.on('connection', (ws) => {
 				break;
 
 			case 'saveSchema':
-				schema = msg.schema as UISchema;
+				schema = msg.schema;
 				schemaRevision++;
 				broadcast(wss, {
 					type: 'schemaUpdated',
@@ -1311,7 +1322,7 @@ wss.on('connection', (ws) => {
 				break;
 
 			case 'valueUpdate':
-				Object.assign(values, msg.values as Record<string, unknown>);
+				Object.assign(values, msg.values);
 				clearTimeout(pendingSolve);
 				send(ws, { type: 'solvingState', sessionId, isSolving: true });
 				pendingSolve = setTimeout(() => {
@@ -1332,7 +1343,7 @@ wss.on('connection', (ws) => {
 			// A pick takes a moment in Rhino; the mock always "picks" two curves.
 			case 'pickGeometry':
 				setTimeout(() => {
-					values[msg.paramId as string] = '2 curves';
+					values[msg.paramId] = '2 curves';
 					send(ws, {
 						type: 'pickGeometryResult',
 						sessionId,
@@ -1347,7 +1358,7 @@ wss.on('connection', (ws) => {
 				break;
 
 			case 'clearGeometry':
-				delete values[msg.paramId as string];
+				delete values[msg.paramId];
 				send(ws, { type: 'geometrySummary', sessionId, paramId: msg.paramId, summary: null });
 				break;
 
@@ -1356,9 +1367,24 @@ wss.on('connection', (ws) => {
 					type: 'runtimeMessage',
 					sessionId,
 					level: 'info',
-					message: `Pressed ${String(msg.paramId)}`,
+					message: `Pressed ${msg.paramId}`,
 					timestamp: new Date().toISOString()
 				});
+				break;
+
+			// Only the Rhino panel asks the plugin for a file; a browser tab opens its own picker.
+			case 'hostPickFile':
+				send(ws, {
+					type: 'hostPickFileResult',
+					sessionId,
+					requestId: msg.requestId,
+					outcome: 'failed',
+					error: 'The mock Grasshopper has no file dialogs.'
+				});
+				break;
+
+			// The plugin outlines the draft's placements on the canvas, and the mock has none.
+			case 'draftLayout':
 				break;
 
 			case 'closeDefinition':
@@ -1373,8 +1399,7 @@ wss.on('connection', (ws) => {
 			// Not an app file the Selva app could open: the magic and the name, enough to walk
 			// through the dialog and the save. An app named "fail" is refused.
 			case 'exportApp': {
-				const name = String(msg.name ?? '');
-				const { requestId } = msg;
+				const { name, requestId } = msg;
 				setTimeout(() => {
 					if (name.toLowerCase() === 'fail') {
 						send(ws, {
@@ -1384,11 +1409,21 @@ wss.on('connection', (ws) => {
 							error: "Grasshopper couldn't serialise the definition."
 						});
 					} else {
+						exportedIcon = msg.icon ?? null;
 						sendFile(ws, { type: 'exportedApp', sessionId, requestId }, Buffer.from(`SLVX${name}`));
 					}
 				}, 400);
 				break;
 			}
+
+			case 'readAppIcon':
+				send(ws, {
+					type: 'appIcon',
+					sessionId,
+					requestId: msg.requestId,
+					icon: exportedIcon
+				});
+				break;
 
 			default:
 				handleSelva(ws, msg, sessionId);

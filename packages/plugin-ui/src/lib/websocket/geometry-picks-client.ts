@@ -2,12 +2,13 @@
 // own filter and count, keeps the geometry on the param, and answers with a summary only.
 
 import type { GeometryPickResult } from '@selvajs/ui';
+import type { SendCommand } from './commands';
 import { createPendingRequests, type ReplySocket } from './pending-requests';
 
 /** The slice of WebSocketState this needs; a fake stands in for it in tests. */
 export interface GeometryPickSocket extends ReplySocket {
 	readonly connected: boolean;
-	send(type: string, data: Record<string, unknown>): void;
+	send: SendCommand;
 }
 
 type Reply = {

@@ -13,7 +13,8 @@ import type { UISchema } from '@selvajs/schemas';
 import type { DraftPlacement } from '#lib/features/builder/operations.js';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { toast } from '@selvajs/ui';
-import { validateInboundMessage } from './messageSchemas';
+import type { CommandData, TextCommandType } from './commands';
+import { validateInboundMessage, type LayoutPlacement, type SyncChange } from './messageSchemas';
 import {
 	authenticateMessage,
 	BRIDGE_UNAUTHORIZED_CLOSE_CODE,
@@ -30,6 +31,21 @@ export type MessageHandler = (data: any) => void;
 // ============================================================================
 // Incoming message types (matching the C# WebSocket protocol)
 // ============================================================================
+
+export type {
+	LayoutPlacement,
+	SyncChange,
+	SyncDiff,
+	WsCanvasSelectionMessage,
+	WsCurrentValuesMessage,
+	WsRevealItemMessage,
+	WsSchemaSavedMessage,
+	WsSyncAppliedMessage,
+	WsSyncPreviewMessage
+} from './messageSchemas';
+
+// The rest stay by hand: their guard leaves the schema or the outputs opaque, checks less than
+// wire-schema.json declares, or lets through a null the handlers don't expect.
 
 export interface WsSessionMessage {
 	sessionId: string;
@@ -97,25 +113,6 @@ export interface WsParametersAddedMessage extends WsSessionMessage {
 	availableParams?: import('@selvajs/schemas').DiscoveredParameters;
 }
 
-export interface WsSyncPreviewMessage extends WsSessionMessage {
-	fromGH: SyncChange[];
-	toGH: SyncChange[];
-}
-
-export interface WsSyncAppliedMessage extends WsSessionMessage {
-	success: boolean;
-	message?: string;
-}
-
-export interface WsSchemaSavedMessage extends WsSessionMessage {
-	success: boolean;
-	message?: string;
-}
-
-export interface WsCurrentValuesMessage extends WsSessionMessage {
-	values: Record<string, unknown>;
-}
-
 export interface WsSelvaAccountMessage extends WsSessionMessage {
 	account: import('@selvajs/schemas').SelvaAccount;
 }
@@ -132,17 +129,6 @@ export interface WsSelvaUploadResultMessage extends WsSessionMessage {
 	result: import('@selvajs/schemas').SelvaUploadResult;
 }
 
-/** Where the plugin put one param: appended to `groupId`, which the editor creates if missing. */
-export interface LayoutPlacement {
-	paramId: string;
-	itemType: 'input' | 'output';
-	/** Null in a flat layout. */
-	tabId?: string | null;
-	tabLabel?: string | null;
-	groupId: string;
-	groupLabel: string;
-}
-
 /** The plugin applied a canvas placement to its canonical schema; `schema` is the result. */
 export interface WsLayoutPlacedMessage extends WsSessionMessage {
 	schema: import('@selvajs/schemas').UISchema;
@@ -151,37 +137,6 @@ export interface WsLayoutPlacedMessage extends WsSessionMessage {
 	/** Params whose layout item was removed. They stay in `schema.inputs`/`outputs`. */
 	removedIds: string[];
 	summary: string;
-}
-
-/** Publishable param ids selected on the canvas, in canvas order. */
-export interface WsCanvasSelectionMessage extends WsSessionMessage {
-	ids: string[];
-}
-
-export interface WsRevealItemMessage extends WsSessionMessage {
-	paramId: string;
-}
-
-/**
- * Represents a single metadata difference between Grasshopper and schema
- * Note: property names match JSON.NET PascalCase serialization of C# classes
- */
-export interface SyncChange {
-	ParamId: string;
-	ParamNickname: string;
-	Field: 'nickname' | 'description';
-	SchemaValue: unknown;
-	GHValue: unknown;
-	Direction: 'fromGH' | 'toGH';
-}
-
-/**
- * Complete sync diff showing what would change in each direction
- * Note: fromGH/toGH are camelCase because C# sends them as an anonymous object
- */
-export interface SyncDiff {
-	fromGH: SyncChange[];
-	toGH: SyncChange[];
 }
 
 /**
@@ -461,7 +416,7 @@ export class WebSocketState {
 	/**
 	 * Send a message to the server
 	 */
-	send(type: string, data: Record<string, unknown>) {
+	send<T extends TextCommandType>(type: T, data: CommandData<T>) {
 		if (this.socket?.readyState === WebSocket.OPEN) {
 			const message = { type, ...data };
 			const jsonStr = JSON.stringify(message);

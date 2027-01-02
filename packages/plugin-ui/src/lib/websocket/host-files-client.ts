@@ -2,13 +2,14 @@
 // safely. The plugin shows the native dialog, and the file travels in one binary frame
 // (host-frame.ts).
 
+import type { BridgeCommand, SendCommand } from './commands';
 import { encodeHostFrame } from './host-frame';
 import { createPendingRequests, type ReplySocket } from './pending-requests';
 
 /** The slice of WebSocketState this needs; a fake stands in for it in tests. */
 export interface HostFileSocket extends ReplySocket {
 	readonly connected: boolean;
-	send(type: string, data: Record<string, unknown>): void;
+	send: SendCommand;
 	sendBinary(data: Blob): void;
 }
 
@@ -49,14 +50,15 @@ export function createHostFilesClient(
 				);
 			}
 
-			const reply = await request((requestId) =>
-				socket.sendBinary(
-					encodeHostFrame(
-						{ type: 'hostSaveFile', sessionId: getSessionId(), requestId, fileName },
-						blob
-					)
-				)
-			);
+			const reply = await request((requestId) => {
+				const header: BridgeCommand<'hostSaveFile'> = {
+					type: 'hostSaveFile',
+					sessionId: getSessionId(),
+					requestId,
+					fileName
+				};
+				socket.sendBinary(encodeHostFrame(header, blob));
+			});
 			if (reply.type === 'hostSaveFileResult' && reply.outcome === 'failed') {
 				throw new HostFileError(reply.error || 'Could not save the file.');
 			}
