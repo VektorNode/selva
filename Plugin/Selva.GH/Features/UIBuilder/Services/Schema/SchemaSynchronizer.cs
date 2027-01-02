@@ -125,9 +125,7 @@ public class SchemaSynchronizer
         var groupLookup = BuildGroupLookup(document);
 
         CollectPrintOutputs(printComponents, result.Outputs, groupLookup);
-        CollectFileOutputs(bakeComponents, result.Outputs, groupLookup);
-        CollectChartOutputs(bakeComponents, result.Outputs, groupLookup);
-        CollectDynamicValueListOutputs(bakeComponents, result.Outputs, groupLookup);
+        CollectBakeOutputs(bakeComponents, result.Outputs, groupLookup);
         CollectInputs(contextParams, result.Inputs, groupLookup);
 
         return result;
@@ -288,12 +286,15 @@ public class SchemaSynchronizer
         }
     }
 
-    private static void CollectFileOutputs(
+    // One pass per type, so the outputs come out grouped by type, in the order of BakeOutputTypes. A
+    // bake that holds two types is listed once for each.
+    private static void CollectBakeOutputs(
         List<GH_Component> bakeComponents, List<DiscoveredOutput> outputs, Dictionary<Guid, string> groupLookup)
     {
+        foreach (var type in SchemaOutputCanonicalizer.BakeOutputTypes)
         foreach (var c in bakeComponents)
         {
-            if (!ParameterTypeHelper.IsFileOutputBakeComponent(c))
+            if (!ParameterTypeHelper.IsBakeOutputOfType(c, type))
             {
                 continue;
             }
@@ -303,51 +304,14 @@ public class SchemaSynchronizer
                 Id = c.InstanceGuid,
                 Nickname = c.Params.Input[0].NickName,
                 Description = "",
-                Type = "file",
-                GroupName = ResolveBakeGroupName(groupLookup, c)
-            });
-        }
-    }
-
-    private static void CollectChartOutputs(
-        List<GH_Component> bakeComponents, List<DiscoveredOutput> outputs, Dictionary<Guid, string> groupLookup)
-    {
-        foreach (var c in bakeComponents)
-        {
-            if (!ParameterTypeHelper.IsChartOutputBakeComponent(c))
-            {
-                continue;
-            }
-
-            outputs.Add(new DiscoveredOutput
-            {
-                Id = c.InstanceGuid,
-                Nickname = c.Params.Input[0].NickName,
-                Description = "",
-                Type = "chart",
-                GroupName = ResolveGroupName(groupLookup, c.InstanceGuid)
-            });
-        }
-    }
-
-    private static void CollectDynamicValueListOutputs(
-        List<GH_Component> bakeComponents, List<DiscoveredOutput> outputs, Dictionary<Guid, string> groupLookup)
-    {
-        foreach (var c in bakeComponents)
-        {
-            if (!ParameterTypeHelper.IsDynamicValueListBakeComponent(c))
-            {
-                continue;
-            }
-
-            outputs.Add(new DiscoveredOutput
-            {
-                Id = c.InstanceGuid,
-                Nickname = c.Params.Input[0].NickName,
-                Description = "",
-                Type = "dynamicValueList",
-                TargetInputId = ParameterTypeHelper.ResolveDynamicValueListTargetId(c),
-                GroupName = ResolveBakeGroupName(groupLookup, c)
+                Type = type,
+                TargetInputId = type == "dynamicValueList"
+                    ? ParameterTypeHelper.ResolveDynamicValueListTargetId(c)
+                    : Guid.Empty,
+                // No Selva component makes a chart, so only the bake's own group says where it belongs.
+                GroupName = type == "chart"
+                    ? ResolveGroupName(groupLookup, c.InstanceGuid)
+                    : ResolveBakeGroupName(groupLookup, c)
             });
         }
     }

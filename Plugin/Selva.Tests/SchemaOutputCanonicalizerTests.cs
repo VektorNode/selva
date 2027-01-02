@@ -139,18 +139,28 @@ public class SchemaOutputCanonicalizerTests
     }
 
     [Fact]
-    public void BakeOutputTypes_PinsTheSupportedSet()
+    public void BakeOutputTypes_KeepTheOrderDiscoveryListsThemIn()
     {
         Assert.Equal(
             new[] { "file", "chart", "dynamicValueList" },
             SchemaOutputCanonicalizer.BakeOutputTypes);
     }
 
+    // "text" and "number" come from a Context Print. Every other output type of the schema is a bake's:
+    // one missing here would be stripped from the schema after each solve.
     [Fact]
-    public void BakeOutputTypes_IncludesDynamicValueList()
+    public void BakeOutputTypes_AreTheSchemasOutputTypesMinusThePrintOnes()
     {
-        // Regression guard: without dynamicValueList here, the post-solve sync strips
-        // those outputs every solve.
-        Assert.Contains("dynamicValueList", SchemaOutputCanonicalizer.BakeOutputTypes);
+        Assert.Equal(
+            SchemaEnums.OutputTypes().Except(new[] { "text", "number" }).Order(),
+            SchemaOutputCanonicalizer.BakeOutputTypes.Order());
+    }
+
+    [Fact]
+    public void BakeOutputTypes_EachHaveAPayloadContractRow()
+    {
+        Assert.Equal(
+            OutputPayloadContractTests.ClassificationRows().Select(row => (string)row[0]).Order(),
+            SchemaOutputCanonicalizer.BakeOutputTypes.Order());
     }
 }

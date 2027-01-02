@@ -8,6 +8,7 @@ using Grasshopper.Kernel.Special;
 using Selva.Schema.Models;
 using Selva.GH.Features.ComputeIO.Components;
 using Selva.GH.Features.FileIO;
+using Selva.GH.Features.UIBuilder.Services.Schema;
 using Selva.FileIO;
 
 namespace Selva.GH.Features.UIBuilder.Helpers;
@@ -127,33 +128,29 @@ public static class ParameterTypeHelper
             || IsSourcedFromGooTypeName(inputParam, "Dynamic Value List"));
     }
 
+    /// <summary>Whether a ContextBake carries one of <see cref="SchemaOutputCanonicalizer.BakeOutputTypes" />.</summary>
+    public static bool IsBakeOutputOfType(GH_Component component, string type)
+    {
+        return type switch
+        {
+            "file" => IsFileOutputBakeComponent(component),
+            "chart" => IsChartOutputBakeComponent(component),
+            "dynamicValueList" => IsDynamicValueListBakeComponent(component),
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No detector for this bake output type")
+        };
+    }
+
     /// <summary>
-    ///     The single classifier for ContextBake output types: returns "file" / "chart" /
-    ///     "dynamicValueList" for a qualifying bake, or null otherwise.
+    ///     The output type of a qualifying bake, or null. The first match in the order of
+    ///     <see cref="SchemaOutputCanonicalizer.BakeOutputTypes" /> wins.
     ///
-    ///     Every caller asking "is this a qualifying bake output, and of what type?" — scope filter,
-    ///     post-solve add/remove sync, schema collectors — must route through here so the set of
-    ///     supported types lives in one place. A duplicated check here is what stripped
+    ///     Every caller asking "is this a qualifying bake output, and of what type?" must route
+    ///     through here or <see cref="IsBakeOutputOfType" />. A duplicated check is what stripped
     ///     dynamicValueList outputs every solve before this existed.
     /// </summary>
     public static string ClassifyBakeOutputType(GH_Component component)
     {
-        if (IsFileOutputBakeComponent(component))
-        {
-            return "file";
-        }
-
-        if (IsChartOutputBakeComponent(component))
-        {
-            return "chart";
-        }
-
-        if (IsDynamicValueListBakeComponent(component))
-        {
-            return "dynamicValueList";
-        }
-
-        return null;
+        return SchemaOutputCanonicalizer.BakeOutputTypes.FirstOrDefault(type => IsBakeOutputOfType(component, type));
     }
 
     /// <summary>True if the component is a ContextBake carrying any recognized Selva output.</summary>

@@ -13,11 +13,10 @@ namespace Selva.GH.Features.UIBuilder.Services.Schema;
 public static class SchemaOutputCanonicalizer
 {
     /// <summary>
-    ///     Output type strings a ContextBake component can produce. Single source of truth for the
-    ///     "qualifying bake output" set — the post-solve add/remove sync, the scope filter, and
-    ///     ParameterTypeHelper.ClassifyBakeOutputType all agree with this. Adding a bake output type
-    ///     means adding it here and the matching detector; a test pins this set so a new type can't
-    ///     be half-wired (the bug that used to strip dynamicValueList outputs every solve).
+    ///     Output type strings a ContextBake component can produce, in the order discovery lists them
+    ///     and a bake is classified. Discovery, the scope filter, the post-solve add/remove sync and
+    ///     the value collector all read this set. A type added here needs a detector in
+    ///     ParameterTypeHelper.IsBakeOutputOfType, which throws on the first bake it sees without one.
     /// </summary>
     public static readonly IReadOnlyCollection<string> BakeOutputTypes =
         new[] { "file", "chart", "dynamicValueList" };
