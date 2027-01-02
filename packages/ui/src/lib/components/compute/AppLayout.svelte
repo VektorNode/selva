@@ -13,7 +13,7 @@
 	import CollapsedPanelStrip from './CollapsedPanelStrip.svelte';
 	import * as Resizable from '#lib/components/primitives/resizable/index.js';
 	import * as DropdownMenu from '#lib/components/primitives/dropdown-menu/index.js';
-	import { Button } from '#lib';
+	import { Button } from '#lib/components/primitives/button/index.js';
 	import ParameterPresetManager from './ParameterPresetManager.svelte';
 	import { runPanelAction } from '../../compute/run-panel-action';
 	import { getLocaleContext } from '../../i18n/localeContext.svelte';
