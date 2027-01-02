@@ -7,6 +7,7 @@ import { ProviderError } from '@selvajs/platform';
  * maps to 404 — that's almost always what a store's caller wants. So does
  * `P0002`, which our RPCs raise for a missing row. `42501` (RLS or a privilege
  * refusing the caller) maps to 403. Unique and FK violations map to 409.
+ * `23001` is an FK violation too: Postgres 18 gives `on delete restrict` its own code.
  * Anything else becomes a plain `Error` (500
  * downstream via `api-errors`), with `details`/`hint`/`code` preserved on the
  * error object for logs.
@@ -29,6 +30,7 @@ export function mapPostgrestError(e: unknown): Error {
 		case '23505':
 			return new ProviderError(pg.message ?? 'Duplicate record', 409);
 		case '23503':
+		case '23001':
 			return new ProviderError(pg.message ?? 'Foreign key violation', 409);
 	}
 	if (e instanceof Error) return e;
