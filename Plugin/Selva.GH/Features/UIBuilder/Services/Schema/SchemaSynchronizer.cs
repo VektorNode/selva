@@ -8,6 +8,8 @@ using Grasshopper;
 using Grasshopper.Kernel;
 using Grasshopper.Kernel.Data;
 using Grasshopper.Kernel.Special;
+using Grasshopper.Kernel.Undo;
+using Grasshopper.Kernel.Undo.Actions;
 using Selva.Schema.Constants;
 using Selva.Schema.Models;
 using Selva.Schema.Services;
@@ -1241,14 +1243,15 @@ public class SchemaSynchronizer
     }
 
     /// <summary>
-    ///     Applies selected sync changes to both the Grasshopper document and the schema.
-    ///     Returns the updated schema if any "fromGH" changes were applied, null otherwise.
+    ///     Applies selected sync changes to <paramref name="schema" /> and the Grasshopper document,
+    ///     and adds each canvas rename to <paramref name="undo" />. Returns true if anything changed.
     /// </summary>
-    public static UISchema ApplySyncChanges(List<SyncChange> changes, GH_Document document, UISchema schema)
+    public static bool ApplySyncChanges(
+        List<SyncChange> changes, GH_Document document, UISchema schema, GH_UndoRecord undo)
     {
         if (changes == null || document == null || schema == null)
         {
-            return schema;
+            return false;
         }
 
         var schemaModified = false;
@@ -1270,7 +1273,7 @@ public class SchemaSynchronizer
             try
             {
                 schemaModified |= change.Direction == SyncDirection.ToGH
-                    ? ApplyToGH(change, paramGuid, docObj, schema)
+                    ? ApplyToGH(change, paramGuid, docObj, schema, undo)
                     : ApplyFromGH(change, paramGuid, docObj, schema, layoutItems);
 
                 docObj.Attributes.ExpireLayout();
@@ -1282,10 +1285,11 @@ public class SchemaSynchronizer
         }
 
         Instances.ActiveCanvas?.Refresh();
-        return schemaModified ? schema : null;
+        return schemaModified;
     }
 
-    private static bool ApplyToGH(SyncChange change, Guid paramGuid, IGH_DocumentObject docObj, UISchema schema)
+    private static bool ApplyToGH(
+        SyncChange change, Guid paramGuid, IGH_DocumentObject docObj, UISchema schema, GH_UndoRecord undo)
     {
         if (change.Field != "nickname" || change.SchemaValue is not string displayName)
         {
@@ -1295,6 +1299,7 @@ public class SchemaSynchronizer
         var input = schema.Inputs?.FirstOrDefault(i => i.Id == paramGuid);
         if (input != null)
         {
+            undo.AddAction(new GH_NickNameAction(docObj));
             docObj.NickName = displayName;
             input.Nickname = displayName;
             return true;
@@ -1306,9 +1311,10 @@ public class SchemaSynchronizer
             var inputParam = component.Params.Input[0];
             if (inputParam != null)
             {
+                undo.AddAction(new GH_GenericObjectAction(component));
                 inputParam.NickName = displayName;
                 output.Nickname = displayName;
-                component.ExpireSolution(true);
+                component.ExpireSolution(false);
                 return true;
             }
         }
