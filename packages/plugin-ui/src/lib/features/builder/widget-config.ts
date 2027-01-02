@@ -1,6 +1,7 @@
 import type {
 	DiscoveredInput,
 	ParamType,
+	SchemaOutput,
 	NumberWidgetConfig,
 	TextWidgetConfig,
 	DropdownWidgetConfig,
@@ -11,19 +12,8 @@ import type {
 	ColorWidgetConfig,
 	ChartWidgetConfig,
 	ImageWidgetConfig,
-	InputNumberLayoutItem,
-	InputTextLayoutItem,
-	InputDropdownLayoutItem,
-	InputDynamicValueListLayoutItem,
-	InputCheckboxLayoutItem,
-	InputFileLayoutItem,
-	InputColorLayoutItem,
-	OutputTextLayoutItem,
-	OutputNumberLayoutItem,
-	OutputFileLayoutItem,
-	OutputChartLayoutItem,
-	OutputImageLayoutItem,
-	OutputDynamicValueListLayoutItem
+	InputLayoutItem,
+	OutputLayoutItem
 } from '@selvajs/schemas';
 import { ACCEPTED_FILE_FORMATS } from '@selvajs/schemas';
 
@@ -31,22 +21,9 @@ import { ACCEPTED_FILE_FORMATS } from '@selvajs/schemas';
 export const FILE_INPUT_MODES = ['upload', 'url'] as const;
 export type FileInputMode = (typeof FILE_INPUT_MODES)[number];
 
-export type InputWidgetType =
-	| InputNumberLayoutItem['widgetType']
-	| InputTextLayoutItem['widgetType']
-	| InputDropdownLayoutItem['widgetType']
-	| InputDynamicValueListLayoutItem['widgetType']
-	| InputCheckboxLayoutItem['widgetType']
-	| InputFileLayoutItem['widgetType']
-	| InputColorLayoutItem['widgetType'];
+export type InputWidgetType = InputLayoutItem['widgetType'];
 
-export type OutputWidgetType =
-	| OutputTextLayoutItem['widgetType']
-	| OutputNumberLayoutItem['widgetType']
-	| OutputFileLayoutItem['widgetType']
-	| OutputChartLayoutItem['widgetType']
-	| OutputImageLayoutItem['widgetType']
-	| OutputDynamicValueListLayoutItem['widgetType'];
+export type OutputWidgetType = OutputLayoutItem['widgetType'];
 
 export type WidgetType = InputWidgetType | OutputWidgetType;
 
@@ -64,57 +41,59 @@ export type OutputWidgetConfig =
 
 export type WidgetConfig = InputWidgetConfig | OutputWidgetConfig;
 
+const INPUT_WIDGET_TYPES = {
+	number: 'number',
+	integer: 'number',
+	boolean: 'checkbox',
+	text: 'text',
+	valueList: 'dropdown',
+	dynamicValueList: 'dynamicValueList',
+	file: 'file',
+	color: 'color',
+	generic: 'text',
+	// No geometry widget exists: the host renders these from paramType. 'text' is the
+	// placeholder because every plugin version can read it back.
+	geometry: 'text',
+	point: 'text',
+	line: 'text',
+	plane: 'text'
+} as const satisfies Record<ParamType, InputWidgetType>;
+
+const OUTPUT_WIDGET_TYPES = {
+	number: 'number',
+	integer: 'number',
+	boolean: 'text',
+	text: 'text',
+	valueList: 'text',
+	dynamicValueList: 'dynamicValueList',
+	file: 'file',
+	chart: 'chart',
+	color: 'text',
+	generic: 'text',
+	geometry: 'text',
+	point: 'text',
+	line: 'text',
+	plane: 'text'
+} as const satisfies Record<ParamType | SchemaOutput['type'], OutputWidgetType>;
+
+/** A type this build doesn't know, from a newer plugin, gets a text widget. */
+export function mapParamTypeToWidgetType(paramType: ParamType, category: 'input'): InputWidgetType;
 export function mapParamTypeToWidgetType(
-	paramType: ParamType | 'chart' | 'file',
+	paramType: ParamType | SchemaOutput['type'],
+	category: 'output'
+): OutputWidgetType;
+export function mapParamTypeToWidgetType(
+	paramType: string,
 	category: 'input' | 'output'
 ): WidgetType {
-	if (category === 'output') {
-		switch (paramType) {
-			case 'number':
-			case 'integer':
-				return 'number';
-			case 'file':
-				return 'file';
-			case 'chart':
-				return 'chart';
-			case 'dynamicValueList':
-				return 'dynamicValueList';
-			default:
-				return 'text';
-		}
-	} else {
-		switch (paramType) {
-			case 'number':
-			case 'integer':
-				return 'number';
-			case 'boolean':
-				return 'checkbox';
-			case 'text':
-				return 'text';
-			case 'valueList':
-				return 'dropdown';
-			case 'dynamicValueList':
-				return 'dynamicValueList';
-			case 'file':
-				return 'file';
-			case 'color':
-				return 'color';
-			// No geometry widget exists: the host renders these from paramType. 'text' is the
-			// placeholder because every plugin version can read it back.
-			case 'geometry':
-			case 'point':
-			case 'line':
-			case 'plane':
-				return 'text';
-			default:
-				return 'text';
-		}
-	}
+	const widgets: Record<string, WidgetType> =
+		category === 'input' ? INPUT_WIDGET_TYPES : OUTPUT_WIDGET_TYPES;
+	return Object.hasOwn(widgets, paramType) ? widgets[paramType] : 'text';
 }
 
 export function createDefaultWidgetConfig(
 	widgetType: WidgetType,
-	param: DiscoveredInput,
+	param: Pick<DiscoveredInput, 'type'> & Partial<DiscoveredInput>,
 	category: 'input' | 'output'
 ): WidgetConfig {
 	if (category === 'input') {
@@ -178,8 +157,12 @@ export function createDefaultWidgetConfig(
 				return config;
 			}
 
+			case 'chart':
+			case 'image':
+				throw new Error(`Unsupported input widget type: ${widgetType}`);
+
 			default: {
-				const _exhaustive: never = widgetType as never;
+				const _exhaustive: never = widgetType;
 				throw new Error(`Unsupported input widget type: ${_exhaustive}`);
 			}
 		}

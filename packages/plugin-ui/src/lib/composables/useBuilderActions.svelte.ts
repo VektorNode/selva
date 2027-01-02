@@ -30,11 +30,14 @@ import {
 	isInputItem,
 	locateParam
 } from '#lib/features/builder/operations.js';
-import { mapParamTypeToWidgetType } from '#lib/features/builder/widget-config.js';
+import {
+	mapParamTypeToWidgetType,
+	type OutputWidgetType
+} from '#lib/features/builder/widget-config.js';
 import type { useBuilderState } from './useBuilderState.svelte';
 
 // Map a discovered output's type to its layout widgetType (file/chart/dynamicValueList/text...).
-function outputWidgetType(outputType: DiscoveredOutput['type']): string {
+function outputWidgetType(outputType: DiscoveredOutput['type']): OutputWidgetType {
 	return mapParamTypeToWidgetType(outputType, 'output');
 }
 
