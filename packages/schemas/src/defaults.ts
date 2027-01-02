@@ -1,18 +1,26 @@
+import type { ParamType } from './generated/index.js';
+
+const DEFAULT_VALUES = {
+	number: 0,
+	integer: 0,
+	boolean: false,
+	text: '',
+	valueList: null,
+	dynamicValueList: null,
+	file: null,
+	color: null,
+	generic: null,
+	geometry: null,
+	point: null,
+	line: null,
+	plane: null
+} as const satisfies Record<ParamType, unknown>;
+
 /**
  * The value an input should carry when the schema provides no explicit default.
- * Keyed by the parameter's `paramType`; unknown types fall through to `null` so
- * the caller can decide how to treat an unrecognized param.
+ * Takes any string: a schema from a newer version can hold a type this build doesn't
+ * know, which gets `null` like a type that has no natural default.
  */
 export function getDefaultValue(paramType: string): unknown {
-	switch (paramType) {
-		case 'number':
-		case 'integer':
-			return 0;
-		case 'boolean':
-			return false;
-		case 'text':
-			return '';
-		default:
-			return null;
-	}
+	return Object.hasOwn(DEFAULT_VALUES, paramType) ? DEFAULT_VALUES[paramType as ParamType] : null;
 }
