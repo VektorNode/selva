@@ -18,7 +18,7 @@ const session = url.searchParams.get('session');
 const steps = JSON.parse(stepsJson);
 const total = Number(totalArg ?? 15000);
 // Node's WebSocket (undici) takes headers as a non-standard second argument.
-const ws = new WebSocket(`ws://localhost:${url.searchParams.get('wsPort') ?? 8765}`, {
+const ws = new WebSocket(`ws://127.0.0.1:${url.searchParams.get('wsPort') ?? 8765}`, {
 	headers: { Origin: url.origin }
 });
 const t0 = Date.now();
