@@ -1,6 +1,7 @@
 # Architecture hardening: fewer copies, no silent misses
 
-**Tracked in: unfiled.**
+**Shipped:** all four steps, in #423, with the follow-ups in #426 (undo for synced names) and #427 (audit events on org delete).
+**Decided:** keep the package split, and remove copies or make a missed one fail a build or a test.
 
 A feature touches a median of 14 files across four packages; a fix touches two (git history,
 August to December 2026). The package split is not the cause: there are no package cycles, and the
@@ -70,6 +71,6 @@ what the caches may hold together. By default they can reach about 1.28 GB again
   test already pin the first two. Most MCP tools are workflows, not endpoints.
 - **Dropping a storage backend.** The second costs about one file per field.
 - **Redis, a job queue, autoscaling.** Nothing in the repo needs a second instance yet. See
-  [scaling-roadmap](./scaling-roadmap.md).
+  [scaling-roadmap](../features/scaling-roadmap.md).
 - **Splitting files for their length.** `solve-scheduler.ts`, `messages.ts`, `WebSocketServer` and
   `SelvaAccountManager` are long and coherent.

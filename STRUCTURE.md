@@ -243,7 +243,7 @@ The plugin (C#) and UI (TS) are two implementations of one contract over WebSock
 ### Adding a new input type
 
 1. **Schema**: in `ui-schema.json`, add it to `ParamType` and give it a row in `constants.paramTypeTraits`. If it needs its own control, add an `Input…LayoutItem` variant to `LayoutItem`. Raise `schemaVersion`, run `pnpm generate`. `SchemaMigrator.cs` only changes when saved data has to.
-2. **Plugin**: map the param's class name in `SchemaSynchronizer.ParameterTypeKeywords` (first match wins) and add a converter to `ValueApplicator.TypeHandlers`. **Nothing fails without these two**: the input is discovered as `generic`, or its value is dropped with a warning on the canvas.
+2. **Plugin**: map the param's class name in `ParamTypeKeywords` (first match wins) and add a converter to `ValueApplicator.TypeHandlers`. `InputTypeStepsTests` fails and names the step you forgot.
 3. **Selva's solve**: add a case where `TreeBuilder` in `packages/compute` reads `paramType`, only if the value needs converting. An unknown type passes through as it is.
 4. **TS**: `pnpm generate && pnpm build && pnpm check && pnpm type-check` names the rest, such as the default value, the visibility operators, the MCP form text and the mock Grasshopper.
 

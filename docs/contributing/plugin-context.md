@@ -161,7 +161,7 @@ its `TypeName` only surfaces in diagnostics such as `UnknownType('X')`.
 
 `Get Dynamic Value List` deliberately reuses `TypeName == "ValueList"`. Schema discovery therefore
 resolves `paramType` from the **CLR class-name substring**, not `TypeName`, and the
-`ParameterTypeKeywords` table in `SchemaSynchronizer` must keep `DynamicValueList` ahead of
+table in `ParamTypeKeywords` must keep `DynamicValueList` ahead of
 `ValueList` or every dynamic list resolves as static.
 
 Rhino.Compute's side of the goo contracts is explained in the class comments of
