@@ -54,8 +54,7 @@ Adding or removing a param on a released Grasshopper component silently rewires 
 ```bash
 pnpm format
 pnpm lint:fix
-pnpm type-check
-pnpm test
+pnpm verify      # type-check, check, lint and test
 ```
 
 If C# changed, also `cd Plugin && dotnet build && dotnet test`.
@@ -99,7 +98,7 @@ one maintainer approval and every review comment resolved.
 Run this before pushing and you'll catch most of it locally:
 
 ```bash
-pnpm type-check && pnpm lint && pnpm test
+pnpm verify
 ```
 
 The first PR from a new contributor needs a maintainer to approve the CI run

@@ -9,7 +9,7 @@
 
 ## Checklist
 
-- [ ] `pnpm type-check && pnpm lint && pnpm test` passes
+- [ ] `pnpm verify` passes
 - [ ] `cd Plugin && dotnet build` passes (if C# changed)
 - [ ] `pnpm generate` re-run and generated files committed (if `ui-schema.json` changed)
 - [ ] Changeset added for any published `@selvajs/*` package (`pnpm changeset`) — CI enforces this

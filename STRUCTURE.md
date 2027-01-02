@@ -33,7 +33,9 @@ selva/
 │   ├── providers/
 │   │   ├── local/                  # Filesystem-backed provider (@selvajs/local-provider)
 │   │   ├── supabase/               # Supabase provider (@selvajs/supabase-provider)
-│   │   └── header-auth/            # Forward-auth provider (@selvajs/header-auth-provider)
+│   │   ├── header-auth/            # Forward-auth provider (@selvajs/header-auth-provider)
+│   │   └── entra/                  # Microsoft Entra ID sign-in (@selvajs/entra-provider)
+│   ├── notifications/              # @selvajs/notifications: outbound mail templates, no transport
 │   ├── server/                     # @selvajs/server: server building blocks (limits, rate limit, SSRF guard, definitions)
 │   ├── mcp/                        # @selvajs/mcp: MCP server over a host's /api/v1
 │   ├── ui/                         # Shared Svelte components, theme, primitives
