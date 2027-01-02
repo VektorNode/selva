@@ -2,6 +2,7 @@ import { render } from 'svelte/server';
 import type { ComponentProps } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import type { UISchema } from '@selvajs/schemas';
+import { createSolveSession } from '@selvajs/solve/client';
 import AppLayout from '../AppLayout.svelte';
 
 // Rendered as a server would: no DOM, and effects never run, so this is the first paint.
@@ -87,4 +88,20 @@ describe('the calculate button', () => {
 			'data-state="work"'
 		);
 	});
+});
+
+it('renders a session as it renders the same solve passed prop by prop', () => {
+	const session = createSolveSession({
+		schema: schema(false),
+		scopeKey: 'test',
+		driver: { isSolving: false, solve: () => {}, cancel: () => {} }
+	});
+	const { values, meshes, hasPendingChanges, hasNeverSolved, live } = session;
+	const byProps = { values, meshes, hasPendingChanges, hasNeverSolved, live };
+	expect(buttonLabel(html(byProps))).toBe('Press to calculate');
+
+	const { body } = render(AppLayout, {
+		props: { schema: schema(false), showViewer: true, session }
+	});
+	expect(body).toBe(html(byProps));
 });

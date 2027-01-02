@@ -324,14 +324,6 @@
 		});
 	});
 
-	function handleValueChange(id: string, val: unknown, forceSolve = false) {
-		session.setValue(id, val, forceSolve);
-	}
-
-	function handleCalculate() {
-		session.solve();
-	}
-
 	// Registration is fixed at mount, so the static props are untracked. `footerComponentProps`
 	// stays live — the renderer calls it every render to keep the footer in sync.
 	useFooterItem({
@@ -407,18 +399,12 @@
 			{#key definitionKey}
 				<AppLayout
 					{schema}
+					{session}
 					showViewer={!!schema.viewerOptions?.enableRemote}
-					meshes={session.meshes}
-					isSolving={session.isSolving}
 					showSolvingIndicator={solvingIndicator.show}
 					solveIsSlow={solvingIndicator.slow}
-					live={session.live}
-					onabort={() => session.abort()}
-					hasPendingChanges={session.hasPendingChanges}
-					hasNeverSolved={session.hasNeverSolved}
 					{solveHold}
 					bind:isViewerFullscreen
-					values={session.values}
 					logoUrl={logo}
 					onViewerReady={handleViewerReady}
 					{viewerConfig}
@@ -429,22 +415,10 @@
 					{onSaveState}
 					{onListStates}
 					{presetLabels}
-					onValueChange={handleValueChange}
-					oncalculate={handleCalculate}
-					ensureSolved={() => session.ensureSolved()}
-					onLoadValues={() => session.loadValues({})}
 				/>
 			{/key}
 		{/if}
 	</AppShell>
 </div>
 
-<SolveMessages
-	live={session.live}
-	phase={session.phase}
-	diagnostics={session.diagnostics}
-	onabort={() => session.abort()}
-	onconfirm={() => session.acknowledge()}
-	ondiscard={() => session.discard()}
-	progressShownByHost={schema?.instanceSolve !== false}
-/>
+<SolveMessages {session} progressShownByHost={schema?.instanceSolve !== false} />

@@ -43,9 +43,9 @@
 			const input = preview.state.discoveredInputs.find((i) => i.id === paramId);
 			return input && { kinds: input.geometryTypes, atMost: input.atMost };
 		},
-		isSolving: () => preview.isSolving
+		isSolving: () => preview.session?.isSolving ?? false
 	});
-	const solvingIndicator = createSolvingIndicator(() => preview.isSolving, {
+	const solvingIndicator = createSolvingIndicator(() => preview.session?.isSolving ?? false, {
 		freezesDuringSolve: panel
 	});
 
@@ -77,14 +77,16 @@
 		const sid = sessionId;
 		const inputs = externalInputs;
 		untrack(() => {
+			const { session } = preview;
+			if (!session) return;
 			for (const ext of inputs) {
 				const stored = readExternalValue({ scopeKey: sid, inputId: ext.paramId });
 				if (stored !== undefined) {
-					if (preview.values[ext.paramId] !== stored) {
-						preview.handleValueChange(ext.paramId, stored as never);
+					if (session.values[ext.paramId] !== stored) {
+						session.setValue(ext.paramId, stored);
 					}
-				} else if (preview.values[ext.paramId] !== undefined) {
-					delete preview.values[ext.paramId];
+				} else if (session.values[ext.paramId] !== undefined) {
+					delete session.values[ext.paramId];
 				}
 			}
 		});
@@ -119,12 +121,7 @@
 
 {#snippet solveMessages()}
 	<SolveMessages
-		live={preview.live}
-		phase={preview.phase}
-		diagnostics={preview.diagnostics}
-		onabort={() => preview.abort()}
-		onconfirm={() => preview.acknowledge()}
-		ondiscard={() => preview.discard()}
+		session={preview.session}
 		freezesDuringSolve={panel}
 		placement={panel ? 'inline' : 'floating'}
 		progressShownByHost={preview.state.schema?.instanceSolve !== false}
@@ -135,9 +132,9 @@
 	{...rhinoShellProps()}
 	mode="fixed"
 	showFooter
-	errors={preview.computeErrors}
-	warnings={preview.computeWarnings}
-	diagnostics={preview.diagnostics}
+	errors={preview.session?.computeErrors}
+	warnings={preview.session?.computeWarnings}
+	diagnostics={preview.session?.diagnostics}
 >
 	{#snippet header()}
 		<ModeHeader
@@ -164,23 +161,18 @@
 			</div>
 		{:else if preview.state.schema}
 			{#key preview.state.schema}
+				<!-- hasNeverSolved: Grasshopper solves the canvas by itself, so a session that hasn't solved
+				     yet says nothing about the definition. -->
 				<AppLayout
 					schema={preview.state.schema}
 					{showViewer}
-					meshes={preview.displayMeshes}
-					isSolving={preview.isSolving}
+					session={preview.session}
+					hasNeverSolved={false}
 					showSolvingIndicator={solvingIndicator.show}
 					solveIsSlow={solvingIndicator.slow}
-					live={preview.live}
-					onabort={() => preview.abort()}
 					freezesDuringSolve={panel}
 					solveMessages={panel ? solveMessages : undefined}
-					hasPendingChanges={preview.hasPendingChanges}
 					bind:isViewerFullscreen
-					values={preview.values}
-					onValueChange={preview.handleValueChange}
-					oncalculate={preview.handleCalculate}
-					onLoadValues={preview.handleLoadValues}
 					onViewerReady={trackPreviewCamera(sessionId)}
 				/>
 			{/key}

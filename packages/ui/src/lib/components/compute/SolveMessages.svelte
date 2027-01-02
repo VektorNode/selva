@@ -15,23 +15,19 @@
 	import { untrack } from 'svelte';
 	import { LoaderCircle } from '@lucide/svelte';
 	import type { SolveDiagnostic } from '@selvajs/solve/shared';
-	import type { LiveSolveState, SolvePhase } from '@selvajs/solve/client';
+	import { EMPTY_LIVE_SOLVE, type SolveSession } from '@selvajs/solve/client';
 	import { Button } from '#lib/components/primitives/button/index.js';
 	import IssueList, { type Issue } from '#lib/components/primitives/IssueList.svelte';
 	import SeverityIcon from '#lib/components/primitives/SeverityIcon.svelte';
 	import { getLocaleContext } from '#lib/i18n/localeContext.svelte.js';
 	import { createLiveProgress } from '#lib/compute/liveProgress.svelte.js';
 
+	// Shared: remarks are told apart by this array's identity.
+	const NO_DIAGNOSTICS: SolveDiagnostic[] = [];
+
 	interface Props {
-		/** What the running (or most recent) solve has said over the live channel. */
-		live: LiveSolveState;
-		/** The session's phase: `solving`, `review` (result held), `blocked` or `idle`. */
-		phase: SolvePhase;
-		/** The last result's messages, with level, source and `isGate`. */
-		diagnostics?: SolveDiagnostic[];
-		onabort: () => void;
-		onconfirm: () => void;
-		ondiscard: () => void;
+		/** Null while the host has none yet. */
+		session: SolveSession | null;
 		/**
 		 * See `createSolvingIndicator`. The live panel would only paint once the solve is over, so
 		 * an Esc hint stands in for it; the result's messages still show.
@@ -47,16 +43,18 @@
 	}
 
 	let {
-		live,
-		phase: sessionPhase,
-		diagnostics = [],
-		onabort,
-		onconfirm,
-		ondiscard,
+		session,
 		freezesDuringSolve = false,
 		placement = 'floating',
 		progressShownByHost = false
 	}: Props = $props();
+
+	const live = $derived(session?.live ?? EMPTY_LIVE_SOLVE);
+	const sessionPhase = $derived(session?.phase ?? 'idle');
+	const diagnostics = $derived(session?.diagnostics ?? NO_DIAGNOSTICS);
+	const onabort = () => session?.abort();
+	const onconfirm = () => session?.acknowledge();
+	const ondiscard = () => session?.discard();
 
 	const locale = getLocaleContext();
 	const t = $derived(locale.messages);
