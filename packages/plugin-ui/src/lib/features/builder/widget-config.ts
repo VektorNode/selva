@@ -109,7 +109,7 @@ export function createDefaultWidgetConfig(
 
 			case 'text': {
 				const config: TextWidgetConfig = {
-					placeholder: `Enter ${param.nickname}`,
+					placeholder: param.nickname ? `Enter ${param.nickname}` : undefined,
 					maxLength: undefined,
 					pattern: undefined,
 					customErrorMessage: undefined
