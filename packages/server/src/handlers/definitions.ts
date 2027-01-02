@@ -13,6 +13,8 @@ import {
 	assertScope,
 	collection,
 	created,
+	CreateDefinitionFields,
+	DefinitionImageFields,
 	formText,
 	noContent,
 	parseBody,
@@ -33,6 +35,7 @@ import type {
 	DefinitionResponse,
 	PageResponse,
 	PublishDefinitionResponse,
+	UploadForm,
 	VersionSummary
 } from '../api/index.js';
 import {
@@ -112,7 +115,7 @@ const COVER_IMAGE_TYPES = {
 	message: 'Unsupported image type. Allowed: PNG, JPEG, WebP, GIF'
 };
 
-function requireCoverImage(form: FormData, maxBytes: number): File {
+function requireCoverImage(form: UploadForm<'image'>, maxBytes: number): File {
 	return requireUpload(form, 'image', { maxBytes, contentTypes: COVER_IMAGE_TYPES, label: 'Image' })
 		.file;
 }
@@ -120,7 +123,7 @@ function requireCoverImage(form: FormData, maxBytes: number): File {
 /** Create a definition — metadata and the Grasshopper file in one request. */
 export const createDefinition: ApiHandler<CreateDefinitionResponse> = async (req) => {
 	const { ctx, user } = requireCaller(req);
-	const form = await readForm(req.request);
+	const form = await readForm(req.request, CreateDefinitionFields);
 
 	const { file, extension } = requireUpload(form, 'file', {
 		maxBytes: req.deps.uploadLimits.maxDefinitionFileSize,
@@ -329,7 +332,7 @@ export const uploadDefinitionImage: ApiHandler<DefinitionImageResponse> = async 
 	const { ctx } = await requireEditableDefinition(req, guid);
 
 	const file = requireCoverImage(
-		await readForm(req.request),
+		await readForm(req.request, DefinitionImageFields),
 		req.deps.uploadLimits.maxImageFileSize
 	);
 

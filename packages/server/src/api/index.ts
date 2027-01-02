@@ -13,6 +13,7 @@ export {
 	parseBody,
 	parseParam,
 	readForm,
+	type UploadForm,
 	requireCaller,
 	requireSession,
 	requireParams,
@@ -56,6 +57,15 @@ export {
 	projectScopeTarget,
 	definitionScopeTarget
 } from './scope.js';
+export {
+	CheckVersionFields,
+	CreateDefinitionFields,
+	DefinitionImageFields,
+	ExtractSchemaFields,
+	OrgAssetFields,
+	UploadVersionFields,
+	type FormField
+} from './multipart.js';
 export type {
 	CheckVersionResponse,
 	CreateDefinitionResponse,

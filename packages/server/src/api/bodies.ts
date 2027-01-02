@@ -8,7 +8,7 @@
  * **A JSON body accepted by an API route belongs in this file.** Adding one
  * inline is invisible to the generator, so the endpoint documents an empty body.
  * Multipart handlers are the exception — `FormData` has no Zod schema to derive
- * from, so their fields are described in the spec directly.
+ * from, so their fields are declared in `multipart.ts`.
  */
 
 import { z } from 'zod';

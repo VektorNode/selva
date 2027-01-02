@@ -18,7 +18,8 @@ import {
 	parseParam,
 	readForm,
 	requireCaller,
-	requireUpload
+	requireUpload,
+	UploadVersionFields
 } from '../api/index.js';
 import type {
 	ApiHandler,
@@ -188,7 +189,7 @@ async function loadBase(
  * on. Extraction is the validity gate: a file without a usable schema throws before any write.
  */
 async function readVersionUpload(req: ApiRequest, guid: string) {
-	const form = await readForm(req.request);
+	const form = await readForm(req.request, UploadVersionFields);
 	const { file, extension } = requireUpload(form, 'file', {
 		maxBytes: req.deps.uploadLimits.maxDefinitionFileSize,
 		extensions: GH_EXTENSIONS,

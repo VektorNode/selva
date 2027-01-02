@@ -9,7 +9,8 @@
  *
  * Request schemas are Zod values imported from `@selvajs/server/api`, not
  * transcribed, so a renamed field changes the spec on the next generate
- * instead of silently disagreeing with the validator.
+ * instead of silently disagreeing with the validator. Multipart fields come from
+ * there too.
  */
 
 import {
@@ -29,7 +30,13 @@ import {
 	CreateApiTokenBodySchema,
 	CreateGroupBodySchema,
 	UpdateGroupBodySchema,
-	SetGroupMembersBodySchema
+	SetGroupMembersBodySchema,
+	CheckVersionFields,
+	CreateDefinitionFields,
+	DefinitionImageFields,
+	ExtractSchemaFields,
+	OrgAssetFields,
+	UploadVersionFields
 } from '@selvajs/server/api';
 
 export type { Endpoint, HttpMethod };
@@ -115,22 +122,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		summary: 'Create a definition from a Grasshopper file.',
 		response: 'object',
 		status: 201,
-		multipart: [
-			{ field: 'file', required: true, description: 'The `.gh` or `.ghx` file.' },
-			{ field: 'projectId', required: true, description: 'Owning project.' },
-			{ field: 'displayName', required: true, description: 'Human-readable name.' },
-			{ field: 'description', required: false, description: 'Long description.' },
-			{ field: 'category', required: false, description: 'Grouping label.' },
-			{ field: 'tags', required: false, description: 'Comma-separated tags.' },
-			{ field: 'image', required: false, description: 'Cover image.' },
-			{ field: 'computeServerId', required: false, description: 'Pin to a compute server.' },
-			{
-				field: 'acceptMissingPlugins',
-				required: false,
-				description:
-					'`true` uploads a file that needs a plugin, or a component, the Compute server lacks. Without it, such a file is refused with 422.'
-			}
-		],
+		multipart: CreateDefinitionFields,
 		errors: [400, 403, 422, 503]
 	},
 	{
@@ -195,20 +187,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		summary: 'Upload a new version.',
 		response: 'object',
 		status: 201,
-		multipart: [
-			{ field: 'file', required: true, description: 'The `.gh` or `.ghx` file.' },
-			{
-				field: 'changeNote',
-				required: false,
-				description: 'Markdown, at most 10,000 characters. Longer is refused with 400.'
-			},
-			{
-				field: 'acceptMissingPlugins',
-				required: false,
-				description:
-					'`true` uploads a file that needs a plugin, or a component, the Compute server lacks. Without it, such a file is refused with 422.'
-			}
-		],
+		multipart: UploadVersionFields,
 		errors: [400, 404, 422, 503]
 	},
 	{
@@ -219,7 +198,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		summary:
 			'Dry run of an upload: validates the file through Compute and diffs it against the version it would follow, form and inventory. Writes nothing.',
 		response: 'object',
-		multipart: [{ field: 'file', required: true, description: 'The `.gh` or `.ghx` file.' }],
+		multipart: CheckVersionFields,
 		errors: [400, 404, 422, 503]
 	},
 	{
@@ -302,7 +281,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		scope: 'write',
 		summary: 'Upload a cover image.',
 		response: 'object',
-		multipart: [{ field: 'image', required: true, description: 'PNG, JPEG, WebP or GIF.' }],
+		multipart: DefinitionImageFields,
 		errors: [400, 404]
 	},
 	{
@@ -630,7 +609,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		summary: 'Upload an org branding asset.',
 		internal: true,
 		response: 'object',
-		multipart: [{ field: 'image', required: true, description: 'PNG, JPEG, WebP, GIF or SVG.' }],
+		multipart: OrgAssetFields,
 		errors: [400, 403, 404]
 	},
 	{
@@ -666,7 +645,7 @@ export const V1_ENDPOINTS: Endpoint[] = [
 		summary: 'Extract UI schemas from an uploaded file before it becomes a definition.',
 		internal: true,
 		response: 'object',
-		multipart: [{ field: 'file', required: true, description: 'The `.gh` or `.ghx` file.' }],
+		multipart: ExtractSchemaFields,
 		query: [
 			{ name: 'projectId', description: 'Project the file will belong to.' },
 			{ name: 'computeServerId', description: 'Pin to a compute server.' }

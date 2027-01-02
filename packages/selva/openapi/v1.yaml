@@ -451,7 +451,7 @@ paths:
                   description: "The `.gh` or `.ghx` file."
                 projectId:
                   type: string
-                  description: Owning project.
+                  description: "Owning project. Without it, a project of the active organization that the caller can see; 400 when there is none."
                 displayName:
                   type: string
                   description: Human-readable name.
@@ -467,6 +467,9 @@ paths:
                 image:
                   type: string
                   description: Cover image.
+                coverImage:
+                  type: string
+                  description: "URL of a cover image hosted elsewhere, at most 2,048 characters. Ignored when `image` is sent."
                 computeServerId:
                   type: string
                   description: Pin to a compute server.
@@ -475,7 +478,6 @@ paths:
                   description: "`true` uploads a file that needs a plugin, or a component, the Compute server lacks. Without it, such a file is refused with 422."
               required:
                 - file
-                - projectId
                 - displayName
       responses:
         "201":
