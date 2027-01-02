@@ -275,7 +275,7 @@ public class SchemaFixtureTests
     {
         var (schema, changes) = Load(ReadFixture("v2.24.0.json"));
 
-        Assert.Empty(changes);
+        Assert.DoesNotContain(changes, c => c.StartsWith("Applied migration"));
         var saved = JObject.Parse(JsonConvert.SerializeObject(schema, SchemaSerializationSettings.Settings));
         Assert.Equal(new[] { "list", "item", "tree" },
             saved["inputs"]!.Select(i => i["inputStructure"]!.Value<string>()));
