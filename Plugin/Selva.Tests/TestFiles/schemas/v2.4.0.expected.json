@@ -1,0 +1,101 @@
+{
+	"id": "fixture-v240",
+	"name": "Fixture v2.4.0",
+	"tags": [],
+	"created": "2025-01-01T00:00:00Z",
+	"lastModified": "2025-01-01T00:00:00Z",
+	"instanceSolve": true,
+	"inputs": [
+		{
+			"id": "bbbbbbbb-0000-0000-0000-000000000001",
+			"nickname": "DataInput",
+			"paramType": "generic",
+			"inputStructure": "list",
+			"geometryTypes": []
+		}
+	],
+	"outputs": [
+		{
+			"id": "cccccccc-0000-0000-0000-000000000001",
+			"nickname": "PlotlyChart",
+			"description": "Interactive chart visualization",
+			"type": "html"
+		},
+		{
+			"id": "cccccccc-0000-0000-0000-000000000002",
+			"nickname": "TextOutput",
+			"description": "Plain text output",
+			"type": "text"
+		}
+	],
+	"layout": {
+		"type": "tabbed",
+		"tabs": [
+			{
+				"id": "tab1",
+				"label": "Data",
+				"order": 0,
+				"groups": [
+					{
+						"id": "g1",
+						"label": "Inputs",
+						"order": 0,
+						"collapsed": false,
+						"columns": 1,
+						"items": [
+							{
+								"type": "input",
+								"widgetType": "text",
+								"id": "item1",
+								"paramId": "bbbbbbbb-0000-0000-0000-000000000001",
+								"order": 0,
+								"span": 1,
+								"visible": true
+							}
+						]
+					}
+				],
+				"position": "center",
+				"visible": true
+			},
+			{
+				"id": "tab2",
+				"label": "Results",
+				"order": 0,
+				"groups": [
+					{
+						"id": "g2",
+						"label": "Outputs",
+						"order": 0,
+						"collapsed": false,
+						"columns": 1,
+						"items": [
+							{
+								"type": "output",
+								"widgetType": "chart",
+								"config": {},
+								"id": "item2",
+								"paramId": "cccccccc-0000-0000-0000-000000000001",
+								"order": 0,
+								"span": 1,
+								"visible": true
+							},
+							{
+								"type": "output",
+								"widgetType": "text",
+								"id": "item3",
+								"paramId": "cccccccc-0000-0000-0000-000000000002",
+								"order": 0,
+								"span": 1,
+								"visible": true
+							}
+						]
+					}
+				],
+				"position": "center",
+				"visible": true
+			}
+		],
+		"gap": 16
+	}
+}

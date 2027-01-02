@@ -1,0 +1,88 @@
+{
+	"id": "fixture-v230",
+	"name": "Fixture v2.3.0",
+	"tags": [],
+	"created": "2025-01-01T00:00:00Z",
+	"lastModified": "2025-01-01T00:00:00Z",
+	"instanceSolve": true,
+	"inputs": [
+		{
+			"id": "aaaaaaaa-0000-0000-0000-000000000001",
+			"nickname": "Width",
+			"paramType": "number",
+			"geometryTypes": []
+		},
+		{
+			"id": "aaaaaaaa-0000-0000-0000-000000000002",
+			"nickname": "Points",
+			"paramType": "generic",
+			"inputStructure": "list",
+			"geometryTypes": []
+		},
+		{
+			"id": "aaaaaaaa-0000-0000-0000-000000000003",
+			"nickname": "DataTree",
+			"paramType": "generic",
+			"inputStructure": "tree",
+			"geometryTypes": []
+		},
+		{
+			"id": "aaaaaaaa-0000-0000-0000-000000000004",
+			"nickname": "OmittedDefaultsToItem",
+			"paramType": "text",
+			"geometryTypes": []
+		}
+	],
+	"outputs": [],
+	"layout": {
+		"type": "flat",
+		"groups": [
+			{
+				"id": "g1",
+				"label": "Inputs",
+				"order": 0,
+				"collapsed": false,
+				"columns": 1,
+				"items": [
+					{
+						"type": "input",
+						"widgetType": "number",
+						"id": "item1",
+						"paramId": "aaaaaaaa-0000-0000-0000-000000000001",
+						"order": 0,
+						"span": 1,
+						"visible": true
+					},
+					{
+						"type": "input",
+						"widgetType": "text",
+						"id": "item2",
+						"paramId": "aaaaaaaa-0000-0000-0000-000000000002",
+						"order": 0,
+						"span": 1,
+						"visible": true
+					},
+					{
+						"type": "input",
+						"widgetType": "text",
+						"id": "item3",
+						"paramId": "aaaaaaaa-0000-0000-0000-000000000003",
+						"order": 0,
+						"span": 1,
+						"visible": true
+					},
+					{
+						"type": "input",
+						"widgetType": "text",
+						"id": "item4",
+						"paramId": "aaaaaaaa-0000-0000-0000-000000000004",
+						"order": 0,
+						"span": 1,
+						"visible": true
+					}
+				]
+			}
+		],
+		"gap": 16
+	}
+}

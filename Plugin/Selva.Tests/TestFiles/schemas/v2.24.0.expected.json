@@ -1,0 +1,75 @@
+{
+	"id": "schema-openings",
+	"name": "Openings",
+	"modelUnits": "Meters",
+	"tags": [],
+	"created": "2025-01-01T00:00:00Z",
+	"lastModified": "2025-01-01T00:00:00Z",
+	"instanceSolve": true,
+	"inputs": [
+		{
+			"id": "4f1c2a77-0c55-4c0e-9d1b-0c5a7a3f1e01",
+			"nickname": "Openings",
+			"paramType": "geometry",
+			"description": "",
+			"inputStructure": "list",
+			"geometryTypes": ["curve"],
+			"atMost": 2147483647
+		},
+		{
+			"id": "4f1c2a77-0c55-4c0e-9d1b-0c5a7a3f1e02",
+			"nickname": "Height",
+			"paramType": "number",
+			"description": "",
+			"default": 3,
+			"inputStructure": "item",
+			"geometryTypes": [],
+			"atMost": 1
+		},
+		{
+			"id": "4f1c2a77-0c55-4c0e-9d1b-0c5a7a3f1e03",
+			"nickname": "Rows",
+			"paramType": "text",
+			"description": "",
+			"inputStructure": "tree",
+			"geometryTypes": [],
+			"atMost": 1
+		}
+	],
+	"outputs": [
+		{
+			"id": "4f1c2a77-0c55-4c0e-9d1b-0c5a7a3f1e09",
+			"nickname": "Area",
+			"description": "",
+			"type": "number"
+		}
+	],
+	"layout": {
+		"type": "flat",
+		"groups": [
+			{
+				"id": "group-1",
+				"label": "Shape",
+				"order": 0,
+				"collapsed": false,
+				"columns": 1,
+				"items": [
+					{
+						"type": "input",
+						"widgetType": "number",
+						"config": {
+							"minimum": 0.0,
+							"maximum": 10.0
+						},
+						"id": "item-height",
+						"paramId": "4f1c2a77-0c55-4c0e-9d1b-0c5a7a3f1e02",
+						"order": 0,
+						"span": 1,
+						"visible": true
+					}
+				]
+			}
+		],
+		"gap": 16
+	}
+}

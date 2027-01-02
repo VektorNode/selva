@@ -1,0 +1,177 @@
+{
+	"id": "fixture-v290",
+	"name": "Fixture v2.9.0",
+	"pluginVersion": "0.14.0",
+	"tags": [],
+	"created": "2025-06-02T09:00:00Z",
+	"lastModified": "2025-06-03T10:30:00Z",
+	"viewerOptions": {
+		"enableLocal": true,
+		"enableRemote": false,
+		"backgroundColor": "#f4f4f4",
+		"look": "technical"
+	},
+	"instanceSolve": true,
+	"inputs": [
+		{
+			"id": "29000000-0000-4000-8000-000000000001",
+			"nickname": "Width",
+			"paramType": "number",
+			"default": 1200,
+			"geometryTypes": []
+		},
+		{
+			"id": "29000000-0000-4000-8000-000000000002",
+			"nickname": "Outline",
+			"paramType": "generic",
+			"geometryTypes": []
+		},
+		{
+			"id": "29000000-0000-4000-8000-000000000003",
+			"nickname": "Measured",
+			"paramType": "text",
+			"geometryTypes": []
+		},
+		{
+			"id": "29000000-0000-4000-8000-000000000004",
+			"nickname": "Finishes",
+			"paramType": "valueList",
+			"inputStructure": "list",
+			"geometryTypes": []
+		}
+	],
+	"outputs": [
+		{
+			"id": "29000000-0000-4000-8000-0000000000a1",
+			"nickname": "Preview",
+			"type": "file"
+		},
+		{
+			"id": "29000000-0000-4000-8000-0000000000a2",
+			"nickname": "Cost",
+			"type": "chart"
+		}
+	],
+	"layout": {
+		"type": "flat",
+		"groups": [
+			{
+				"id": "g-inputs",
+				"label": "Inputs",
+				"order": 0,
+				"collapsed": false,
+				"columns": 2,
+				"items": [
+					{
+						"type": "input",
+						"widgetType": "number",
+						"config": {
+							"minimum": 100.0,
+							"maximum": 5000.0,
+							"stepSize": 10.0,
+							"renderAsSlider": true
+						},
+						"id": "item-width",
+						"paramId": "29000000-0000-4000-8000-000000000001",
+						"order": 0,
+						"span": 1,
+						"visible": true
+					},
+					{
+						"type": "input",
+						"widgetType": "text",
+						"id": "item-outline",
+						"paramId": "29000000-0000-4000-8000-000000000002",
+						"order": 0,
+						"span": 1,
+						"visible": true,
+						"source": {
+							"kind": "server",
+							"key": "capture.outline"
+						}
+					},
+					{
+						"type": "input",
+						"widgetType": "text",
+						"id": "item-measured",
+						"paramId": "29000000-0000-4000-8000-000000000003",
+						"order": 0,
+						"span": 1,
+						"visible": true,
+						"source": {
+							"kind": "client",
+							"key": "line-app"
+						}
+					},
+					{
+						"id": "break-1",
+						"type": "linebreak"
+					},
+					{
+						"type": "input",
+						"widgetType": "dropdown",
+						"config": {
+							"options": {
+								"Oak": "oak",
+								"Ash": "ash",
+								"Walnut": "walnut"
+							},
+							"displayAs": "checklist"
+						},
+						"id": "item-finishes",
+						"paramId": "29000000-0000-4000-8000-000000000004",
+						"order": 0,
+						"span": 1,
+						"visible": true,
+						"visibilityCondition": {
+							"mode": "all",
+							"rules": [
+								{
+									"paramId": "29000000-0000-4000-8000-000000000001",
+									"operator": "greaterThan",
+									"value": 500,
+									"values": []
+								}
+							],
+							"action": "show"
+						}
+					}
+				]
+			},
+			{
+				"id": "g-results",
+				"label": "Results",
+				"order": 0,
+				"collapsed": false,
+				"columns": 1,
+				"items": [
+					{
+						"type": "output",
+						"widgetType": "image",
+						"config": {
+							"allowDownload": false,
+							"allowFullscreen": true,
+							"backgroundColor": "#000000"
+						},
+						"id": "item-preview",
+						"paramId": "29000000-0000-4000-8000-0000000000a1",
+						"order": 0,
+						"span": 1,
+						"visible": true
+					},
+					{
+						"type": "output",
+						"widgetType": "chart",
+						"config": {},
+						"id": "item-cost",
+						"paramId": "29000000-0000-4000-8000-0000000000a2",
+						"order": 0,
+						"span": 1,
+						"visible": true
+					}
+				]
+			}
+		],
+		"gap": 16
+	}
+}
