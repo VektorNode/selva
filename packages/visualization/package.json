@@ -120,7 +120,7 @@
 		"eslint": "catalog:",
 		"eslint-config-prettier": "^10.2.0",
 		"fast-check": "catalog:",
-		"globals": "^17.15.0",
+		"globals": "^17.15.1",
 		"prettier": "catalog:",
 		"three": "catalog:",
 		"tsdown": "catalog:",
