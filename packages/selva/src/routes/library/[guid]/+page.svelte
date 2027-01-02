@@ -1,12 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
-	import { invalidate } from '$app/navigation';
-	import { ComputeApp, toast } from '@selvajs/ui';
-	import {
-		SAVED_VALUES_DEPENDENCY,
-		lateSavedValues,
-		savedValuesRecheckMs
-	} from '#lib/saved-values.js';
+	import { ComputeApp } from '@selvajs/ui';
 	import { createComputeFetchSolveFn, createSolveEventStream } from '@selvajs/solve/client';
 	import { getThreeObjectsFromComputeResponse } from '@selvajs/visualization/parse';
 	import ServerFooter from '#lib/components/ServerFooter.svelte';
@@ -15,8 +9,9 @@
 	import SettingsMenu from '#lib/components/SettingsMenu.svelte';
 	import { loadRhino } from '#lib/load-rhino.js';
 	import { page } from '$app/state';
-	import { untrack, type ComponentProps } from 'svelte';
+	import { untrack } from 'svelte';
 	import type { OrgPermission, PlatformPermission } from '@selvajs/platform';
+	import { useSavedValues } from './useSavedValues.svelte.js';
 
 	let { data }: PageProps = $props();
 
@@ -62,94 +57,12 @@
 		debug: true
 	});
 
-	// A repeated load returns an equal schema as a new object. The form keeps the one it has
-	// until the content changes, or every recheck would re-render it under the user's hands.
-	let held: { json: string; schema: typeof data.schema } | undefined;
-	const formSchema = $derived.by(() => {
-		const json = JSON.stringify(data.schema);
-		if (held?.json !== json) held = { json, schema: data.schema };
-		return held.schema;
-	});
-
-	type AppApi = Parameters<NonNullable<ComponentProps<typeof ComputeApp>['onReady']>>[0];
-	let app: AppApi | undefined;
-	function handleReady(api: AppApi) {
-		app = api;
-	}
-	const SAVED_VALUES_TOAST = 'saved-values';
-	// A solve started now would run on the stored defaults, and the saved values would then
-	// replace them under a result that no longer matches the form.
-	// Set from the load, not only by the effect below, so the app's first render already holds.
-	let readingSavedValues = $state(untrack(() => data.defaultsPending));
-
-	// Revalidation replaces `data` while polling. Only a different definition, channel or
-	// version should restart the poll.
-	const savedValuesTarget = $derived(
-		JSON.stringify([data.currentDefinition, data.channel, data.versionId])
-	);
-	$effect(() => {
-		void savedValuesTarget;
-		return untrack(watchSavedValues);
-	});
-
-	/** Says the form shows stored defaults, and repeats the load until the saved values arrive. */
-	function watchSavedValues(): (() => void) | undefined {
-		if (!data.defaultsPending) return;
-		const before = formSchema;
-		let attempt = 0;
-		let timer: ReturnType<typeof setTimeout>;
-		let stopped = false;
-		readingSavedValues = true;
-
-		async function recheck() {
-			// `keepState`: an open dialog held in `page.state` must survive the recheck. A failed
-			// recheck counts as "not yet".
-			await invalidate(SAVED_VALUES_DEPENDENCY, true).catch(() => {});
-			if (stopped) return;
-
-			if (!data.defaultsPending) {
-				readingSavedValues = false;
-				const late = app ? lateSavedValues(before, data.schema, app.getSession().values) : {};
-				if (Object.keys(late).length === 0) {
-					toast.dismiss(SAVED_VALUES_TOAST);
-					return;
-				}
-				app?.loadValues(late);
-				toast.success('Saved values loaded', {
-					id: SAVED_VALUES_TOAST,
-					description: 'Inputs you had not changed were updated.',
-					duration: 5000
-				});
-				return;
-			}
-
-			attempt += 1;
-			if (!data.defaultsReading) {
-				readingSavedValues = false;
-				toast.warning('Saved values not loaded', {
-					id: SAVED_VALUES_TOAST,
-					description:
-						'Rhino.Compute could not read them. The form shows stored defaults. Reload the page in a minute to try again.',
-					duration: Infinity
-				});
-				return;
-			}
-			timer = setTimeout(recheck, savedValuesRecheckMs(attempt));
-		}
-		timer = setTimeout(recheck, savedValuesRecheckMs(0));
-
-		return () => {
-			stopped = true;
-			readingSavedValues = false;
-			clearTimeout(timer);
-			toast.dismiss(SAVED_VALUES_TOAST);
-		};
-	}
+	const savedValues = useSavedValues(() => data);
 </script>
 
 <ComputeApp
-	schema={formSchema}
-	onReady={handleReady}
+	schema={savedValues.formSchema}
+	onReady={savedValues.onReady}
 	{onSolve}
 	definitionKey={data.currentDefinition}
 	title={data.schema?.name || data.schema.description}
@@ -159,7 +72,7 @@
 	homeUrl="/"
 	solveDeadlineMs={data.solveDeadlineMs}
 	missingPlugins={data.missingPlugins}
-	solveHold={readingSavedValues ? 'Reading saved values…' : undefined}
+	solveHold={savedValues.reading ? 'Reading saved values…' : undefined}
 	events={liveEvents ?? undefined}
 	{loadRhino}
 	footerComponent={ServerFooter}
