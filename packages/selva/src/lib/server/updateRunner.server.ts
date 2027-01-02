@@ -8,6 +8,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { env } from '#lib/server/env.js';
 import { findDeploymentDir } from './selfUpdate.server.js';
 import { channelTag, type ReleaseChannel } from './releaseChannel.server.js';
 
@@ -754,7 +755,7 @@ export function npmInstallArgs(channel: ReleaseChannel): string[] {
  */
 export function runnerEnv(
 	installDir: string,
-	source: Record<string, string | undefined> = process.env
+	source: Record<string, string | undefined> = env
 ): Record<string, string | undefined> {
 	const npmNetwork = Object.entries(source)
 		.filter(([key, value]) => value && NPM_NETWORK_KEY.test(key))
