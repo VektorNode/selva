@@ -75,7 +75,7 @@ export function createAsyncThrottle<T>(
 			if (pendingValues !== null && !isRunning) {
 				const next = pendingValues;
 				pendingValues = null;
-				execute(next);
+				void execute(next);
 			}
 		}
 	}
@@ -88,7 +88,7 @@ export function createAsyncThrottle<T>(
 			}
 			pendingValues = values;
 		} else {
-			execute(values);
+			void execute(values);
 		}
 	}
 

@@ -85,8 +85,8 @@ describe('createSolveCacheSingleFlight', () => {
 
 		const owner = sf.run('k', work, live());
 		expect(seen).toEqual([]);
-		sf.run('k', work, live());
-		sf.run('k', work, live());
+		void sf.run('k', work, live());
+		void sf.run('k', work, live());
 		expect(seen).toEqual(['k', 'k']);
 		release(1);
 		await owner;

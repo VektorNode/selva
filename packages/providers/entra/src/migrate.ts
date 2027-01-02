@@ -39,7 +39,7 @@ async function readAllowlist(allowlistPath: string): Promise<AllowlistRow[]> {
 		raw = await fs.readFile(allowlistPath, 'utf-8');
 	} catch (err) {
 		if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-			throw new Error(`No allowlist at ${allowlistPath}`);
+			throw new Error(`No allowlist at ${allowlistPath}`, { cause: err });
 		}
 		throw err;
 	}

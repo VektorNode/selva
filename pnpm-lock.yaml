@@ -306,6 +306,9 @@ importers:
         specifier: ^1.1.1
         version: 1.1.1
     devDependencies:
+      '@selvajs/config':
+        specifier: workspace:*
+        version: link:../config
       pm2:
         specifier: 7.1.4
         version: 7.1.4(supports-color@10.2.2)

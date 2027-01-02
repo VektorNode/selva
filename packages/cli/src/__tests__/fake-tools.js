@@ -2,8 +2,6 @@
 // behaviour is the `state` object in state.json; every call is appended to
 // calls.log. Not a test file: the runner only picks up `*.test.js`.
 
-/* eslint-disable no-console -- the fakes run as separate processes and answer on stdout/stderr */
-
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';

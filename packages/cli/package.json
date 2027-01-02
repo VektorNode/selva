@@ -40,6 +40,7 @@
 	"scripts": {
 		"build": "node ../selva/scripts/generate-cli-config.js --entra-only",
 		"prepack": "pnpm run build",
+		"lint": "eslint .",
 		"start": "node ./bin/cli.js",
 		"selva": "node ./bin/selva.js",
 		"test": "pnpm run build && node --check ./bin/cli.js && node --check ./bin/selva.js && node --input-type=module -e \"for (const m of ['./src/cli.js','./src/prompts.js','./src/env.js','./src/paths.js','./src/secrets.js','./src/node-range.js','./src/deployment-package.js','./src/commands/create.js','./src/commands/init.js','./src/commands/doctor.js','./src/commands/pm2.js','./src/commands/migrate.js','./src/commands/keys.js','./src/commands/config.js','./src/commands/setup-url.js','./src/commands/entra.js','./src/env-migration.js']) { await import(m); }\" && node --test \"./src/__tests__/*.test.js\""
@@ -49,6 +50,7 @@
 		"picocolors": "^1.1.1"
 	},
 	"devDependencies": {
+		"@selvajs/config": "workspace:*",
 		"pm2": "7.1.4"
 	}
 }

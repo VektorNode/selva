@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- supabase-js generics: `any` is its stand-in for a database without generated types */
+
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { RequestContext } from '@selvajs/platform';
 
