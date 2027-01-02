@@ -9,6 +9,7 @@
 	import NoteEditor from './NoteEditor.svelte';
 	import InventorySection from './InventorySection.svelte';
 	import { refreshInventory } from './inventory.js';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface Props {
 		definitionGuid: string;
@@ -59,11 +60,6 @@
 		if (fileInput) fileInput.value = '';
 	}
 
-	async function errorMessage(res: Response): Promise<string> {
-		const body = await res.json().catch(() => ({}));
-		return body.message || body.error || `The server answered ${res.status}`;
-	}
-
 	async function onFilePick() {
 		file = fileInput?.files?.[0] ?? null;
 		breakingAcknowledged = false;
@@ -76,18 +72,14 @@
 		check = { state: 'checking' };
 		const formData = new FormData();
 		formData.append('file', file);
-		try {
-			const res = await fetch(`/api/v1/definitions/${definitionGuid}/versions/check`, {
-				method: 'POST',
-				body: formData
-			});
-			if (run !== checkRun) return;
-			check = res.ok
-				? { state: 'valid', result: (await res.json()) as CheckVersionResponse }
-				: { state: 'invalid', message: await errorMessage(res) };
-		} catch {
-			if (run === checkRun) check = { state: 'invalid', message: 'Could not reach the server.' };
-		}
+		const res = await apiRequest<CheckVersionResponse>(
+			`/api/v1/definitions/${definitionGuid}/versions/check`,
+			{ method: 'POST', body: formData }
+		);
+		if (run !== checkRun) return;
+		check = res.ok
+			? { state: 'valid', result: res.body }
+			: { state: 'invalid', message: res.message };
 	}
 
 	const diff = $derived(check.state === 'valid' ? check.result.changes : null);
@@ -128,21 +120,22 @@
 		if (changeNote.trim()) formData.append('changeNote', changeNote.trim());
 		if (pluginsAccepted) formData.append('acceptMissingPlugins', 'true');
 		try {
-			const res = await fetch(`/api/v1/definitions/${definitionGuid}/versions`, {
-				method: 'POST',
-				body: formData
-			});
+			const res = await apiRequest<UploadVersionResponse>(
+				`/api/v1/definitions/${definitionGuid}/versions`,
+				{
+					method: 'POST',
+					body: formData,
+					fallback: (status) => (status ? `The server answered ${status}` : 'Upload failed')
+				}
+			);
 			if (!res.ok) {
-				toast.error(await errorMessage(res));
+				toast.error(res.message);
 				return;
 			}
-			const { version } = (await res.json()) as UploadVersionResponse;
-			toast.success(`v${version.versionNumber} uploaded as draft`);
+			toast.success(`v${res.body.version.versionNumber} uploaded as draft`);
 			onUploaded();
 			await refreshAll();
 			onOpenChange(false);
-		} catch {
-			toast.error('Upload failed');
 		} finally {
 			uploading = false;
 		}

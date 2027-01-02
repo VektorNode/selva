@@ -12,6 +12,7 @@
 	import { RotateCcw, FolderOpen } from '@lucide/svelte';
 	import { refreshAll } from '$app/navigation';
 	import type { ReclaimRow } from './+page.server';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface PageData {
 		projects: ReclaimRow[];
@@ -30,16 +31,16 @@
 	async function reclaim(project: ReclaimRow) {
 		reclaimingId = project.id;
 		try {
-			const res = await fetch(`/api/v1/projects/${project.id}/reclaim`, { method: 'POST' });
+			const res = await apiRequest(`/api/v1/projects/${project.id}/reclaim`, {
+				method: 'POST',
+				fallback: 'Failed to reclaim'
+			});
 			if (res.ok) {
 				toast.success(`Reclaimed "${project.name}"`);
 				await refreshAll();
 			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Failed to reclaim');
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Failed to reclaim');
 		} finally {
 			reclaimingId = null;
 			confirming = null;

@@ -13,6 +13,7 @@
 	import type { EditableOrg } from '#lib/server/admin/orgPeople.server.js';
 	import { primaryLabel, emailSubtitle } from '#lib/user-display.js';
 	import { PERMISSION_LABELS, PERMISSION_DESCRIPTIONS, ROLE_TONE } from '#lib/permission-labels.js';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface Props {
 		data: {
@@ -57,26 +58,19 @@
 		return null;
 	}
 
-	async function errorMessage(res: Response, fallback: string) {
-		const err = await res.json().catch(() => ({}));
-		return err.message || err.error || fallback;
-	}
-
 	async function togglePermission(p: PlatformPermission, checked: boolean) {
 		const permissions = checked
 			? [...user.platformPermissions, p]
 			: user.platformPermissions.filter((x) => x !== p);
 		updating = true;
 		try {
-			const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}`, {
+			const res = await apiRequest(`/api/admin/users/${encodeURIComponent(user.id)}`, {
 				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ permissions })
+				body: { permissions },
+				fallback: 'Failed to update permissions'
 			});
 			if (res.ok) toast.success('Permissions updated');
-			else toast.error(await errorMessage(res, 'Failed to update permissions'));
-		} catch {
-			toast.error('Failed to update permissions');
+			else toast.error(res.message);
 		} finally {
 			updating = false;
 			await refreshAll();
@@ -88,15 +82,14 @@
 	async function enableUser() {
 		enabling = true;
 		try {
-			const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}/enable`, {
-				method: 'POST'
+			const res = await apiRequest(`/api/admin/users/${encodeURIComponent(user.id)}/enable`, {
+				method: 'POST',
+				fallback: 'Failed to enable user'
 			});
 			if (res.ok) {
 				toast.success(`${label} enabled`);
 				await refreshAll();
-			} else toast.error(await errorMessage(res, 'Failed to enable user'));
-		} catch {
-			toast.error('Failed to enable user');
+			} else toast.error(res.message);
 		} finally {
 			enabling = false;
 		}
@@ -112,16 +105,15 @@
 	async function disableUser() {
 		disabling = true;
 		try {
-			const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}/disable`, {
-				method: 'POST'
+			const res = await apiRequest(`/api/admin/users/${encodeURIComponent(user.id)}/disable`, {
+				method: 'POST',
+				fallback: 'Failed to disable user'
 			});
 			if (res.ok) {
 				toast.success(`${label} disabled`);
 				showDisableConfirm = false;
 				await refreshAll();
-			} else toast.error(await errorMessage(res, 'Failed to disable user'));
-		} catch {
-			toast.error('Failed to disable user');
+			} else toast.error(res.message);
 		} finally {
 			disabling = false;
 		}
@@ -130,16 +122,15 @@
 	async function deleteUser() {
 		deleting = true;
 		try {
-			const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}`, {
-				method: 'DELETE'
+			const res = await apiRequest(`/api/admin/users/${encodeURIComponent(user.id)}`, {
+				method: 'DELETE',
+				fallback: 'Failed to delete user'
 			});
 			if (res.ok) {
 				toast.success(`${label} deleted`);
 				showDeleteConfirm = false;
 				await goto('/admin/users');
-			} else toast.error(await errorMessage(res, 'Failed to delete user'));
-		} catch {
-			toast.error('Failed to delete user');
+			} else toast.error(res.message);
 		} finally {
 			deleting = false;
 		}

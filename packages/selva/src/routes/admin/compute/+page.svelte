@@ -29,6 +29,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { untrack, onDestroy } from 'svelte';
+	import { apiRequest } from '#lib/api-client.js';
 
 	const API_KEY_CLEAR = '__clear__';
 
@@ -297,10 +298,11 @@
 					...(apiKey === API_KEY_CLEAR ? { apiKey: null } : apiKey ? { apiKey } : {})
 				}))
 			};
-			const res = await fetch('/api/admin/compute', {
+			const res = await apiRequest('/api/admin/compute', {
 				method: 'PUT',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(payload)
+				body: payload,
+				fallback: (status) =>
+					status ? `Failed to save (${status})` : 'Failed to save compute config'
 			});
 			if (res.ok) {
 				toast.success(
@@ -317,17 +319,24 @@
 				healthMap = {};
 				for (const s of servers) void ensureHealth(s.id).refresh();
 			} else {
-				const err = await res.json().catch(() => ({ error: 'Unknown error' }));
-				toast.error(err.message || err.error || `Failed to save (${res.status})`);
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Failed to save compute config');
 		} finally {
 			saving = false;
 		}
 	}
 
 	type ServerAction = 'purge' | 'shutdown' | 'launch';
+
+	/** Each action answers its own subset. */
+	interface ActionResult {
+		totalPurged?: number;
+		children?: number;
+		confident?: boolean;
+		spawned?: unknown[];
+		shutdown?: number;
+		active?: number;
+	}
 
 	// Per-server in-flight action so each card disables only its own buttons while a fleet action runs.
 	let busyAction = $state<Record<string, ServerAction | null>>({});
@@ -341,22 +350,24 @@
 	async function runAction(server: ServerEntry, action: ServerAction) {
 		busyAction[server.id] = action;
 		try {
-			const res = await fetch('/api/admin/compute/actions', {
+			const res = await apiRequest<ActionResult>('/api/admin/compute/actions', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ serverId: server.id, action })
+				body: { serverId: server.id, action },
+				fallback: (status) => {
+					if (status) return `Action failed (${status})`;
+					return action === 'launch' ? 'Failed to start children' : `Failed to ${action} server`;
+				}
 			});
-			const data = await res.json().catch(() => ({}));
 			if (!res.ok) {
-				toast.error(data.message || data.error || `Action failed (${res.status})`);
+				toast.error(res.message);
 				// Children slower to start than the request may still come up.
-				if (action === 'launch') healthMap[server.id]?.check();
+				if (action === 'launch' && res.status !== null) healthMap[server.id]?.check();
 				return;
 			}
 			if (action === 'purge') {
 				// purgeAllChildren is best-effort across a round-robin pool — say so
 				// honestly unless the server reported a single child (exact).
-				const { totalPurged = 0, children = 0, confident } = data;
+				const { totalPurged = 0, children = 0, confident } = res.body;
 				toast.success(
 					confident
 						? `Purged ${totalPurged} cached solve${totalPurged === 1 ? '' : 's'}`
@@ -364,14 +375,14 @@
 				);
 				showPurgeConfirm = false;
 			} else if (action === 'launch') {
-				const { spawned = [], active = 0 } = data;
+				const { spawned = [], active = 0 } = res.body;
 				toast.success(
 					`Started ${spawned.length} child${spawned.length === 1 ? '' : 'ren'} (${active} running)`
 				);
 				// Reads versions and plugins once the children have loaded them.
 				healthMap[server.id]?.check();
 			} else {
-				const { shutdown = 0, active = 0 } = data;
+				const { shutdown = 0, active = 0 } = res.body;
 				toast.success(
 					`Shut down ${shutdown} child${shutdown === 1 ? '' : 'ren'} (${active} still active)`
 				);
@@ -379,8 +390,6 @@
 				// Passive, so it can't start the children it just stopped.
 				void healthMap[server.id]?.refresh();
 			}
-		} catch {
-			toast.error(action === 'launch' ? 'Failed to start children' : `Failed to ${action} server`);
 		} finally {
 			busyAction[server.id] = null;
 		}
@@ -395,25 +404,25 @@
 	async function clearLocalCache(action: LocalCacheAction, label: string) {
 		busyLocalCache = action;
 		try {
-			const res = await fetch('/api/admin/compute/actions', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ action })
-			});
-			const data = await res.json().catch(() => ({}));
+			const res = await apiRequest<{ entries?: number; bytes?: number }>(
+				'/api/admin/compute/actions',
+				{
+					method: 'POST',
+					body: { action },
+					fallback: (status) => (status ? `Clear failed (${status})` : `Failed to clear ${label}`)
+				}
+			);
 			if (!res.ok) {
-				toast.error(data.message || data.error || `Clear failed (${res.status})`);
+				toast.error(res.message);
 				return;
 			}
-			const { entries = 0, bytes = 0 } = data;
+			const { entries = 0, bytes = 0 } = res.body;
 			toast.success(
 				`Cleared ${label}: ${entries.toLocaleString()} ${entries === 1 ? 'entry' : 'entries'}, ${formatCacheBytes(bytes)}`
 			);
 			showLocalCacheConfirm = false;
 			// Counters just changed — reload so the panel doesn't show stale entries.
 			await refreshAll();
-		} catch {
-			toast.error(`Failed to clear ${label}`);
 		} finally {
 			busyLocalCache = null;
 		}

@@ -14,8 +14,9 @@
 	} from '@selvajs/ui';
 	import { Plus, Trash2, FolderKanban, ExternalLink } from '@lucide/svelte';
 	import { goto, refreshAll } from '$app/navigation';
-	import type { ProjectVisibility } from '@selvajs/platform';
+	import type { Project, ProjectVisibility } from '@selvajs/platform';
 	import type { ProjectRow } from './+page.server';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface PageData {
 		projects: ProjectRow[];
@@ -72,14 +73,14 @@
 		creating = true;
 		const isPlatform = newVisibility === 'platform';
 		try {
-			const res = await fetch(projectsApi(newVisibility), {
+			const res = await apiRequest<Project>(projectsApi(newVisibility), {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
+				body: {
 					name: newName,
 					description: newDescription || undefined,
 					...(isPlatform ? {} : { visibility: newVisibility })
-				})
+				},
+				fallback: 'Failed to create project'
 			});
 			if (res.ok) {
 				toast.success(`Project "${newName}" created`);
@@ -89,17 +90,13 @@
 				showCreateForm = false;
 				if (isPlatform) {
 					// Nobody can open it yet, so go straight to giving access.
-					const project = await res.json();
-					await goto(`/admin/projects/${project.id}`);
+					await goto(`/admin/projects/${res.body.id}`);
 				} else {
 					await refreshAll();
 				}
 			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Failed to create project');
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Failed to create project');
 		} finally {
 			creating = false;
 		}
@@ -108,18 +105,16 @@
 	async function deleteProject(project: ProjectRow) {
 		deletingId = project.id;
 		try {
-			const res = await fetch(`${projectsApi(project.visibility)}/${project.id}`, {
-				method: 'DELETE'
+			const res = await apiRequest(`${projectsApi(project.visibility)}/${project.id}`, {
+				method: 'DELETE',
+				fallback: 'Failed to delete project'
 			});
 			if (res.ok) {
 				toast.success(`Deleted "${project.name}"`);
 				await refreshAll();
 			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Failed to delete project');
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Failed to delete project');
 		} finally {
 			deletingId = null;
 			confirmingDelete = null;

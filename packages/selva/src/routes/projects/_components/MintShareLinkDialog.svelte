@@ -11,6 +11,7 @@
 	} from '@selvajs/ui';
 	import { Copy, TriangleAlert, Check } from '@lucide/svelte';
 	import { DEFAULT_SHARE_LINK_MAX_SOLVES, DEFAULT_SHARE_LINK_TTL_DAYS } from '@selvajs/platform';
+	import { apiRequest } from '#lib/api-client.js';
 
 	type DefinitionChannel = 'live' | 'draft';
 
@@ -86,24 +87,19 @@
 				// null, not absent: absent would get the server's default expiry.
 				expiresAt: expiresEnabled && expiresAt ? new Date(expiresAt).toISOString() : null
 			};
-			const res = await fetch(`/api/v1/definitions/${definitionGuid}/share-links`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(body)
-			});
+			const res = await apiRequest<{ token: string }>(
+				`/api/v1/definitions/${definitionGuid}/share-links`,
+				{ method: 'POST', body, fallback: 'Failed to create share link' }
+			);
 			if (!res.ok) {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Failed to create share link');
+				toast.error(res.message);
 				return;
 			}
-			const data = (await res.json()) as { token: string; link: { id: string } };
-			mintedToken = data.token;
-			mintedShareUrl = `${window.location.origin}/library/${definitionGuid}?token=${data.token}`;
+			mintedToken = res.body.token;
+			mintedShareUrl = `${window.location.origin}/library/${definitionGuid}?token=${res.body.token}`;
 			confirmingHighCap = false;
 			confirmingUncapped = false;
 			onMinted();
-		} catch {
-			toast.error('Failed to create share link');
 		} finally {
 			creating = false;
 		}

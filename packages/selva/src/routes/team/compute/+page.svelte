@@ -17,6 +17,7 @@
 	import { Server, Plus, Trash2, Star } from '@lucide/svelte';
 	import { refreshAll } from '$app/navigation';
 	import type { CatalogEntry, OrgServerListing } from './+page.server';
+	import { apiRequest } from '#lib/api-client.js';
 
 	const brandName = $derived(page.data.branding.name);
 
@@ -115,10 +116,11 @@
 				}))
 			};
 
-			const res = await fetch(`/api/v1/orgs/${page.data.ctx?.orgId}/compute`, {
+			const res = await apiRequest(`/api/v1/orgs/${page.data.ctx?.orgId}/compute`, {
 				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(payload)
+				body: payload,
+				fallback: (status) =>
+					status ? `Failed to save (${status})` : 'Failed to save compute settings'
 			});
 
 			if (res.ok) {
@@ -126,11 +128,8 @@
 				await refreshAll();
 				dirty = false;
 			} else {
-				const err = await res.json().catch(() => ({ error: 'Unknown error' }));
-				toast.error(err.message || err.error || `Failed to save (${res.status})`);
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Failed to save compute settings');
 		} finally {
 			saving = false;
 		}

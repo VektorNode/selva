@@ -1,5 +1,6 @@
 import { toast } from '@selvajs/ui';
 import { refreshAll } from '$app/navigation';
+import { apiRequest, type ApiRequestOptions } from '#lib/api-client.js';
 
 /** Writes to `/api/v1/orgs/:orgId/groups`, toasts the outcome and reloads the page data. */
 export class GroupApi {
@@ -9,30 +10,25 @@ export class GroupApi {
 
 	async send<T = unknown>(
 		path: string,
-		method: string,
+		method: ApiRequestOptions['method'],
 		body?: unknown,
 		{ success, refresh = true }: { success?: string; refresh?: boolean } = {}
 	): Promise<T | null> {
 		this.busy = true;
 		try {
-			const res = await fetch(`/api/v1/orgs/${this.orgId()}/groups${path}`, {
+			const res = await apiRequest<T | undefined>(`/api/v1/orgs/${this.orgId()}/groups${path}`, {
 				method,
-				headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-				body: body === undefined ? undefined : JSON.stringify(body)
+				body,
+				fallback: 'Could not save the group'
 			});
 			if (!res.ok) {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || 'Could not save the group');
+				toast.error(res.message);
 				return null;
 			}
 			if (success) toast.success(success);
-			const data = res.status === 204 ? ({} as T) : ((await res.json().catch(() => ({}))) as T);
 			// A deleted group's page would 404 on reload: the caller navigates away instead.
 			if (refresh) await refreshAll();
-			return data;
-		} catch {
-			toast.error('Could not save the group');
-			return null;
+			return res.body ?? ({} as T);
 		} finally {
 			this.busy = false;
 		}

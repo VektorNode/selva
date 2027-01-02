@@ -20,8 +20,10 @@
 	import ProjectPicker from '#lib/components/definitions/ProjectPicker.svelte';
 	import type { DefinitionRecord, ProjectWithMembers, ComputeServerConfig } from '../+page.server';
 	import type { DefinitionStatus } from '@selvajs/platform';
+	import type { DefinitionImageResponse } from '@selvajs/server/api';
 	import VersionsSection from './VersionsSection.svelte';
 	import ShareLinkSection from './ShareLinkSection.svelte';
+	import { apiRequest } from '#lib/api-client.js';
 
 	export interface EditPatch {
 		displayName: string;
@@ -153,22 +155,22 @@
 		const formData = new FormData();
 		formData.append('image', imageInput.files[0]);
 		try {
-			const res = await fetch(`/api/v1/definitions/${record.guid}/image`, {
-				method: 'POST',
-				body: formData
-			});
+			const res = await apiRequest<DefinitionImageResponse>(
+				`/api/v1/definitions/${record.guid}/image`,
+				{
+					method: 'POST',
+					body: formData,
+					fallback: 'Image upload failed'
+				}
+			);
 			if (res.ok) {
 				// Save sends coverImageUrl back; left stale, it overwrites the new cover's cache-busted URL.
-				const body: { coverImage?: string } = await res.json().catch(() => ({}));
-				if (body.coverImage) coverImageUrl = body.coverImage;
+				coverImageUrl = res.body.coverImage;
 				toast.success('Cover image updated');
 				await refreshAll();
 			} else {
-				const e = await res.json().catch(() => ({}));
-				toast.error(e.message || 'Image upload failed');
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Image upload failed');
 		} finally {
 			uploadingImage = false;
 			if (imageInput) imageInput.value = '';

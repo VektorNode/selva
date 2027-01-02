@@ -5,6 +5,7 @@
 	import type { Invite, OrgPermission, OrgRole } from '@selvajs/platform';
 	import { ALL_ORG_PERMISSIONS, MEMBER_ASSIGNABLE_PERMISSIONS } from '@selvajs/platform';
 	import { PERMISSION_LABELS, ORG_ROLES } from '#lib/permission-labels.js';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface Props {
 		orgId: string;
@@ -78,17 +79,13 @@
 	async function createInvite() {
 		creatingInvite = true;
 		try {
-			const res = await fetch(`/api/v1/orgs/${orgId}/invites`, {
+			const res = await apiRequest<CreatedInvite>(`/api/v1/orgs/${orgId}/invites`, {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					email: inviteEmail,
-					orgRole: inviteRole,
-					permissions: invitePermissions
-				})
+				body: { email: inviteEmail, orgRole: inviteRole, permissions: invitePermissions },
+				fallback: 'Failed to create invite'
 			});
 			if (res.ok) {
-				const { acceptUrl, delivery } = (await res.json()) as CreatedInvite;
+				const { acceptUrl, delivery } = res.body;
 				lastInviteLink = acceptUrl;
 				lastDelivery = delivery;
 				lastInviteEmail = inviteEmail;
@@ -103,11 +100,8 @@
 				showForm = false;
 				await refreshAll();
 			} else {
-				const err = await res.json().catch(() => ({ error: 'Unknown error' }));
-				toast.error(err.message || err.error || 'Failed to create invite');
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Failed to create invite');
 		} finally {
 			creatingInvite = false;
 		}
@@ -119,11 +113,12 @@
 	async function resendInvite(invite: Invite) {
 		resendingId = invite.id;
 		try {
-			const res = await fetch(`/api/v1/orgs/${orgId}/invites/${invite.id}/resend`, {
-				method: 'POST'
-			});
+			const res = await apiRequest<CreatedInvite>(
+				`/api/v1/orgs/${orgId}/invites/${invite.id}/resend`,
+				{ method: 'POST', fallback: 'Could not resend invite' }
+			);
 			if (res.ok) {
-				const { acceptUrl, delivery } = (await res.json()) as CreatedInvite;
+				const { acceptUrl, delivery } = res.body;
 				lastInviteLink = acceptUrl;
 				lastDelivery = delivery;
 				lastInviteEmail = invite.email;
@@ -133,11 +128,8 @@
 				showResendConfirm = false;
 				await refreshAll();
 			} else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Could not resend invite');
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Could not resend invite');
 		} finally {
 			resendingId = null;
 		}
@@ -146,7 +138,7 @@
 	async function revokeInvite(id: string) {
 		revokingId = id;
 		try {
-			const res = await fetch(`/api/v1/orgs/${orgId}/invites/${id}`, { method: 'DELETE' });
+			const res = await apiRequest(`/api/v1/orgs/${orgId}/invites/${id}`, { method: 'DELETE' });
 			if (res.ok) {
 				toast.success('Invite revoked');
 				showRevokeConfirm = false;
@@ -154,8 +146,6 @@
 			} else {
 				toast.error('Failed to revoke invite');
 			}
-		} catch {
-			toast.error('Failed to revoke invite');
 		} finally {
 			revokingId = null;
 		}

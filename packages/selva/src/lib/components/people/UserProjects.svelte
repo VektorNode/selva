@@ -12,6 +12,7 @@
 	import { refreshAll } from '$app/navigation';
 	import type { ProjectRole, ProjectVisibility } from '@selvajs/platform';
 	import type { UserOrgAccess, UserProjectAccess } from '@selvajs/server/organizations';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface Props {
 		userId: string;
@@ -87,23 +88,22 @@
 
 	let busy = $state(false);
 
-	async function send(url: string, method: string, body: object | null, done: string) {
+	async function send(
+		url: string,
+		method: 'POST' | 'PATCH' | 'DELETE',
+		body: object | null,
+		done: string
+	) {
 		busy = true;
 		try {
-			const res = await fetch(url, {
+			const res = await apiRequest(url, {
 				method,
-				headers: body ? { 'Content-Type': 'application/json' } : undefined,
-				body: body ? JSON.stringify(body) : undefined
+				body: body ?? undefined,
+				fallback: 'Could not change project access'
 			});
 			if (res.ok) toast.success(done);
-			else {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Could not change project access');
-			}
+			else toast.error(res.message);
 			return res.ok;
-		} catch {
-			toast.error('Could not change project access');
-			return false;
 		} finally {
 			await refreshAll();
 			busy = false;

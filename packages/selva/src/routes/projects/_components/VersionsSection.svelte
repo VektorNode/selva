@@ -10,6 +10,7 @@
 	import { markdownTitle } from '#lib/format/markdown.js';
 	import UploadVersionDialog from './UploadVersionDialog.svelte';
 	import VersionDetails from './VersionDetails.svelte';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface Props {
 		definitionGuid: string;
@@ -38,16 +39,12 @@
 
 	async function loadVersions() {
 		loading = true;
-		try {
-			const res = await fetch(`/api/v1/definitions/${definitionGuid}/versions`);
-			if (!res.ok) throw new Error(`${res.status}`);
-			const data = (await res.json()) as PageResponse<VersionListItem>;
-			versions = data.items;
-		} catch {
-			toast.error('Failed to load versions');
-		} finally {
-			loading = false;
-		}
+		const res = await apiRequest<PageResponse<VersionListItem>>(
+			`/api/v1/definitions/${definitionGuid}/versions`
+		);
+		if (res.ok) versions = res.body.items;
+		else toast.error('Failed to load versions');
+		loading = false;
 	}
 
 	const liveVersion = $derived(versions.find((v) => v.id === liveVersionId) ?? null);
@@ -73,23 +70,21 @@
 	async function publish(target: VersionListItem | null) {
 		publishing = true;
 		try {
-			const body = target ? { versionId: target.id } : {};
-			const res = await fetch(`/api/v1/definitions/${definitionGuid}/publish`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(body)
-			});
+			const res = await apiRequest<PublishDefinitionResponse>(
+				`/api/v1/definitions/${definitionGuid}/publish`,
+				{
+					method: 'POST',
+					body: target ? { versionId: target.id } : {},
+					fallback: 'Failed to publish'
+				}
+			);
 			if (!res.ok) {
-				const err = await res.json().catch(() => ({}));
-				toast.error(err.message || err.error || 'Failed to publish');
+				toast.error(res.message);
 				return;
 			}
-			const { version } = (await res.json()) as PublishDefinitionResponse;
-			toast.success(`v${version.versionNumber} is now live`);
+			toast.success(`v${res.body.version.versionNumber} is now live`);
 			await loadVersions();
 			await refreshAll();
-		} catch {
-			toast.error('Failed to publish');
 		} finally {
 			publishing = false;
 			publishingTarget = null;
@@ -100,23 +95,20 @@
 	async function deleteVersion(version: VersionListItem) {
 		deletingId = version.id;
 		try {
-			const res = await fetch(`/api/v1/definitions/${definitionGuid}/versions/${version.id}`, {
-				method: 'DELETE'
+			const res = await apiRequest(`/api/v1/definitions/${definitionGuid}/versions/${version.id}`, {
+				method: 'DELETE',
+				fallback: (status) =>
+					status
+						? 'Failed to delete version. Live or draft versions cannot be deleted.'
+						: 'Failed to delete version'
 			});
 			if (!res.ok) {
-				const err = await res.json().catch(() => ({}));
-				toast.error(
-					err.message ||
-						err.error ||
-						'Failed to delete version. Live or draft versions cannot be deleted.'
-				);
+				toast.error(res.message);
 				return;
 			}
 			toast.success(`v${version.versionNumber} deleted`);
 			await loadVersions();
 			await refreshAll();
-		} catch {
-			toast.error('Failed to delete version');
 		} finally {
 			deletingId = null;
 			confirmingDelete = null;

@@ -19,6 +19,7 @@
 	import InvitesPanel from '#lib/components/people/InvitesPanel.svelte';
 	import type { EditableOrg } from '#lib/server/admin/orgPeople.server.js';
 	import { PERMISSION_LABELS } from '#lib/permission-labels.js';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface PageData {
 		users: UserRow[] | null;
@@ -133,10 +134,10 @@
 	async function addUser() {
 		adding = true;
 		try {
-			const res = await fetch('/api/admin/users', {
+			const res = await apiRequest('/api/admin/users', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ email: newEmail, permissions: newPermissions })
+				body: { email: newEmail, permissions: newPermissions },
+				fallback: 'Failed to create user'
 			});
 			if (res.ok) {
 				toast.success(`${newEmail} can now sign in via ${data.provider.name}`);
@@ -145,11 +146,8 @@
 				showAddForm = false;
 				await refreshAll();
 			} else {
-				const err = await res.json().catch(() => ({ error: 'Unknown error' }));
-				toast.error(err.message || err.error || 'Failed to create user');
+				toast.error(res.message);
 			}
-		} catch {
-			toast.error('Failed to create user');
 		} finally {
 			adding = false;
 		}

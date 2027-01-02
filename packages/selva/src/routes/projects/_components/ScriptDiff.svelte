@@ -2,6 +2,7 @@
 	import type { LineOp } from '@selvajs/schemas';
 	import type { VersionScriptDiffResponse } from '@selvajs/server/api';
 	import { LoaderCircle } from '@lucide/svelte';
+	import { apiRequest } from '#lib/api-client.js';
 
 	interface Props {
 		definitionGuid: string;
@@ -26,17 +27,14 @@
 		const url = `/api/v1/definitions/${definitionGuid}/versions/${versionId}/scripts/${scriptId}${against ? `?against=${against}` : ''}`;
 		let cancelled = false;
 		state = { kind: 'loading' };
-		fetch(url)
-			.then(async (res) => {
-				const body = await res.json().catch(() => ({}));
-				if (cancelled) return;
-				state = res.ok
-					? { kind: 'done', rows: collapse((body as VersionScriptDiffResponse).lines) }
-					: { kind: 'error', message: body.message || `Failed to load (${res.status})` };
-			})
-			.catch(() => {
-				if (!cancelled) state = { kind: 'error', message: 'Could not reach the server.' };
-			});
+		apiRequest<VersionScriptDiffResponse>(url, {
+			fallback: (status) => (status ? `Failed to load (${status})` : 'Could not reach the server.')
+		}).then((res) => {
+			if (cancelled) return;
+			state = res.ok
+				? { kind: 'done', rows: collapse(res.body.lines) }
+				: { kind: 'error', message: res.message };
+		});
 		return () => {
 			cancelled = true;
 		};
