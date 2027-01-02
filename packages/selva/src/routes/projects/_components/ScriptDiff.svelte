@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { LineOp } from '@selvajs/schemas';
+	import type { VersionScriptDiffResponse } from '@selvajs/server/api';
 	import { LoaderCircle } from '@lucide/svelte';
 
 	interface Props {
@@ -30,7 +31,7 @@
 				const body = await res.json().catch(() => ({}));
 				if (cancelled) return;
 				state = res.ok
-					? { kind: 'done', rows: collapse(body.lines as LineOp[]) }
+					? { kind: 'done', rows: collapse((body as VersionScriptDiffResponse).lines) }
 					: { kind: 'error', message: body.message || `Failed to load (${res.status})` };
 			})
 			.catch(() => {

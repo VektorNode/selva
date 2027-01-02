@@ -1,43 +1,13 @@
 import type { UntypedApi } from '@selvajs/mcp';
-import { GuidSchema, type DefinitionListItem } from '@selvajs/platform';
-import { z } from 'zod';
-
-export type DefinitionItem = Pick<
+import { GuidSchema } from '@selvajs/platform';
+import type {
 	DefinitionListItem,
-	'guid' | 'displayName' | 'description' | 'status' | 'projectId' | 'liveVersionId'
->;
-
-export interface VersionSummary {
-	id: string;
-	versionNumber: number;
-	uploadedAt?: string;
-	changeNote?: string | null;
-}
-
-export interface DefinitionRecord {
-	guid: string;
-	displayName: string;
-	description?: string | null;
-	category?: string | null;
-	tags?: string[] | null;
-	status: string;
-	projectId: string;
-	coverImage?: string | null;
-	liveVersion: VersionSummary | null;
-	draftVersion: VersionSummary | null;
-}
-
-export interface ProjectItem {
-	id: string;
-	name: string;
-	description?: string;
-	visibility?: string;
-}
-
-export interface Page<T> {
-	items: T[];
-	nextCursor?: string;
-}
+	DefinitionResponse,
+	PageResponse,
+	ProjectListItem,
+	VersionRef
+} from '@selvajs/server/api';
+import { z } from 'zod';
 
 // Enough for any library a person names things in by hand; past it, use an id.
 const NAME_LOOKUP_PAGES = 5;
@@ -70,7 +40,7 @@ async function findByName<T>(
 		const res = (await api.call(operationId, {
 			query: { limit: 100, cursor },
 			signal
-		})) as Page<T>;
+		})) as PageResponse<T>;
 		found.push(...res.items.filter(matches));
 		cursor = res.nextCursor;
 		if (!cursor) break;
@@ -86,7 +56,7 @@ export async function resolveDefinition(
 	const guid = GuidSchema.safeParse(definition);
 	if (guid.success) return guid.data;
 	const wanted = definition.trim().toLowerCase();
-	const matches = await findByName<DefinitionItem>(
+	const matches = await findByName<DefinitionListItem>(
 		api,
 		'getDefinitions',
 		signal,
@@ -108,9 +78,9 @@ export async function resolveProject(
 	api: UntypedApi,
 	project: string,
 	signal: AbortSignal
-): Promise<ProjectItem> {
+): Promise<ProjectListItem> {
 	const wanted = project.trim().toLowerCase();
-	const matches = await findByName<ProjectItem>(
+	const matches = await findByName<ProjectListItem>(
 		api,
 		'getProjects',
 		signal,
@@ -132,11 +102,14 @@ export function getRecord(api: UntypedApi, guid: string, signal: AbortSignal) {
 	return api.call('getDefinitionsByGuid', {
 		params: { guid },
 		signal
-	}) as Promise<DefinitionRecord>;
+	}) as Promise<DefinitionResponse>;
 }
 
-/** `live` and `draft` by the record's pointers; anything else is taken as a version id. */
-export function pickVersion(record: DefinitionRecord, version = 'live'): VersionSummary {
+/**
+ * `live` and `draft` by the record's pointers; anything else is taken as a version id,
+ * numbered 0 when the record doesn't know it.
+ */
+export function pickVersion(record: DefinitionResponse, version = 'live'): VersionRef {
 	if (version === 'live') {
 		if (!record.liveVersion) {
 			throw new Error(
@@ -154,7 +127,7 @@ export function pickVersion(record: DefinitionRecord, version = 'live'): Version
 	return known ?? { id: version, versionNumber: 0 };
 }
 
-export function versionLabel(record: DefinitionRecord, v: VersionSummary): string {
+export function versionLabel(record: DefinitionResponse, v: VersionRef): string {
 	const number = v.versionNumber ? `version ${v.versionNumber}` : `version ${v.id}`;
 	if (v.id === record.liveVersion?.id) return `${number} (live)`;
 	if (v.id === record.draftVersion?.id) return `${number} (uploaded, not live)`;
@@ -169,7 +142,7 @@ export function versionLabel(record: DefinitionRecord, v: VersionSummary): strin
  * `status` only says whether the library lists the definition; what solves is the live version.
  * A fresh upload is both live and `draft`, so models read `draft` as "can't run" unless told.
  */
-export function channelText(r: DefinitionRecord): string {
+export function channelText(r: DefinitionResponse): string {
 	const parts = [
 		r.liveVersion
 			? `Version ${r.liveVersion.versionNumber} is live: solves run it.`

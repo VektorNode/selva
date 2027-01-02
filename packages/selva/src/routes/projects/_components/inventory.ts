@@ -1,14 +1,3 @@
-import type { InventoryDiff, InventorySummary, InventoryWarning } from '@selvajs/schemas';
-
-/** The `inventory` of a version check, upload or compare response. */
-export interface InventoryReport {
-	summary: InventorySummary;
-	warnings: InventoryWarning[];
-	diff: InventoryDiff | null;
-	/** `base`: the version compared with has no inventory yet, so `diff` is null. */
-	missing: 'base' | null;
-}
-
 export async function refreshInventory(
 	definitionGuid: string,
 	versionId: string

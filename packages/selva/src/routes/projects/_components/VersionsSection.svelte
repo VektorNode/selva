@@ -2,7 +2,11 @@
 	import { Button, AlertDialog, toast } from '@selvajs/ui';
 	import { Upload, Play, CloudUpload, Trash2, ChevronDown } from '@lucide/svelte';
 	import { refreshAll } from '$app/navigation';
-	import type { DefinitionVersion } from '@selvajs/platform';
+	import type {
+		PageResponse,
+		PublishDefinitionResponse,
+		VersionListItem
+	} from '@selvajs/server/api';
 	import { markdownTitle } from '#lib/format/markdown.js';
 	import UploadVersionDialog from './UploadVersionDialog.svelte';
 	import VersionDetails from './VersionDetails.svelte';
@@ -16,14 +20,14 @@
 
 	let { definitionGuid, liveVersionId, draftVersionId, onOpenRunner }: Props = $props();
 
-	let versions = $state<DefinitionVersion[]>([]);
+	let versions = $state<VersionListItem[]>([]);
 	let loading = $state(true);
 
 	let showUploadDialog = $state(false);
-	let publishingTarget = $state<DefinitionVersion | null>(null); // null = publish current draft
+	let publishingTarget = $state<VersionListItem | null>(null); // null = publish current draft
 	let publishingTargetSet = $state(false);
 	let publishing = $state(false);
-	let confirmingDelete = $state<DefinitionVersion | null>(null);
+	let confirmingDelete = $state<VersionListItem | null>(null);
 	let deletingId = $state<string | null>(null);
 	let expandedId = $state<string | null>(null);
 
@@ -37,7 +41,7 @@
 		try {
 			const res = await fetch(`/api/v1/definitions/${definitionGuid}/versions`);
 			if (!res.ok) throw new Error(`${res.status}`);
-			const data = (await res.json()) as { items: DefinitionVersion[] };
+			const data = (await res.json()) as PageResponse<VersionListItem>;
 			versions = data.items;
 		} catch {
 			toast.error('Failed to load versions');
@@ -66,7 +70,7 @@
 		return new Date(iso).toLocaleDateString();
 	}
 
-	async function publish(target: DefinitionVersion | null) {
+	async function publish(target: VersionListItem | null) {
 		publishing = true;
 		try {
 			const body = target ? { versionId: target.id } : {};
@@ -80,8 +84,8 @@
 				toast.error(err.message || err.error || 'Failed to publish');
 				return;
 			}
-			const result = await res.json();
-			toast.success(`v${result.version?.versionNumber ?? '?'} is now live`);
+			const { version } = (await res.json()) as PublishDefinitionResponse;
+			toast.success(`v${version.versionNumber} is now live`);
 			await loadVersions();
 			await refreshAll();
 		} catch {
@@ -93,7 +97,7 @@
 		}
 	}
 
-	async function deleteVersion(version: DefinitionVersion) {
+	async function deleteVersion(version: VersionListItem) {
 		deletingId = version.id;
 		try {
 			const res = await fetch(`/api/v1/definitions/${definitionGuid}/versions/${version.id}`, {

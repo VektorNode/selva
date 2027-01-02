@@ -3,11 +3,12 @@
 	import { Upload, FileUp, LoaderCircle, CircleCheck } from '@lucide/svelte';
 	import { refreshAll } from '$app/navigation';
 	import { MAX_CHANGE_NOTE_LENGTH } from '@selvajs/platform';
-	import { inventoryDiffToMarkdown, schemaDiffToMarkdown, type SchemaDiff } from '@selvajs/schemas';
+	import type { CheckVersionResponse, UploadVersionResponse } from '@selvajs/server/api';
+	import { inventoryDiffToMarkdown, schemaDiffToMarkdown } from '@selvajs/schemas';
 	import VersionChanges from './VersionChanges.svelte';
 	import NoteEditor from './NoteEditor.svelte';
 	import InventorySection from './InventorySection.svelte';
-	import { refreshInventory, type InventoryReport } from './inventory.js';
+	import { refreshInventory } from './inventory.js';
 
 	interface Props {
 		definitionGuid: string;
@@ -19,20 +20,10 @@
 
 	let { definitionGuid, nextVersionNumber, open, onOpenChange, onUploaded }: Props = $props();
 
-	interface CheckResult {
-		schema: { name: string; inputs: number; outputs: number };
-		base: { id: string; versionNumber: number } | null;
-		changes: SchemaDiff | null;
-		/** Compute had not read the file's saved values in time, so `changes` leaves defaults out. */
-		defaultsPending: boolean;
-		/** Null when the Compute server or its plugin cannot read what is inside a file. */
-		inventory: InventoryReport | null;
-	}
-
 	type Check =
 		| { state: 'idle' }
 		| { state: 'checking' }
-		| { state: 'valid'; result: CheckResult }
+		| { state: 'valid'; result: CheckVersionResponse }
 		| { state: 'invalid'; message: string };
 
 	const NOTE_PLACEHOLDER = [
@@ -92,7 +83,7 @@
 			});
 			if (run !== checkRun) return;
 			check = res.ok
-				? { state: 'valid', result: (await res.json()) as CheckResult }
+				? { state: 'valid', result: (await res.json()) as CheckVersionResponse }
 				: { state: 'invalid', message: await errorMessage(res) };
 		} catch {
 			if (run === checkRun) check = { state: 'invalid', message: 'Could not reach the server.' };
@@ -145,8 +136,8 @@
 				toast.error(await errorMessage(res));
 				return;
 			}
-			const result = await res.json();
-			toast.success(`v${result.version?.versionNumber ?? nextVersionNumber} uploaded as draft`);
+			const { version } = (await res.json()) as UploadVersionResponse;
+			toast.success(`v${version.versionNumber} uploaded as draft`);
 			onUploaded();
 			await refreshAll();
 			onOpenChange(false);
