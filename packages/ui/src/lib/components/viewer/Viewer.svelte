@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { APP_DEFAULTS } from '../../constants';
 	import { onMount, untrack } from 'svelte';
-	import { DEFAULT_VIEWER_BACKGROUND } from '@selvajs/visualization/defaults';
 	import {
 		initThree,
 		updateScene,
+		DEFAULT_LOOK,
 		LOOKS,
 		LOOK_PRESETS,
 		type Look,
@@ -23,6 +23,7 @@
 	import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 	import { createSceneOutliner, type SceneOutliner } from '@selvajs/visualization/scene';
 	import { clearGeometryCache } from '@selvajs/visualization/parse';
+	import { withViewerDefaults } from './viewer-config';
 	import SceneManager from './SceneManager.svelte';
 	import ViewerDock from './ViewerDock.svelte';
 	import MeshMetadataPanel from './MeshMetadataPanel.svelte';
@@ -74,19 +75,6 @@
 		lang?: Locale;
 	}
 
-	const defaultViewerConfig: Required<Omit<ViewerConfig, 'camera'>> = {
-		showScreenshotButton: true,
-		showFullscreenButton: true,
-		showSceneManager: true,
-		showToolsMenu: true,
-		showGridToggle: true,
-		showDisplayMenu: true,
-		enableMeshClick: true,
-		backgroundColor: DEFAULT_VIEWER_BACKGROUND,
-		look: 'technical',
-		showEdges: false
-	};
-
 	let {
 		meshes,
 		isFullscreen = $bindable(false),
@@ -98,7 +86,7 @@
 		lang
 	}: Props = $props();
 
-	const config = $derived({ ...defaultViewerConfig, ...viewerConfig });
+	const config = $derived(withViewerDefaults(viewerConfig));
 
 	// A getter, not a value: it is re-read reactively, so changing `lang` updates the chrome live.
 	const locale = layerLocaleContext(() => lang);
@@ -139,11 +127,11 @@
 	let gridVisible = $state(false);
 	// A saved schema can name a look this build doesn't have, and an unknown look throws on mount.
 	const openingLook = untrack(() => {
-		const look = viewerConfig.look;
-		return look && LOOKS.includes(look) ? look : defaultViewerConfig.look;
+		const { look } = config;
+		return LOOKS.includes(look) ? look : DEFAULT_LOOK;
 	});
 	const opensAsLineDrawing = LOOK_PRESETS[openingLook].requiresEdges === true;
-	const configuredEdges = untrack(() => viewerConfig.showEdges) ?? defaultViewerConfig.showEdges;
+	const configuredEdges = untrack(() => config.showEdges);
 	let renderStyle: Look = $state(openingLook);
 	// Seeded once, then owned by the menu toggle.
 	let edgesVisible = $state(opensAsLineDrawing || configuredEdges);
@@ -172,7 +160,7 @@
 	const nightOn = $derived(renderStyle === 'night');
 
 	// What the night toggle returns to.
-	let dayLook: Look = $state(openingLook === 'night' ? defaultViewerConfig.look : openingLook);
+	let dayLook: Look = $state(openingLook === 'night' ? DEFAULT_LOOK : openingLook);
 
 	const VIEW_PRESETS: { preset: ViewPreset; label: () => string }[] = [
 		{ preset: 'top', label: () => t.viewTop },

@@ -7,6 +7,7 @@
 	import { ChevronLeft, ChevronUp, Download, Ellipsis, Upload } from '@lucide/svelte';
 	import type { ThreeViewer } from '@selvajs/visualization/render';
 	import Viewer, { type ViewerConfig } from '../viewer/Viewer.svelte';
+	import { schemaViewerConfig } from '../viewer/viewer-config';
 	import CalculateButton from '../primitives/CalculateButton.svelte';
 	import SolvingIndicator from '../primitives/SolvingIndicator.svelte';
 	import TabLayout from '../preview/TabLayout.svelte';
@@ -111,6 +112,7 @@
 	}: Props = $props();
 
 	const presetText = $derived({ ...DEFAULT_PRESET_LABELS, ...presetLabels });
+	const resolvedViewerConfig = $derived(schemaViewerConfig(schema?.viewerOptions, viewerConfig));
 	let presets = $state<ParameterPresetManager | null>(null);
 	let primaryActionRunning = $state(false);
 	const hasMenu = $derived(showSaveButton || showLoadButton || panelActions.length > 0);
@@ -429,13 +431,7 @@
 					drawerOpen={!sideSheet && drawer === 'full'}
 					{logoUrl}
 					{onViewerReady}
-					viewerConfig={{
-						...viewerConfig,
-						backgroundColor: schema?.viewerOptions?.backgroundColor ?? viewerConfig.backgroundColor,
-						look: schema?.viewerOptions?.look ?? viewerConfig.look,
-						camera: schema?.viewerOptions?.camera ?? viewerConfig.camera,
-						showSceneManager: false
-					}}
+					viewerConfig={{ ...resolvedViewerConfig, showSceneManager: false }}
 				/>
 			</div>
 
@@ -599,13 +595,7 @@
 							bind:isFullscreen={isViewerFullscreen}
 							{logoUrl}
 							{onViewerReady}
-							viewerConfig={{
-								...viewerConfig,
-								backgroundColor:
-									schema?.viewerOptions?.backgroundColor ?? viewerConfig.backgroundColor,
-								look: schema?.viewerOptions?.look ?? viewerConfig.look,
-								camera: schema?.viewerOptions?.camera ?? viewerConfig.camera
-							}}
+							viewerConfig={resolvedViewerConfig}
 						/>
 					</Resizable.Pane>
 				{/if}
