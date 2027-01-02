@@ -49,7 +49,12 @@ import {
 	type SolveCacheSingleFlight
 } from './solve-cache-single-flight.js';
 import { buildSolveInputTree } from './transform-input.js';
-import { interrupted, runSolvePipeline, type SolveEngineOutcome } from './solve-pipeline.js';
+import {
+	interrupted,
+	runSolvePipeline,
+	type SolveEngineOutcome,
+	type SolveFailure
+} from './solve-pipeline.js';
 import type { SolveInput } from '../shared/solve-input.js';
 
 /**
@@ -146,6 +151,15 @@ export interface SolveEngineSolveArgs {
 	 */
 	modelUnits?: RhinoModelUnit;
 }
+
+/**
+ * The host's error code for each failure `toWebResponse` answers. Not `client_abort`, which nobody
+ * is left to read, nor `compute_error`, which the host maps itself.
+ */
+export type SolveFailureCodes = Record<
+	Exclude<SolveFailure['kind'], 'client_abort' | 'compute_error'>,
+	string
+>;
 
 export interface SolveEngineStats {
 	client: SolveCacheStats;
@@ -332,11 +346,12 @@ export class SolveEngine {
 	}
 
 	/**
-	 * The response for an outcome; the mapping from outcome to status lives here. Throws
-	 * `compute_error`'s error: what it means for the caller is the host's to decide.
+	 * The response for an outcome; the mapping from outcome to status lives here. `codes` adds the
+	 * host's own error code to each failure's body. Throws `compute_error`'s error: what it means
+	 * for the caller is the host's to decide.
 	 */
-	toWebResponse(outcome: SolveEngineOutcome): Response {
-		const fail = (status: number, body: { message: string; retryAfter?: number }) =>
+	toWebResponse(outcome: SolveEngineOutcome, codes?: SolveFailureCodes): Response {
+		const fail = (status: number, body: { message: string; retryAfter?: number; code?: string }) =>
 			new Response(JSON.stringify(body), {
 				status,
 				headers: {
@@ -353,18 +368,23 @@ export class SolveEngine {
 					headers: outcome.envelope.headers
 				});
 			case 'timeout':
-				return fail(504, { message: outcome.message });
+				return fail(504, { message: outcome.message, code: codes?.timeout });
 			case 'client_abort':
 				return fail(499, { message: 'Client closed request' });
 			case 'too_large':
 				return fail(413, {
 					message:
-						'Solve result is too large to return. This usually means a file output exceeds the supported size.'
+						'Solve result is too large to return. This usually means a file output exceeds the supported size.',
+					code: codes?.too_large
 				});
 			case 'request_too_large':
-				return fail(413, { message: outcome.message });
+				return fail(413, { message: outcome.message, code: codes?.request_too_large });
 			case 'shed':
-				return fail(503, { message: outcome.message, retryAfter: outcome.retryAfterSeconds });
+				return fail(503, {
+					message: outcome.message,
+					retryAfter: outcome.retryAfterSeconds,
+					code: codes?.shed
+				});
 			case 'compute_error':
 				throw outcome.error;
 		}

@@ -25,15 +25,13 @@ import {
 	withRateLimitHeaders
 } from '@selvajs/server/api';
 import { isHttpError } from '@sveltejs/kit';
-import { ComputeError, ErrorCodes } from '@selvajs/compute/core';
 import type { SolveMode } from '@selvajs/compute/grasshopper';
 import { GuidSchema } from '@selvajs/platform';
 import type { ComputeServerConfig, RequestContext, SolveFailureKind } from '@selvajs/platform';
-import { ComputeServerUnconfiguredError } from '@selvajs/server/compute';
 import { serverResolver } from './serverResolver.server';
-import { engine, COMPUTE_DEBUG, COMPUTE_DEBUG_VERBOSE } from '#lib/server/compute/engine.server.js';
+import { engine, COMPUTE_DEBUG } from '#lib/server/compute/engine.server.js';
 import { solveSessionId } from '#lib/server/compute/sessionId.server.js';
-import { computeErrorLogFields } from '#lib/server/compute/errorLogFields.js';
+import { solveOutcomeResponse } from '#lib/server/compute/solveErrors.server.js';
 import { loadRemoteDefinition } from '#lib/server/compute/remoteDefinition.server.js';
 import {
 	COMPUTE_PROFILE_HEADER,
@@ -169,7 +167,7 @@ function admittedSolveInputs(
  *
  * Throws `HttpError` (via `apiError`) for every refusal, and lets engine/network
  * failures propagate for the caller's outer catch to map — the two routes share
- * that mapping through `mapSolveError`.
+ * that mapping through `mapSolveError` in `solveErrors.server.ts`.
  */
 export async function runSolve(params: SolveParams): Promise<Response> {
 	const {
@@ -493,7 +491,7 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 	mark('solve');
 
 	// Metric recording is app policy — the engine only maps outcome to HTTP.
-	// These branches don't return; `engine.toWebResponse` below does.
+	// These branches don't return; `solveOutcomeResponse` below does.
 	if (outcome.kind === 'timeout') {
 		recordMetric('timeout', { durationMs: outcome.durationMs });
 	} else if (outcome.kind === 'client_abort') {
@@ -537,73 +535,7 @@ export async function runSolve(params: SolveParams): Promise<Response> {
 	// Builds the Response itself (incl. `Retry-After` on a rejected `shed`,
 	// which `apiError` cannot set) and still throws `compute_error` through to
 	// the caller's outer catch.
-	return withRateLimitHeaders(engine.toWebResponse(outcome), tokenVerdict);
-}
-
-/**
- * Both solve routes share this so they cannot drift on which failures read as
- * "compute is down" (503) versus a server bug (500).
- */
-export function mapSolveError(err: unknown, locals: App.Locals): never {
-	if (isHttpError(err)) throw err;
-	// A guard's own refusal, not a failed solve — converted rather than
-	// re-thrown. These routes return their Response directly instead of going
-	// through `mount`, so an `ApiError` escaping here would reach SvelteKit,
-	// which gives anything that isn't an `HttpError` a 500, turning a working
-	// permission check into an operator error page.
-	if (isApiError(err)) {
-		apiError(err.status, err.code, err.message, err.fields, err.details);
-	}
-
-	if (err instanceof ComputeServerUnconfiguredError) {
-		apiError(503, ApiErrorCode.COMPUTE_UNAVAILABLE, err.message);
-	}
-
-	const message = err instanceof Error ? err.message : 'Unknown error';
-	locals.log.error('Solve request failed', {
-		component: 'API/Compute',
-		err: renderThrown(err),
-		...computeErrorLogFields(err, COMPUTE_DEBUG_VERBOSE)
-	});
-
-	// The compute transport classifies its failures — map the classes the caller
-	// can act on. Unreachable/credentials/saturation are operator problems (503),
-	// a deadline is 504; only a genuine solve failure stays 500.
-	if (err instanceof ComputeError) {
-		if (err.code === ErrorCodes.NETWORK_ERROR || err.code === ErrorCodes.CORS_ERROR) {
-			apiError(503, ApiErrorCode.COMPUTE_UNAVAILABLE, 'Compute server is unreachable');
-		}
-		if (err.code === ErrorCodes.AUTH_ERROR) {
-			apiError(
-				503,
-				ApiErrorCode.COMPUTE_UNAVAILABLE,
-				"Compute server rejected this deployment's credentials — check the compute API key configuration."
-			);
-		}
-		if (err.code === ErrorCodes.RATE_LIMIT) {
-			apiError(
-				503,
-				ApiErrorCode.COMPUTE_UNAVAILABLE,
-				'Compute server is rate-limiting requests. Retry shortly.'
-			);
-		}
-		if (err.code === ErrorCodes.TIMEOUT_ERROR) {
-			apiError(
-				504,
-				ApiErrorCode.COMPUTE_UNAVAILABLE,
-				'Compute server timed out running the solve.'
-			);
-		}
-	}
-
-	// A transport-layer fetch failure means the compute server is unreachable,
-	// not an internal error. (Raw TypeError only from fetches outside the compute
-	// transport — the transport wraps its own into ComputeError NETWORK_ERROR.)
-	if (err instanceof TypeError && message === 'fetch failed') {
-		apiError(503, ApiErrorCode.COMPUTE_UNAVAILABLE, 'Compute server is unreachable');
-	}
-
-	apiError(500, ApiErrorCode.INTERNAL, message);
+	return withRateLimitHeaders(solveOutcomeResponse(outcome), tokenVerdict);
 }
 
 /**

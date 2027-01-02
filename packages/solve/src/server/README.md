@@ -66,7 +66,8 @@ for them as `boundValues`, by input id; `resolveBoundValues` in `@selvajs/server
 from an `IBindingResolver`. Refuse a request that posts one (`postedServerSourcedIds`).
 
 `toWebResponse` throws a `compute_error`'s error, so the route's own handler decides what a failed
-Compute means to its caller.
+Compute means to its caller. Its failure bodies are `{ message }`; pass your own error codes as
+the second argument (`SolveFailureCodes`) to get `{ message, code }`.
 
 ## Node only
 

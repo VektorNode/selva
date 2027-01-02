@@ -3,7 +3,8 @@ import { apiError, ApiErrorCode, errorResponse } from '#lib/server/api-errors.js
 import { computeRequestCap } from '#lib/server/compute/engine.server.js';
 import { requireMaxBodySize } from '#lib/server/admin-auth.server.js';
 import { tryResolveShareToken } from '#lib/server/shareLinks/resolve.server.js';
-import { runSolve, mapSolveError, type SolveAccess } from '#lib/server/compute/solve.server.js';
+import { runSolve, type SolveAccess } from '#lib/server/compute/solve.server.js';
+import { mapSolveError } from '#lib/server/compute/solveErrors.server.js';
 import { SolveModeSchema } from '@selvajs/server/api';
 import { respondWithKeepalive, wantsAsync, wantsKeepalive } from '@selvajs/solve/server';
 import { startAsyncSolve } from '#lib/server/compute/asyncSolves.server.js';

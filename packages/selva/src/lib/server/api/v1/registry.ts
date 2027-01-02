@@ -41,7 +41,7 @@ import {
 
 export type { Endpoint, HttpMethod };
 
-const solveErrors = [400, 401, 404, 429, 503];
+const solveErrors = [400, 401, 404, 413, 429, 503, 504];
 
 export const V1_ENDPOINTS: Endpoint[] = [
 	{

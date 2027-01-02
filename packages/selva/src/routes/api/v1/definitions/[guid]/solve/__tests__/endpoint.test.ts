@@ -13,7 +13,7 @@
  * "admitted" cases assert.
  */
 
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import {
 	freshProviders,
 	seedAcme,
@@ -26,6 +26,9 @@ import {
 } from '#lib/server/__tests__/fixtures.js';
 import { resetComputeRateLimit } from '#lib/server/computeRateLimit.server.js';
 import { resetIdempotencyStore } from '#lib/server/computeIdempotency.server.js';
+import { serverResolver } from '#lib/server/compute/serverResolver.server.js';
+import { engine } from '#lib/server/compute/engine.server.js';
+import { POST as computePOST } from '../../../../compute/+server.js';
 import { POST } from '../+server.js';
 
 let tp: TestProviders | null = null;
@@ -109,6 +112,70 @@ describe('POST /api/v1/definitions/{guid}/solve — access', () => {
 		// No compute server is configured, so an admitted request stops there.
 		expect(res.status).toBe(503);
 		expect((res.json as { code?: string }).code).toBe('COMPUTE_UNAVAILABLE');
+	});
+});
+
+describe('both solve routes — refusals', () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	async function onBothRoutes(headers: Record<string, string> = {}) {
+		tp = await freshProviders();
+		const { alice, alicesPrivate } = await seedAcme(tp);
+		const def = await seedDefinition(tp, { projectId: alicesPrivate.id, ownerId: alice.id });
+		const guid = def.record.guid;
+		const locals = await actAs(tp, alice.id);
+		return [
+			await call(POST, { locals, params: { guid }, headers: { ...headers }, body: { values: {} } }),
+			await call(computePOST, {
+				locals,
+				headers: { ...headers },
+				body: { values: {}, definitionUrl: `local:${guid}` }
+			})
+		];
+	}
+
+	it('refuse a body over what the compute server reports it takes', async () => {
+		vi.spyOn(engine, 'largestReportedRequestBytes').mockReturnValue(1_000);
+		for (const res of await onBothRoutes({ 'content-length': '1001' })) {
+			expect(res.status).toBe(413);
+			expect(res.json).toMatchObject({ code: 'VALIDATION_FAILED' });
+		}
+	});
+
+	it('take a body over 256 MB when the compute server reports it does', async () => {
+		const mb = 1024 * 1024;
+		vi.spyOn(engine, 'largestReportedRequestBytes').mockReturnValue(500 * mb);
+		// Admitted, so it stops at the missing compute server.
+		for (const res of await onBothRoutes({ 'content-length': String(300 * mb) })) {
+			expect(res.status).toBe(503);
+		}
+	});
+
+	it.each([
+		[{ kind: 'timeout', durationMs: 1, message: 'slow' }, 504, 'COMPUTE_UNAVAILABLE'],
+		[{ kind: 'too_large' }, 413, 'UNPROCESSABLE'],
+		[{ kind: 'request_too_large', durationMs: 1, message: 'big' }, 413, 'VALIDATION_FAILED'],
+		[
+			{
+				kind: 'shed',
+				durationMs: 1,
+				reason: 'queue_full',
+				retryAfterSeconds: 1,
+				message: 'busy'
+			},
+			503,
+			'COMPUTE_UNAVAILABLE'
+		]
+	] as const)('answer $kind with a code', async (outcome, status, code) => {
+		vi.spyOn(serverResolver, 'resolve').mockResolvedValue({
+			id: 'server',
+			serverUrl: 'http://compute.test'
+		} as never);
+		vi.spyOn(engine, 'solve').mockResolvedValue(outcome);
+		for (const res of await onBothRoutes()) {
+			expect(res.status).toBe(status);
+			expect(res.json).toMatchObject({ message: expect.any(String), code });
+		}
 	});
 });
 
