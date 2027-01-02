@@ -6,13 +6,14 @@ A script's tests sit beside it as `<name>.test.mjs`. `pnpm test:scripts` runs th
 
 ## `develop/`
 
-| Script                  | Run                                           | Does                                                                                                                |
-| ----------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `sandbox/`              | `pnpm sandbox <provider> [--docker]`          | The Selva app on throwaway data, any provider, seeded with a fictional company ([LOCAL.md](./develop/LOCAL.md))     |
-| `sync-shared-assets.js` | from `plugin-ui` and `ui` builds              | Copies `assets/shared/` into each package's `static/`                                                               |
-| `check-fixtures.mjs`    | `pnpm check:fixtures`; CI                     | Fails on an unlisted or misnamed file in `dev/` or `examples/`                                                      |
-| `clean.js`              | `pnpm clean`                                  | Removes `node_modules`, build output and the lockfile                                                               |
-| `solve-bench/`          | `node scripts/develop/solve-bench/<tool>.mjs` | Captures and times solves from Grasshopper to the browser's first frame ([README](./develop/solve-bench/README.md)) |
+| Script                  | Run                                           | Does                                                                                                                        |
+| ----------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `sandbox/`              | `pnpm sandbox <provider> [--docker]`          | The Selva app on throwaway data, any provider, seeded with a fictional company ([LOCAL.md](./develop/LOCAL.md))             |
+| `sync-shared-assets.js` | from `plugin-ui` and `ui` builds              | Copies `assets/shared/` into each package's `static/`                                                                       |
+| `check-fixtures.mjs`    | `pnpm check:fixtures`; CI                     | Fails on an unlisted or misnamed file in `dev/` or `examples/`                                                              |
+| `check-boundaries.mjs`  | `pnpm check:boundaries`; CI                   | Fails on an import between packages that isn't allowed, `three` in compute, rhino3dm loaded in ui, or an undeclared package |
+| `clean.js`              | `pnpm clean`                                  | Removes `node_modules`, build output and the lockfile                                                                       |
+| `solve-bench/`          | `node scripts/develop/solve-bench/<tool>.mjs` | Captures and times solves from Grasshopper to the browser's first frame ([README](./develop/solve-bench/README.md))         |
 
 ## `plugin/`
 

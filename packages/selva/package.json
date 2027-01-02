@@ -92,6 +92,8 @@
 		"@types/nodemailer": "catalog:",
 		"@types/three": "catalog:",
 		"rimraf": "catalog:",
+		"svelte": "catalog:",
+		"tailwindcss": "catalog:",
 		"tw-animate-css": "catalog:",
 		"vitest": "catalog:"
 	},

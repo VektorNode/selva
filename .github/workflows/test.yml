@@ -113,6 +113,11 @@ jobs:
       - name: Check fixtures
         run: node scripts/develop/check-fixtures.mjs
 
+      # Allowed edges between packages, no three in compute, no rhino3dm value
+      # import in ui, and every import declared in its package's manifest.
+      - name: Check package boundaries
+        run: node scripts/develop/check-boundaries.mjs
+
       # Tests for the repo's own scripts, the signature check above among them. Offline.
       - name: Test repo scripts
         run: pnpm test:scripts

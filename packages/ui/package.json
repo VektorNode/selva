@@ -118,6 +118,7 @@
 		"rimraf": "catalog:",
 		"svelte": "catalog:",
 		"tailwind-variants": "catalog:",
+		"tailwindcss": "catalog:",
 		"vitest": "catalog:"
 	},
 	"imports": {

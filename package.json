@@ -29,6 +29,7 @@
 		"build:selva": "turbo run build --filter=@selvajs/selva",
 		"build:website": "turbo run build --filter=@selvajs/website",
 		"check:fixtures": "node scripts/develop/check-fixtures.mjs",
+		"check:boundaries": "node scripts/develop/check-boundaries.mjs",
 		"check:downgrade": "node scripts/release/downgrade-check.mjs",
 		"check:generated": "turbo run generate && git diff --exit-code -- packages/schemas/src/generated Plugin/Selva.Schema/Models/UISchema.Generated.cs Plugin/Selva.Schema/Models/Wire.Generated.cs Plugin/Selva.Schema/Constants/SchemaVersion.cs",
 		"check:website": "turbo run check --filter=@selvajs/website",
