@@ -48,43 +48,6 @@ public class SchemaSynchronizer
 
     #region Static Configuration
 
-    /// <summary>
-    ///     Keyword → type name mapping, checked via string.Contains against the GH type name.
-    /// </summary>
-    private static readonly Dictionary<string, string> ParameterTypeKeywords = new Dictionary<string, string>
-    {
-        { "GetNumberParameter", "number" },
-        { "Slider", "number" },
-        // Must precede ValueList: the type name contains "ValueList" and matching is first-hit.
-        { "DynamicValueList", "dynamicValueList" },
-        { "ValueList", "valueList" },
-        { "GetFile", "file" },
-        // GetImage carries a FileInputData payload like GetFile, differing only in its
-        // accepted-format allowlist.
-        { "GetImage", "file" },
-        { "GetColor", "color" },
-        { "Colour", "color" },
-        { "Integer", "integer" },
-        { "Boolean", "boolean" },
-        { "Toggle", "boolean" },
-        { "String", "text" },
-        { "Text", "text" },
-        { "Panel", "text" },
-        { "Point", "point" },
-        { "Vector", "vector" },
-        { "Plane", "plane" },
-        { "Line", "line" },
-        { "Circle", "circle" },
-        { "Rectangle", "rectangle" },
-        { "Box", "box" },
-        { "Curve", "curve" },
-        { "Surface", "surface" },
-        { "Brep", "brep" },
-        { "Mesh", "mesh" },
-        { "SubD", "subd" },
-        { "Geometry", "geometry" }
-    };
-
     // Not thread-safe — fine while GH processes documents on one thread.
     private static readonly Dictionary<Type, string> TypeNameCache = new Dictionary<Type, string>();
 
@@ -1384,17 +1347,7 @@ public class SchemaSynchronizer
             return cached;
         }
 
-        var typeName = clrType.Name;
-        var resolved = "generic";
-        foreach (var kvp in ParameterTypeKeywords)
-        {
-            if (typeName.Contains(kvp.Key))
-            {
-                resolved = kvp.Value;
-                break;
-            }
-        }
-
+        var resolved = ParamTypeKeywords.Resolve(clrType.Name);
         TypeNameCache[clrType] = resolved;
         return resolved;
     }

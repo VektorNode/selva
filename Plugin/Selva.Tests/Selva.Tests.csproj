@@ -102,6 +102,8 @@
 		         Link="Linked\LayoutPlacement.cs"/>
 		<Compile Include="..\Selva.GH\Features\UIBuilder\Helpers\ColorHex.cs"
 		         Link="Linked\ColorHex.cs"/>
+		<Compile Include="..\Selva.GH\Features\UIBuilder\Services\Schema\ParamTypeKeywords.cs"
+		         Link="Linked\ParamTypeKeywords.cs"/>
 		<Compile Include="..\Selva.GH\Features\UIBuilder\Services\Schema\SyncDiffBuilder.cs"
 		         Link="Linked\SyncDiffBuilder.cs"/>
 		<Compile Include="..\Selva.GH\Features\UIBuilder\Services\Schema\SyncModels.cs"
