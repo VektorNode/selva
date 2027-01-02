@@ -89,7 +89,9 @@ overrides:
   # 11.x removed matchOne, which TypeDoc calls. Docs-build only. Drop once a
   # TypeDoc release accepts minimatch 11.
   typedoc>minimatch: ^10.2.5
-  glob@>=9.0.0 <14.0.2: ^14.0.2
+  # Crosses a major: 14.x has no fix for GHSA-ph72-6qx5-m2gq. 15 removed the stream
+  # functions, which no parent calls (Sentry, firebase-tools, exegesis, archiver-utils).
+  glob@>=9.0.0 <15.0.5: ^15.0.5
   devalue@<5.9.3: ^5.9.4
   # js-yaml 4.x below 4.3.2 has the merge-key CPU advisories. Same major as every
   # parent's range (json-schema-ref-parser ^4.1.0; pm2 7.1.2 pins 4.3.2 itself).
