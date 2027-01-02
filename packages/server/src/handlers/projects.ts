@@ -31,13 +31,11 @@ import {
 	canEdit,
 	canSolve,
 	canView,
-	slugify,
 	SYSTEM_CONTEXT,
 	outsideTokenOrg,
 	scopeAllows,
 	validateProjectFlags,
-	type Project,
-	type ProjectVisibility
+	type Project
 } from '@selvajs/platform';
 import { resolveAccessibleProjects } from '../definitions/index.js';
 import {
@@ -47,7 +45,11 @@ import {
 	requireProjectVisibilityAllowed,
 	requireCanManage
 } from '../access/index.js';
-import { createProjectWithUniqueSlug, deleteProjectWithBlobs } from '../projects/index.js';
+import {
+	createProjectWithUniqueSlug,
+	deleteProjectWithBlobs,
+	projectPatch
+} from '../projects/index.js';
 import { reconcileDepsOf } from '../provisioning/index.js';
 
 /**
@@ -218,25 +220,7 @@ export const updateProject: ApiHandler = async (req) => {
 		);
 	}
 
-	const patch: {
-		name?: string;
-		slug?: string;
-		description?: string;
-		visibility?: ProjectVisibility;
-		autoJoinOnUpload?: boolean;
-	} = {};
-	// A renamed project gets a re-derived slug; the two must not drift apart.
-	if (input.name !== undefined) {
-		patch.name = input.name;
-		// A name with no usable letters yields '', which keeps the current slug.
-		const slug = slugify(input.name);
-		if (slug) patch.slug = slug;
-	}
-	if (input.description !== undefined) patch.description = input.description ?? undefined;
-	if (input.visibility !== undefined) patch.visibility = input.visibility;
-	if (input.autoJoinOnUpload !== undefined) patch.autoJoinOnUpload = input.autoJoinOnUpload;
-
-	await req.deps.projects.updateProject(ctx, id, patch);
+	await req.deps.projects.updateProject(ctx, id, projectPatch(input));
 	return noContent();
 };
 

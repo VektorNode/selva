@@ -176,6 +176,33 @@ export function runProjectStoreConformance(opts: ProjectStoreConformanceOptions)
 			expect(got?.visibility).toBe('org');
 		});
 
+		it('updateProject clears a null description and leaves undefined fields alone', async () => {
+			const { store, orgId, ownerId } = await createStore();
+			const p = project(orgId, ownerId, { name: 'Kept', description: 'Old desc' });
+			await store.createProject(ctx(ownerId), p);
+
+			await store.updateProject(ctx(ownerId), p.id, {
+				name: undefined,
+				slug: undefined,
+				description: undefined,
+				visibility: 'org',
+				autoJoinOnUpload: undefined
+			});
+			const kept = await store.getProject(ctx(ownerId), p.id);
+			expect(kept).toMatchObject({
+				name: 'Kept',
+				slug: p.slug,
+				description: 'Old desc',
+				visibility: 'org',
+				autoJoinOnUpload: p.autoJoinOnUpload
+			});
+
+			await store.updateProject(ctx(ownerId), p.id, { description: null });
+			const cleared = await store.getProject(ctx(ownerId), p.id);
+			expect(cleared?.description).toBeUndefined();
+			expect(cleared?.name).toBe('Kept');
+		});
+
 		it('createProject rejects duplicate name in the same org (case-insensitive)', async () => {
 			const { store, orgId, ownerId } = await createStore();
 			await store.createProject(ctx(ownerId), project(orgId, ownerId, { name: 'Shared' }));

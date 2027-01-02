@@ -6,6 +6,7 @@ import type {
 	Project,
 	ProjectRole,
 	ProjectMember,
+	ProjectPatch,
 	RequestContext,
 	ListOptions,
 	Page
@@ -17,8 +18,18 @@ import {
 	actorOf,
 	NoopEventSink
 } from '@selvajs/platform';
+import { applyPatch } from './applyPatch.js';
 import { paginate, applyOrder } from './pagination.js';
 import type { LocalOrgStoreLoader } from './LocalOrgStore.js';
+
+/** Every field `updateProject` may write. One missing here doesn't compile. */
+const PATCHABLE: Record<keyof ProjectPatch, true> = {
+	name: true,
+	slug: true,
+	description: true,
+	visibility: true,
+	autoJoinOnUpload: true
+};
 
 /** Data-access-layer filter — never let a soft-deleted row surface to callers. */
 function isLive<T extends { deletedAt?: string | null }>(row: T): boolean {
@@ -130,13 +141,7 @@ export class LocalProjectStore implements IProjectStore {
 		});
 	}
 
-	async updateProject(
-		ctx: RequestContext,
-		id: string,
-		patch: Partial<
-			Pick<Project, 'name' | 'slug' | 'description' | 'visibility' | 'autoJoinOnUpload'>
-		>
-	): Promise<void> {
+	async updateProject(ctx: RequestContext, id: string, patch: ProjectPatch): Promise<void> {
 		const store = await this.loader.get();
 		const idx = store.projects.findIndex((p) => p.id === id && isLive(p));
 		if (idx === -1) throw new ProviderError(`Project '${id}' not found`, 404);
@@ -169,8 +174,7 @@ export class LocalProjectStore implements IProjectStore {
 		}
 
 		store.projects[idx] = {
-			...current,
-			...patch,
+			...applyPatch(current, patch, PATCHABLE),
 			...auditUpdate(ctx, current.updatedBy ?? current.ownerId)
 		};
 		await this.loader.write(store);

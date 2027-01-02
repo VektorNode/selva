@@ -22,6 +22,7 @@ import {
 	actorOf,
 	NoopEventSink
 } from '@selvajs/platform';
+import { applyPatch } from './applyPatch.js';
 import { paginate, applyOrder } from './pagination.js';
 import { CachedJsonFile } from './fsJson.js';
 
@@ -48,14 +49,6 @@ const PATCHABLE: Record<keyof DefinitionRecordPatch, true> = {
 	ownerId: true,
 	sourceDocumentId: true
 };
-
-/** `undefined` leaves a field alone, `null` clears it. */
-function applyPatch(record: DefinitionRecord, patch: DefinitionRecordPatch): DefinitionRecord {
-	const changes = Object.entries(patch)
-		.filter(([field, value]) => Object.hasOwn(PATCHABLE, field) && value !== undefined)
-		.map(([field, value]) => [field, value ?? undefined]);
-	return { ...record, ...Object.fromEntries(changes) };
-}
 
 export class LocalDefinitionStore implements IDefinitionStore {
 	private readonly file: CachedJsonFile<DefinitionsConfig>;
@@ -249,7 +242,7 @@ export class LocalDefinitionStore implements IDefinitionStore {
 		if (!this.live(existing)) throw new ProviderError(`Definition '${guid}' not found`, 404);
 
 		config.definitions[guid] = {
-			...applyPatch(existing, patch),
+			...applyPatch(existing, patch, PATCHABLE),
 			...auditUpdate(ctx, existing.updatedBy ?? existing.ownerId)
 		};
 		await this.writeConfig(config);

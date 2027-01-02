@@ -7,11 +7,10 @@ import {
 	getProjectProvider,
 	getStorageProvider
 } from '#lib/server/providers.server.js';
-import { deleteProjectWithBlobs } from '@selvajs/server/projects';
+import { deleteProjectWithBlobs, projectPatch } from '@selvajs/server/projects';
 import { requireInstanceAdmin } from '#lib/server/access.server.js';
 import { apiError, ApiErrorCode } from '#lib/server/api-errors.js';
 import { apiRoute, noContent, parseBody, requireParams } from '#lib/server/api/http.js';
-import { slugify } from '@selvajs/platform';
 import { SYSTEM_CONTEXT } from '@selvajs/platform';
 import { reconcileDeps } from '#lib/server/provisioning.server.js';
 
@@ -49,18 +48,7 @@ export const PATCH: RequestHandler = apiRoute(
 		await loadPlatformProjectOr404(id);
 		const input = await parseBody(request, UpdatePlatformProjectBody);
 
-		const patch: { name?: string; slug?: string; description?: string } = {};
-		if (input.name !== undefined) {
-			patch.name = input.name;
-			// A name with no usable letters yields '', which keeps the current slug.
-			const slug = slugify(input.name);
-			if (slug) patch.slug = slug;
-		}
-		if (input.description !== undefined) {
-			patch.description = input.description ?? undefined;
-		}
-
-		await getProjectProvider().updateProject(SYSTEM_CONTEXT, id, patch);
+		await getProjectProvider().updateProject(SYSTEM_CONTEXT, id, projectPatch(input));
 		return noContent();
 	}
 );

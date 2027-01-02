@@ -3,6 +3,7 @@ import type {
 	IEventSink,
 	Project,
 	ProjectMember,
+	ProjectPatch,
 	ProjectRole,
 	RequestContext,
 	ListOptions,
@@ -117,13 +118,7 @@ export class SupabaseProjectStore implements IProjectStore {
 		});
 	}
 
-	async updateProject(
-		ctx: RequestContext,
-		id: string,
-		patch: Partial<
-			Pick<Project, 'name' | 'slug' | 'description' | 'visibility' | 'autoJoinOnUpload'>
-		>
-	): Promise<void> {
+	async updateProject(ctx: RequestContext, id: string, patch: ProjectPatch): Promise<void> {
 		const row: Record<string, unknown> = {};
 		if (patch.name !== undefined) row.name = patch.name;
 		if (patch.slug !== undefined) row.slug = patch.slug;

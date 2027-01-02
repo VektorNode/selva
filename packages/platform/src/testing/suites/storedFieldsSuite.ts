@@ -18,7 +18,6 @@ import type {
 	IDataProvider,
 	IGroupStore,
 	IOrgStore,
-	IProjectStore,
 	Invite,
 	OrgAssets,
 	OrgComputeServer,
@@ -28,6 +27,7 @@ import type {
 	PlatformComputeServer,
 	Project,
 	ProjectMember,
+	ProjectPatch,
 	RequestContext,
 	ShareLink
 } from '../../index.js';
@@ -48,7 +48,6 @@ type FullPatch<P> = { [K in keyof P]-?: NonNullable<P[K]> };
 type FullClear<P> = { [K in keyof P as null extends P[K] ? K : never]-?: null };
 
 type OrgPatch = FullPatch<Parameters<IOrgStore['updateOrg']>[2]>;
-type ProjectPatch = FullPatch<Parameters<IProjectStore['updateProject']>[2]>;
 type GroupPatch = FullPatch<Parameters<IGroupStore['updateGroup']>[2]>;
 
 const CREATED_AT = '2026-02-03T04:05:06.789Z';
@@ -433,7 +432,7 @@ export function runStoredFieldsConformance(opts: StoredFieldsConformanceOptions)
 				project
 			);
 
-			const patch: ProjectPatch = {
+			const patch: FullPatch<ProjectPatch> = {
 				name: 'Patched Project',
 				slug: randomSlug('patched-project'),
 				description: 'A patched description',

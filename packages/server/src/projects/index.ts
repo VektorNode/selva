@@ -10,3 +10,4 @@ export {
 	type ProjectDraft,
 	type CreateProjectOptions
 } from './create-project.js';
+export { projectPatch, type ProjectSettingsInput } from './project-patch.js';
