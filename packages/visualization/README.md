@@ -51,7 +51,9 @@ import { initThree, type ThreeViewer } from '@selvajs/visualization/render';
 import { createSceneOutliner } from '@selvajs/visualization/scene';
 ```
 
-There is no root (`.`) export on purpose — always import from one of the three.
+There is no root (`.`) export on purpose — always import from one of the three. A fourth path,
+`@selvajs/visualization/defaults`, holds `DEFAULT_VIEWER_BACKGROUND` and never loads `three`, so a
+server can import it.
 
 Each folder has its own README: [parse](./src/parse/README.md), [render](./src/render/README.md),
 [scene](./src/scene/README.md).

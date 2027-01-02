@@ -23,6 +23,7 @@ import {
 	type SchemaDiff,
 	type UISchema
 } from '@selvajs/schemas';
+import { DEFAULT_VIEWER_BACKGROUND } from '@selvajs/visualization/defaults';
 import { z } from 'zod';
 import { ProjectVisibilitySchema, type Project } from '@selvajs/platform';
 import type {
@@ -267,9 +268,6 @@ const PREVIEW_LOOKS = [
 	'wireframe',
 	'night'
 ] as const satisfies readonly NonNullable<NonNullable<UISchema['viewerOptions']>['look']>[];
-
-// The app's own background when a definition sets none.
-const DEFAULT_BACKGROUND = '#E6E6E6';
 
 // Each picture is a full-size PNG in the reply: past this many, a sheet says the same for less.
 const MAX_CAPTURE_CAMERAS = 6;
@@ -698,7 +696,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 				[SOLVE_VIEW_KEY]: {
 					title: schema.name,
 					look: schema.viewerOptions?.look,
-					background: schema.viewerOptions?.backgroundColor ?? DEFAULT_BACKGROUND,
+					background: schema.viewerOptions?.backgroundColor ?? DEFAULT_VIEWER_BACKGROUND,
 					camera: schema.viewerOptions?.camera,
 					load: { tool: 'selva_solve_geometry', arguments: { token: solveId } },
 					form: {
@@ -839,7 +837,7 @@ export function selvaTools(origin: string, options: SelvaToolOptions): AnyTool[]
 					height,
 					grid,
 					look: look ?? schema.viewerOptions?.look,
-					background: schema.viewerOptions?.backgroundColor ?? DEFAULT_BACKGROUND,
+					background: schema.viewerOptions?.backgroundColor ?? DEFAULT_VIEWER_BACKGROUND,
 					camera: schema.viewerOptions?.camera,
 					hdr,
 					html: captureHtml,

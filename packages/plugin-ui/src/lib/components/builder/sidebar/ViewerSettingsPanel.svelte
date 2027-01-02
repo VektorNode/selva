@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { UISchema, ViewerOptions } from '@selvajs/schemas';
 	import { page } from '$app/state';
+	import { DEFAULT_VIEWER_BACKGROUND } from '@selvajs/visualization/defaults';
 	import { Button, ColorInput, Select, Switch } from '@selvajs/ui';
 	import { previewCamera } from '#lib/features/preview/preview-camera.svelte.js';
 	import SettingsSection from './SettingsSection.svelte';
@@ -13,8 +14,7 @@
 
 	let { schema, onSchemaChange }: Props = $props();
 
-	const DEFAULT_BACKGROUND = '#E0E0E0';
-	const background = $derived(schema.viewerOptions?.backgroundColor ?? DEFAULT_BACKGROUND);
+	const background = $derived(schema.viewerOptions?.backgroundColor ?? DEFAULT_VIEWER_BACKGROUND);
 
 	const LOOKS: { value: NonNullable<ViewerOptions['look']>; label: string }[] = [
 		{ value: 'technical', label: 'Technical' },

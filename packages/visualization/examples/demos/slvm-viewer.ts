@@ -15,7 +15,7 @@
  *      origin lands and frames exactly as it does in Selva, with no demo-specific recenter/fit hack.
  *
  * The viewer itself is constructed with Selva's exact `initThree` options (see `SELVA_VIEWER_OPTIONS`
- * below, copied from `Viewer.svelte`): the 'technical' look, the #E6E6E6 background, and crease
+ * below, copied from `Viewer.svelte`): the 'technical' look, Selva's default background, and crease
  * edges on by default. What you see here is what Selva renders.
  *
  * Sun and shadows are LEFT ON, matching `Viewer.svelte`, which sets neither and so takes the
@@ -27,6 +27,7 @@
 import * as THREE from 'three';
 
 import { createPlayground } from '../shared/playground';
+import { DEFAULT_VIEWER_BACKGROUND } from '@/defaults.js';
 import { parseMeshBatchBlob } from '@/parse/index.js';
 import { LOOKS, updateScene, type ThreeInitializerOptions, type Look } from '@/render/index.js';
 
@@ -39,7 +40,7 @@ import sampleHouseUrl from '../data/ifc-house.slvm?url';
 // SELVA VIEWER CONFIG — copied verbatim from packages/ui Viewer.svelte onMount
 // ============================================================================
 // Only options that differ from the library defaults, exactly as Selva sets them: seed the
-// 'technical' look and paint Selva's #E6E6E6 background. Grid + measure are the tools the Selva
+// 'technical' look and paint Selva's default background. Grid + measure are the tools the Selva
 // viewer builds. Keeping this in lockstep with Viewer.svelte is the whole point of the demo — so
 // anything Viewer.svelte leaves at its default is left alone here too, sun and shadows included.
 //
@@ -52,11 +53,10 @@ import sampleHouseUrl from '../data/ifc-house.slvm?url';
 //   2. The examples' own baseHDR.hdr is a DIFFERENT, smaller image than the app's, so pointing at
 //      '/baseHDR.hdr' would give the wrong IBL. `pluginUiHDR.hdr` is a byte-exact copy of
 //      packages/ui/static/baseHDR.hdr (the file Viewer.svelte loads), so the lighting matches.
-const SELVA_BACKGROUND = '#E6E6E6';
 const SELVA_VIEWER_OPTIONS: ThreeInitializerOptions = {
 	look: 'technical',
 	environment: {
-		backgroundColor: SELVA_BACKGROUND,
+		backgroundColor: DEFAULT_VIEWER_BACKGROUND,
 		enableEnvironmentLighting: true,
 		hdrPath: '/pluginUiHDR.hdr'
 	},

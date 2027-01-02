@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { APP_DEFAULTS } from '../../constants';
 	import { onMount, untrack } from 'svelte';
+	import { DEFAULT_VIEWER_BACKGROUND } from '@selvajs/visualization/defaults';
 	import {
 		initThree,
 		updateScene,
@@ -81,7 +82,7 @@
 		showGridToggle: true,
 		showDisplayMenu: true,
 		enableMeshClick: true,
-		backgroundColor: '#E6E6E6',
+		backgroundColor: DEFAULT_VIEWER_BACKGROUND,
 		look: 'technical',
 		showEdges: false
 	};
