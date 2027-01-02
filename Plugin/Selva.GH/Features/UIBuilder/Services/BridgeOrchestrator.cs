@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Grasshopper.Kernel;
+using Grasshopper.Kernel.Undo;
 using Rhino;
 using Newtonsoft.Json.Linq;
 using Rhino.DocObjects;
@@ -712,29 +713,32 @@ public class BridgeOrchestrator : IDisposable
                 return;
             }
 
-            var updatedSchema = SchemaSynchronizer.ApplySyncChanges(changes, document, currentSchema);
-            if (updatedSchema != null)
+            const string undoName = "Sync Names";
+            var renames = new GH_UndoRecord(undoName);
+            // A copy: the commit's undo snapshot is taken from the schema the component still holds.
+            var schema = LayoutSpec.Clone(currentSchema);
+            if (SchemaSynchronizer.ApplySyncChanges(changes, document, schema, renames))
             {
-                _setSchema(updatedSchema);
-                document.Modified();
-                _ = _webSocketTransport.BroadcastSchemaUpdate(updatedSchema);
+                var renamedOnCanvas = renames.ActionCount > 0;
+                if (renamedOnCanvas)
+                {
+                    document.UndoUtil.RecordEvent(renames);
+                }
+
+                CommitAuthoredSchema(schema, document, undoName);
+
+                if (renamedOnCanvas)
+                {
+                    document.UndoUtil.MergeRecords(2);
+                }
             }
-
-            var changedObjects = changes
-                .Where(c => Guid.TryParse(c.ParamId, out _))
-                .Select(c => document.FindObject(Guid.Parse(c.ParamId), false) as IGH_ActiveObject)
-                .Where(o => o != null)
-                .ToList();
-
-            GHDocumentMutator.RefreshObjectsOnCanvas(document, changedObjects);
-            GHDocumentMutator.ScheduleComponentExpire(document, _component, _webSocketTransport.ScheduleSolutionDelayMs,
-                true);
 
             _ = _webSocketTransport.BroadcastSyncApplied(true);
             _component.AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, "Sync applied.");
         }
         catch (Exception ex)
         {
+            _webSocketTransport.SuppressSolvingCycles(0); // clear suppression, or the next solve stays hidden
             Logger.Error($"[BridgeOrchestrator] Error applying sync changes: {ex.Message}", ex);
             _ = _webSocketTransport.BroadcastSyncApplied(false, ex.Message);
             _component.AddRuntimeMessage(GH_RuntimeMessageLevel.Error, $"Error applying sync changes: {ex.Message}");
