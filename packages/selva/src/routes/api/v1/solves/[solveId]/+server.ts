@@ -11,7 +11,7 @@ import { asHttpError } from '#lib/server/access.server.js';
 // id alone, and one started by a user only by that user (the store checks).
 
 const GONE =
-	'The solve is no longer available: it finished more than 10 minutes ago, or the server restarted. Solve again.';
+	'The solve is no longer available: its result was already collected or expired, or the server restarted. Solve again.';
 
 export const GET: RequestHandler = async ({ params, url, locals, request }) => {
 	await asHttpError(() => assertScopeAnywhere(locals.ctx, 'read'));

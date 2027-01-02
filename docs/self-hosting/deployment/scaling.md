@@ -45,6 +45,26 @@ Max out cores and children on one VM before adding VMs. Raise `RHINO_COMPUTE_MAX
 - With unique outputs a result cache rarely hits. Check the `selva_cache` Server-Timing metric and the `/admin/compute` caching panel before adding one.
 - Keep compute servers, the Selva server and storage in one VPC and region. The Selva-to-compute hop carries the largest payloads.
 
+## Memory and the pm2 limit
+
+The Selva server keeps results and definitions in memory. At the defaults, these may hold:
+
+| What                                                       | Limit                                                |
+| ---------------------------------------------------------- | ---------------------------------------------------- |
+| Solve cache                                                | 256 MB per Compute server (`COMPUTE_SOLVE_CACHE_MB`) |
+| Definition cache                                           | 256 MB (`COMPUTE_DEFINITION_CACHE_MB`)               |
+| Results waiting for the browser to collect them            | 512 MB, fixed                                        |
+| Responses kept to answer a retry with an `Idempotency-Key` | 256 MB, fixed                                        |
+| **Together, with one Compute server**                      | **1.25 GB**                                          |
+
+A waiting result goes about 30 seconds after the browser first collects it, or after 10 minutes if nobody does, so that row is usually near zero.
+
+`max_memory_restart` in `ecosystem.config.cjs` must be above the total: when the process passes it, pm2 restarts the app and running solves are lost. The template sets `2G`, which leaves about 750 MB for the app itself, the compressed copies kept beside cached results, and the solves running at that moment.
+
+- **Installed before this default?** Your `ecosystem.config.cjs` is your own file and an update doesn't change it. If it says `1G`, set it to `2G`, then run `npx pm2 delete selva-compute`, `npx pm2 start ecosystem.config.cjs` and `npx pm2 save`. Use your app's own name if you changed it.
+- **More than one Compute server:** add `COMPUTE_SOLVE_CACHE_MB` to the limit for each further one.
+- **Less than about 3 GB of RAM on the host:** lower the two cache settings rather than letting the process grow to `2G`.
+
 ## Running a second instance
 
 **Run one instance.** pm2's cluster mode is not supported, on any provider. The solve queue, running solves and their results, warm-client LRU, caches, rate limiter, live solve-event bus and compute idempotency store all live in process. What breaks on a second instance:

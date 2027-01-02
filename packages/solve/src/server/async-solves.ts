@@ -10,7 +10,7 @@ export function wantsAsync(request: Request): boolean {
 		.some((token) => token.split(';')[0].trim().toLowerCase() === ASYNC_PREFERENCE);
 }
 
-/** A finished solve's response, held until it is read again or expires. */
+/** A finished solve's response, held until shortly after it is read, or until it expires. */
 export interface StoredResponse {
 	status: number;
 	headers: [string, string][];
@@ -21,8 +21,13 @@ export type AsyncSolveRead =
 	{ kind: 'unknown' } | { kind: 'running' } | ({ kind: 'done' } & StoredResponse);
 
 export interface AsyncSolveStoreOptions {
-	/** How long a finished result stays readable. Default 10 minutes. */
+	/** How long a finished result waits to be read. Default 10 minutes. */
 	resultTtlMs?: number;
+	/**
+	 * How long a result stays after its first read, for a poll whose response was lost on the way.
+	 * Default 30 s.
+	 */
+	deliveredTtlMs?: number;
 	/** A running solve nobody has polled for this long is cancelled. Default 60 s. */
 	abandonAfterMs?: number;
 	/** Results held at once, in bytes. Past it the oldest finished ones go first. Default 512 MB. */
@@ -38,6 +43,8 @@ interface Entry {
 	finished: Promise<void>;
 	result?: StoredResponse;
 	finishedAt?: number;
+	/** Set by the first read that returned the result. */
+	deliveredAt?: number;
 	/** Polls waiting right now: a solve someone is waiting on is never abandoned. */
 	waiting: number;
 	lastSeen: number;
@@ -51,6 +58,7 @@ interface Entry {
 export class AsyncSolveStore {
 	readonly #entries = new Map<string, Entry>();
 	readonly #resultTtlMs: number;
+	readonly #deliveredTtlMs: number;
 	readonly #abandonAfterMs: number;
 	readonly #maxResultBytes: number;
 	readonly #now: () => number;
@@ -59,6 +67,7 @@ export class AsyncSolveStore {
 
 	constructor(options: AsyncSolveStoreOptions = {}) {
 		this.#resultTtlMs = options.resultTtlMs ?? 10 * 60_000;
+		this.#deliveredTtlMs = options.deliveredTtlMs ?? 30_000;
 		this.#abandonAfterMs = options.abandonAfterMs ?? 60_000;
 		this.#maxResultBytes = options.maxResultBytes ?? 512 * 1024 * 1024;
 		this.#now = options.now ?? Date.now;
@@ -114,7 +123,9 @@ export class AsyncSolveStore {
 		}
 		entry.lastSeen = this.#now();
 		if (this.#entries.get(solveId) !== entry) return { kind: 'unknown' };
-		return entry.result ? { kind: 'done', ...entry.result } : { kind: 'running' };
+		if (!entry.result) return { kind: 'running' };
+		if (!signal?.aborted) entry.deliveredAt ??= this.#now();
+		return { kind: 'done', ...entry.result };
 	}
 
 	/** Stops a running solve, or drops a finished one. False when there is nothing to cancel. */
@@ -125,12 +136,14 @@ export class AsyncSolveStore {
 		return true;
 	}
 
-	/** Cancels abandoned solves and drops expired results. Runs on a timer; public for tests. */
+	/** Cancels abandoned solves and drops expired or delivered results. Runs on a timer; public for tests. */
 	sweep(): void {
 		const now = this.#now();
 		for (const [solveId, entry] of this.#entries) {
 			if (entry.result) {
-				if (now - (entry.finishedAt ?? now) > this.#resultTtlMs) this.#drop(solveId, entry);
+				const expired = now - (entry.finishedAt ?? now) > this.#resultTtlMs;
+				const delivered = now - (entry.deliveredAt ?? now) > this.#deliveredTtlMs;
+				if (expired || delivered) this.#drop(solveId, entry);
 			} else if (entry.waiting === 0 && now - entry.lastSeen > this.#abandonAfterMs) {
 				this.#drop(solveId, entry);
 			}

@@ -70,7 +70,10 @@ module.exports = {
 
 \t\t\tautorestart: true,
 \t\t\twatch: false,
-\t\t\tmax_memory_restart: '1G',
+\t\t\t// Past this, pm2 restarts the app and running solves are lost. The result and
+\t\t\t// definition caches may hold 1.25 GB together with one Compute server, so keep
+\t\t\t// it above that. Add COMPUTE_SOLVE_CACHE_MB for each further Compute server.
+\t\t\tmax_memory_restart: '2G',
 
 \t\t\t// kill_timeout: graceful-drain budget on restart. PM2 sends SIGINT to
 \t\t\t// the SvelteKit server, which stops accepting new connections and
