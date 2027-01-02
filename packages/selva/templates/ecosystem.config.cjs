@@ -22,10 +22,9 @@ module.exports = {
 			cwd: '.',
 			node_args: '--env-file=.env',
 
-			// fork + 1 instance is required for the local provider — its JSON stores
-			// read-modify-write without file locking. Switch to instances: 'max',
-			// exec_mode: 'cluster' on Supabase or any provider with real concurrency
-			// control.
+			// Keep one instance in fork mode, on every provider. Running solves, their
+			// results and the live progress stream are held in this process, so a
+			// browser that reaches another worker gets a 404 for its solve.
 			instances: 1,
 			exec_mode: 'fork',
 
