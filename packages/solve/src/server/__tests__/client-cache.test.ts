@@ -456,16 +456,61 @@ describe('createClientCache — concurrency vs. the server child count', () => {
 });
 
 describe('createClientCache — keying', () => {
-	it('reuses the entry even when the URL/apiKey rotate under the same id', async () => {
-		// Identity is the id, so a rotated URL is the SAME entry (stale until
-		// evicted), not a new client.
+	it.each([
+		['URL', { serverUrl: 'http://new:6500' }],
+		['API key', { apiKey: 'NEW' }]
+	])('rebuilds when the %s changed under the same id, without an evict', async (_name, change) => {
 		const cache = createClientCache(baseConfig());
-		const a = await cache.getClient(server('s1', { serverUrl: 'http://old:6500' }));
-		const b = await cache.getClient(server('s1', { serverUrl: 'http://new:6500' }));
-		expect(a).toBe(b);
-		expect(createdConfigs).toHaveLength(1);
-		// It kept the ORIGINAL connection details — proving eviction is required.
-		expect(createdConfigs[0].serverUrl).toBe('http://old:6500');
+		const old = await cache.getClient(server('s1'));
+		const fresh = await cache.getClient(server('s1', change));
+		expect(fresh).not.toBe(old);
+		expect(createdConfigs.at(-1)).toMatchObject(change);
+		expect(mockScheduler(old).disposed).toBe(true);
+		expect(await cache.getClient(server('s1', change))).toBe(fresh);
+		expect(cache.solveCacheStats().warmClients).toBe(1);
+	});
+
+	it('lets running solves finish on the old connection details', async () => {
+		const cache = createClientCache(baseConfig());
+		const old = mockScheduler(await cache.getClient(server('s1')));
+		old.inFlightCount = 1;
+		await cache.getClient(server('s1', { apiKey: 'NEW' }));
+		expect(old.disposed).toBe(false);
+		await finishSolve(old);
+		expect(old.disposed).toBe(true);
+	});
+
+	it('does not join a build still running on the old details', async () => {
+		const release = holdBuilds();
+		const cache = createClientCache(baseConfig());
+		const old = cache.getClient(server('s1', { apiKey: 'OLD' }));
+		const fresh = cache.getClient(server('s1', { apiKey: 'NEW' }));
+		release();
+		await expect(old).rejects.toMatchObject({ code: 'ABORTED' });
+		await fresh;
+		expect(createdConfigs.at(-1)).toMatchObject({ apiKey: 'NEW' });
+		expect(cache.solveCacheStats().warmClients).toBe(1);
+	});
+
+	it('does not replay a failure of the old details', async () => {
+		const cache = createClientCache(baseConfig());
+		createFailure = new Error('401');
+		await expect(cache.getClient(server('s1', { apiKey: 'OLD' }))).rejects.toThrow('401');
+		createFailure = null;
+		await expect(cache.getClient(server('s1', { apiKey: 'NEW' }))).resolves.toBeDefined();
+	});
+
+	it('never logs an API key', async () => {
+		const lines: string[] = [];
+		const cache = createClientCache({
+			...baseConfig(),
+			debug: true,
+			onDebugLog: (m) => lines.push(m)
+		});
+		await cache.getClient(server('s1', { apiKey: 'OLD-SECRET' }));
+		await cache.getClient(server('s1', { apiKey: 'NEW-SECRET' }));
+		expect(lines.length).toBeGreaterThan(0);
+		expect(lines.join('\n')).not.toContain('SECRET');
 	});
 
 	it('builds distinct clients for distinct ids', async () => {

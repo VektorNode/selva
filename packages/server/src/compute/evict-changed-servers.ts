@@ -1,7 +1,7 @@
 /**
- * A warm compute client caches on server `id`, so a rotated `serverUrl`/`apiKey`
- * keeps the same cache key with stale connection details — it never ages out on
- * its own. The config-write path has to evict explicitly.
+ * A warm compute client caches on server `id`. A rotated `serverUrl`/`apiKey` is
+ * noticed by the next solve on that server, a removed server by nothing, so the
+ * config-write path evicts both at once.
  *
  * The eviction sink is a parameter rather than an import: which cache holds the
  * warm clients is the host's decision, and importing one would drag a whole

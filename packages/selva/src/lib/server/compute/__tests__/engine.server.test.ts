@@ -1,9 +1,7 @@
 /**
  * Tests what the app-side binding adds on top of `@selvajs/solve/server`'s
- * cache (tested there): it keys on the server `id`, so a rotated URL/key is
- * the SAME entry until evicted; `evictComputeClient` / `evictChangedServers`
- * drop the warm client so the next request rebuilds against fresh connection
- * details.
+ * cache (tested there): it hands over the URL and key, so a rotated one rebuilds;
+ * `evictComputeClient` / `evictChangedServers` drop the warm client at once.
  *
  * `GrasshopperClient.create` is mocked so no real Rhino.Compute handshake runs.
  */
@@ -66,19 +64,18 @@ describe('app compute client-cache binding', () => {
 		);
 	});
 
-	it('keys on id: a rotated URL/key under the same id is the SAME entry until evicted', async () => {
+	it('rebuilds for a rotated URL/key under the same id', async () => {
 		const before = await getClient(server('rot-1', 'https://old.example.com', 'old-key'));
 		const after = await getClient(server('rot-1', 'https://new.example.com', 'new-key'));
 
-		// Identity is the id, so no fresh client is built on rotation.
-		expect(after.client).toBe(before.client);
-		expect(createSpy).toHaveBeenCalledTimes(1);
+		expect(after.client).not.toBe(before.client);
+		expect(createSpy).toHaveBeenCalledTimes(2);
 	});
 
 	it('evictComputeClient forces a rebuild for that id', async () => {
 		const before = await getClient(server('evict-1', 'https://a.example.com', 'key'));
 		evictComputeClient('evict-1');
-		const after = await getClient(server('evict-1', 'https://a.example.com', 'new-key'));
+		const after = await getClient(server('evict-1', 'https://a.example.com', 'key'));
 
 		expect(after.client).not.toBe(before.client);
 		expect(createSpy).toHaveBeenCalledTimes(2);
